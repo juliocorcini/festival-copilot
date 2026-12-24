@@ -78,6 +78,20 @@ export const test = base.extend({
       return response;
     };
 
+    // Gate tree-stability: in CI the gate asserts that no tracked file changes during the run.
+    // E2E screenshots are tracked (they serve as gate records), so writing them directly would
+    // mutate the worktree and fail the fingerprint check. Redirect to .output/ (gitignored) in
+    // CI so the gate stays clean; devs still get the tracked screenshots path locally.
+    if (process.env.CI) {
+      const nativeScreenshot = page.screenshot.bind(page);
+      page.screenshot = async (options = {}) => {
+        if (options.path) {
+          options = { ...options, path: options.path.replace("e2e/screenshots/", "e2e/.output/screenshots/") };
+        }
+        return nativeScreenshot(options);
+      };
+    }
+
     await use(page);
   },
 });
