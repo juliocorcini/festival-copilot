@@ -7,6 +7,7 @@
 
 import { useCallback, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useLanguage } from "../app/settings";
+import { useT } from "../i18n";
 import type { PlanSlot } from "../domain/types";
 import type { TravelMatrix } from "../domain/types";
 
@@ -67,12 +68,10 @@ interface TransportConflictIconProps {
 }
 
 /** Warning icon for a plan row — coordinator renders next to set title when conflict exists. */
-export function TransportConflictIcon({ conflict, lang, style }: TransportConflictIconProps): JSX.Element | null {
+export function TransportConflictIcon({ conflict, lang: _lang, style }: TransportConflictIconProps): JSX.Element | null {
   if (!conflict) return null;
-  const title =
-    lang === "pt"
-      ? `Chegada apertada: caminhada ${conflict.walkMinutes} min + ${conflict.bufferMinutes} min de margem`
-      : `Tight arrival: ${conflict.walkMinutes} min walk + ${conflict.bufferMinutes} min buffer`;
+  const t = useT();
+  const title = t("transport.iconTitle").replace("{walk}", String(conflict.walkMinutes)).replace("{buffer}", String(conflict.bufferMinutes));
   return (
     <span
       className="ms"
@@ -98,8 +97,9 @@ export function PlanTransportConflictBanner({
   slots,
   travel,
   bufferMinutes = 5,
-  lang = "en",
+  lang: _lang = "en",
 }: PlanTransportConflictListProps): JSX.Element | null {
+  const t = useT();
   const conflicts = useMemo(() => detectPlanTransportConflicts(slots, travel, bufferMinutes), [slots, travel, bufferMinutes]);
   if (conflicts.length === 0) return null;
 
@@ -108,9 +108,7 @@ export function PlanTransportConflictBanner({
       <span className="ms" style={{ color: "var(--warn, #e8a020)", verticalAlign: "middle" }}>
         warning
       </span>{" "}
-      {lang === "pt"
-        ? `${conflicts.length} horário(s) com conflito de deslocamento entre palcos.`
-        : `${conflicts.length} set(s) have a tight walk from the previous stage.`}
+      {t("transport.planConflicts").replace("{count}", String(conflicts.length))}
     </div>
   );
 }
@@ -173,44 +171,11 @@ function formatMinutes(ms: number): string {
   return rm > 0 ? `${h}h${rm}min` : `${h}h`;
 }
 
-const RIDE_LABELS = {
-  en: {
-    title: "Last show vs ride",
-    subtitle: "Will you miss part of the last show to catch your ride?",
-    showStart: "Show starts",
-    showEnd: "Show ends",
-    deadline: "Boarding deadline",
-    walk: "Walk to exit (min)",
-    margin: "Safety margin (min)",
-    published: "Published deadline",
-    estimated: "My estimate",
-    noConflict: "No conflict — you can watch the full show.",
-    conflict: "You would lose {time} of the show.",
-    fullConflict: "You would miss the entire show.",
-    simulation: "Estimate only — no published deadline.",
-    mustLeave: "Leave by",
-  },
-  pt: {
-    title: "Último show vs condução",
-    subtitle: "Vai perder parte do último show para pegar o transporte?",
-    showStart: "Início do show",
-    showEnd: "Fim do show",
-    deadline: "Prazo de embarque",
-    walk: "Caminhada até saída (min)",
-    margin: "Margem de segurança (min)",
-    published: "Prazo publicado",
-    estimated: "Minha estimativa",
-    noConflict: "Sem conflito — dá para ver o show inteiro.",
-    conflict: "Você perderia {time} do show.",
-    fullConflict: "Você perderia o show inteiro.",
-    simulation: "Apenas estimativa — sem prazo publicado.",
-    mustLeave: "Saia até",
-  },
-};
+// Transport conflict labels are now in i18n (transport.ride.* keys).
 
 export function LastShowConflictPanel({ referenceDate }: { referenceDate?: string }): JSX.Element {
-  const { language: lang } = useLanguage();
-  const t = lang === "pt" ? RIDE_LABELS.pt : RIDE_LABELS.en;
+  useLanguage(); // ensure re-render on language change
+  const t = useT();
   const refDate = referenceDate ?? new Date().toISOString().split("T")[0]!;
 
   const [showStart, setShowStart] = useState("23:45");
@@ -237,48 +202,48 @@ export function LastShowConflictPanel({ referenceDate }: { referenceDate?: strin
 
   return (
     <section data-testid="transport-conflict-ride">
-      <h4 style={{ marginTop: 0 }}>{t.title}</h4>
+      <h4 style={{ marginTop: 0 }}>{t("transport.ride.title")}</h4>
       <p className="row-sub" style={{ marginBottom: 12 }}>
-        {t.subtitle}
+        {t("transport.ride.subtitle")}
       </p>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        <Field label={t.showStart}>
+        <Field label={t("transport.ride.showStart")}>
           <input className="block-input" type="time" value={showStart} onChange={(e) => setShowStart(e.target.value)} data-testid="conflict-show-start" />
         </Field>
-        <Field label={t.showEnd}>
+        <Field label={t("transport.ride.showEnd")}>
           <input className="block-input" type="time" value={showEnd} onChange={(e) => setShowEnd(e.target.value)} data-testid="conflict-show-end" />
         </Field>
-        <Field label={t.deadline}>
+        <Field label={t("transport.ride.deadline")}>
           <input className="block-input" type="time" value={deadline} onChange={(e) => setDeadline(e.target.value)} data-testid="conflict-deadline" />
         </Field>
-        <Field label={t.walk}>
+        <Field label={t("transport.ride.walk")}>
           <input className="block-input" type="number" min={0} value={walkMin} onChange={handleDigits(setWalkMin)} data-testid="conflict-walk" />
         </Field>
-        <Field label={t.margin}>
+        <Field label={t("transport.ride.margin")}>
           <input className="block-input" type="number" min={0} value={marginMin} onChange={handleDigits(setMarginMin)} data-testid="conflict-margin" />
         </Field>
         <div style={{ display: "flex", alignItems: "end", gap: 8, flexWrap: "wrap" }}>
           <button type="button" className={`chip ${isPublished ? "on" : ""}`} onClick={() => setIsPublished(true)}>
-            {t.published}
+            {t("transport.ride.published")}
           </button>
           <button type="button" className={`chip ${!isPublished ? "on" : ""}`} onClick={() => setIsPublished(false)}>
-            {t.estimated}
+            {t("transport.ride.estimated")}
           </button>
         </div>
       </div>
       {conflict && (
         <div style={{ marginTop: 16, padding: 12 }} className="glass" data-testid="conflict-result">
           {conflict.timeLostMs === 0 ? (
-            <p>✓ {t.noConflict}</p>
+            <p>✓ {t("transport.ride.noConflict")}</p>
           ) : conflict.fullConflict ? (
-            <p>⚠ {t.fullConflict}</p>
+            <p>⚠ {t("transport.ride.fullConflict")}</p>
           ) : (
-            <p>⚠ {t.conflict.replace("{time}", formatMinutes(conflict.timeLostMs))}</p>
+            <p>⚠ {t("transport.ride.conflict").replace("{time}", formatMinutes(conflict.timeLostMs))}</p>
           )}
           <p className="row-sub">
-            {t.mustLeave} {conflict.departureTime.substring(11, 16)}
+            {t("transport.ride.mustLeave")} {conflict.departureTime.substring(11, 16)}
           </p>
-          {conflict.isSimulation && <p className="row-sub" style={{ fontStyle: "italic" }}>{t.simulation}</p>}
+          {conflict.isSimulation && <p className="row-sub" style={{ fontStyle: "italic" }}>{t("transport.ride.simulation")}</p>}
         </div>
       )}
     </section>

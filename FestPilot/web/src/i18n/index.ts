@@ -990,6 +990,24 @@ const EN = {
   "trip.pearls.weekday.saturday": "Saturday",
   "trip.pearls.weekday.sunday": "Sunday",
 
+  // Transport conflict (LEIA step 07)
+  "transport.planConflicts": "{count} set(s) have a tight walk from the previous stage.",
+  "transport.iconTitle": "Tight arrival: {walk} min walk + {buffer} min buffer",
+  "transport.ride.title": "Last show vs ride",
+  "transport.ride.subtitle": "Will you miss part of the last show to catch your ride?",
+  "transport.ride.showStart": "Show starts",
+  "transport.ride.showEnd": "Show ends",
+  "transport.ride.deadline": "Boarding deadline",
+  "transport.ride.walk": "Walk to exit (min)",
+  "transport.ride.margin": "Safety margin (min)",
+  "transport.ride.published": "Published deadline",
+  "transport.ride.estimated": "My estimate",
+  "transport.ride.noConflict": "No conflict — you can watch the full show.",
+  "transport.ride.conflict": "You would lose {time} of the show.",
+  "transport.ride.fullConflict": "You would miss the entire show.",
+  "transport.ride.simulation": "Estimate only — no published deadline.",
+  "transport.ride.mustLeave": "Leave by",
+
   // Lock-in
   "lockin.noFavsTitle": "No favorites yet",
   "lockin.noFavsMsg": "Heart a few acts in the Timetable or Lineup, then lock in a clash-free day.",
@@ -2154,6 +2172,24 @@ const PT: Partial<Record<MessageKey, string>> = {
   "trip.pearls.weekday.friday": "Sexta",
   "trip.pearls.weekday.saturday": "Sábado",
   "trip.pearls.weekday.sunday": "Domingo",
+
+  // Transport conflict (LEIA step 07)
+  "transport.planConflicts": "{count} horário(s) com conflito de deslocamento entre palcos.",
+  "transport.iconTitle": "Chegada apertada: caminhada {walk} min + {buffer} min de margem",
+  "transport.ride.title": "Último show vs condução",
+  "transport.ride.subtitle": "Vai perder parte do último show para pegar o transporte?",
+  "transport.ride.showStart": "Início do show",
+  "transport.ride.showEnd": "Fim do show",
+  "transport.ride.deadline": "Prazo de embarque",
+  "transport.ride.walk": "Caminhada até saída (min)",
+  "transport.ride.margin": "Margem de segurança (min)",
+  "transport.ride.published": "Prazo publicado",
+  "transport.ride.estimated": "Minha estimativa",
+  "transport.ride.noConflict": "Sem conflito — dá para ver o show inteiro.",
+  "transport.ride.conflict": "Você perderia {time} do show.",
+  "transport.ride.fullConflict": "Você perderia o show inteiro.",
+  "transport.ride.simulation": "Apenas estimativa — sem prazo publicado.",
+  "transport.ride.mustLeave": "Saia até",
 
   // Lock-in
   "lockin.noFavsTitle": "Nenhum favorito ainda",

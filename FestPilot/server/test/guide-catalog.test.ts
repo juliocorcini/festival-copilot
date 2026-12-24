@@ -76,6 +76,7 @@ function makeArticle(slug: string, overrides?: Partial<GuideArticle>): GuideArti
     pageContentPt: null,
     createdAtUtc: NOW,
     updatedAtUtc: NOW,
+    validUntil: null,
     ...overrides,
   };
 }
@@ -421,5 +422,115 @@ describe("[FP04-IMPORT] guide import pipeline", () => {
     // Verify lineup data untouched
     const fest = await d1.prepare("SELECT * FROM festival WHERE id = ?").bind("fest_1").first<{ name: string }>();
     expect(fest!.name).toBe("TML");
+  });
+
+  // -----------------------------------------------------------------------
+  // Article-level expiration (migration 0018)
+  // -----------------------------------------------------------------------
+  it("article with no valid_until is always visible publicly", async () => {
+    await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
+    await replaceCategories(d1, EDITION, [{ id: "cat1", nameEn: "C", namePt: "C", sortOrder: 0 }]);
+    await upsertArticle(d1, makeArticle("no-expiry", { summaryStatus: "approved", categoryId: "cat1", validUntil: null }));
+
+    const articles = await listArticles(d1, EDITION, { publicOnly: true, nowIso: "2099-12-31T23:59:59Z" });
+    expect(articles).toHaveLength(1);
+    expect(articles[0]!.slug).toBe("no-expiry");
+  });
+
+  it("article past valid_until is hidden from public, visible to admin", async () => {
+    await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
+    await replaceCategories(d1, EDITION, [{ id: "cat1", nameEn: "C", namePt: "C", sortOrder: 0 }]);
+    await upsertArticle(d1, makeArticle("expired-article", {
+      summaryStatus: "approved",
+      categoryId: "cat1",
+      validUntil: "2026-06-01T00:00:00Z",
+    }));
+
+    const afterExpiry = await listArticles(d1, EDITION, { publicOnly: true, nowIso: "2026-07-01T00:00:00Z" });
+    expect(afterExpiry).toHaveLength(0);
+
+    const beforeExpiry = await listArticles(d1, EDITION, { publicOnly: true, nowIso: "2026-05-01T00:00:00Z" });
+    expect(beforeExpiry).toHaveLength(1);
+    expect(beforeExpiry[0]!.slug).toBe("expired-article");
+
+    const adminView = await listArticles(d1, EDITION);
+    expect(adminView).toHaveLength(1);
+    expect(adminView[0]!.slug).toBe("expired-article");
+  });
+
+  it("article at exact valid_until boundary is hidden (strict >)", async () => {
+    await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
+    await replaceCategories(d1, EDITION, [{ id: "cat1", nameEn: "C", namePt: "C", sortOrder: 0 }]);
+    const boundary = "2027-01-15T12:00:00Z";
+    await upsertArticle(d1, makeArticle("boundary-test", {
+      summaryStatus: "approved",
+      categoryId: "cat1",
+      validUntil: boundary,
+    }));
+
+    const atBoundary = await listArticles(d1, EDITION, { publicOnly: true, nowIso: boundary });
+    expect(atBoundary).toHaveLength(0);
+
+    const justBefore = await listArticles(d1, EDITION, { publicOnly: true, nowIso: "2027-01-15T11:59:59Z" });
+    expect(justBefore).toHaveLength(1);
+  });
+
+  it("draft articles never appear publicly regardless of valid_until", async () => {
+    await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
+    await replaceCategories(d1, EDITION, [{ id: "cat1", nameEn: "C", namePt: "C", sortOrder: 0 }]);
+    await upsertArticle(d1, makeArticle("draft-no-expiry", {
+      summaryStatus: "draft",
+      categoryId: "cat1",
+      validUntil: null,
+    }));
+    await upsertArticle(d1, makeArticle("draft-future-expiry", {
+      summaryStatus: "draft",
+      categoryId: "cat1",
+      validUntil: "2099-12-31T23:59:59Z",
+    }));
+
+    const pubArticles = await listArticles(d1, EDITION, { publicOnly: true, nowIso: NOW });
+    expect(pubArticles).toHaveLength(0);
+  });
+
+  it("valid_until round-trips through upsert + getArticle", async () => {
+    await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
+    await replaceCategories(d1, EDITION, [{ id: "cat1", nameEn: "C", namePt: "C", sortOrder: 0 }]);
+    const expiry = "2027-04-30T18:00:00Z";
+    await upsertArticle(d1, makeArticle("roundtrip", { categoryId: "cat1", validUntil: expiry }));
+
+    const retrieved = await getArticle(d1, EDITION, "roundtrip");
+    expect(retrieved).not.toBeNull();
+    expect(retrieved!.validUntil).toBe(expiry);
+  });
+
+  it("valid_until can be set then cleared (null) via upsert", async () => {
+    await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
+    await replaceCategories(d1, EDITION, [{ id: "cat1", nameEn: "C", namePt: "C", sortOrder: 0 }]);
+    await upsertArticle(d1, makeArticle("clear-expiry", { categoryId: "cat1", validUntil: "2027-01-01T00:00:00Z" }));
+
+    let article = await getArticle(d1, EDITION, "clear-expiry");
+    expect(article!.validUntil).toBe("2027-01-01T00:00:00Z");
+
+    await upsertArticle(d1, makeArticle("clear-expiry", { categoryId: "cat1", validUntil: null, revision: 2 }));
+    article = await getArticle(d1, EDITION, "clear-expiry");
+    expect(article!.validUntil).toBeNull();
+  });
+
+  it("mixed expired/valid articles: only valid ones appear publicly", async () => {
+    await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
+    await replaceCategories(d1, EDITION, [{ id: "cat1", nameEn: "C", namePt: "C", sortOrder: 0 }]);
+    await upsertArticle(d1, makeArticle("valid-forever", { summaryStatus: "approved", categoryId: "cat1", validUntil: null }));
+    await upsertArticle(d1, makeArticle("valid-future", { summaryStatus: "approved", categoryId: "cat1", validUntil: "2028-01-01T00:00:00Z" }));
+    await upsertArticle(d1, makeArticle("expired-past", { summaryStatus: "approved", categoryId: "cat1", validUntil: "2026-01-01T00:00:00Z" }));
+
+    const fixedNow = "2027-06-15T12:00:00Z";
+    const pubArticles = await listArticles(d1, EDITION, { publicOnly: true, nowIso: fixedNow });
+    expect(pubArticles).toHaveLength(2);
+    const slugs = pubArticles.map((a) => a.slug).sort();
+    expect(slugs).toEqual(["valid-forever", "valid-future"]);
+
+    const adminAll = await listArticles(d1, EDITION);
+    expect(adminAll).toHaveLength(3);
   });
 });

@@ -70,6 +70,7 @@ export interface GuideArticle {
   pageContentPt: string | null;
   createdAtUtc: string;
   updatedAtUtc: string;
+  validUntil: string | null;
 }
 
 export interface GuideFragment {
@@ -144,7 +145,7 @@ type ArticleRow = {
   callout_kind: string | null; callout_title_en: string | null; callout_title_pt: string | null;
   callout_text_en: string | null; callout_text_pt: string | null;
   page_content_en: string | null; page_content_pt: string | null;
-  created_at_utc: string; updated_at_utc: string;
+  created_at_utc: string; updated_at_utc: string; valid_until: string | null;
 };
 
 type FragmentRow = {
@@ -271,8 +272,8 @@ export async function upsertArticle(
     (slug, edition_slug, revision, category_id, title_en, title_pt, summary_en, summary_pt,
      summary_kind, summary_status, keywords, related_slug, next_slug, action_id, source_page,
      aliases_json, source_ids_json, callout_kind, callout_title_en, callout_title_pt,
-     callout_text_en, callout_text_pt, page_content_en, page_content_pt, created_at_utc, updated_at_utc)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     callout_text_en, callout_text_pt, page_content_en, page_content_pt, created_at_utc, updated_at_utc, valid_until)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(slug, edition_slug) DO UPDATE SET
       revision = excluded.revision,
       category_id = excluded.category_id,
@@ -285,7 +286,8 @@ export async function upsertArticle(
       callout_kind = excluded.callout_kind, callout_title_en = excluded.callout_title_en,
       callout_title_pt = excluded.callout_title_pt, callout_text_en = excluded.callout_text_en,
       callout_text_pt = excluded.callout_text_pt, page_content_en = excluded.page_content_en,
-      page_content_pt = excluded.page_content_pt, updated_at_utc = excluded.updated_at_utc`)
+      page_content_pt = excluded.page_content_pt, updated_at_utc = excluded.updated_at_utc,
+      valid_until = excluded.valid_until`)
     .bind(
       article.slug, article.editionSlug, article.revision, article.categoryId,
       article.titleEn, article.titlePt, article.summaryEn, article.summaryPt,
@@ -295,7 +297,7 @@ export async function upsertArticle(
       article.calloutKind, article.calloutTitleEn, article.calloutTitlePt,
       article.calloutTextEn, article.calloutTextPt,
       article.pageContentEn, article.pageContentPt,
-      article.createdAtUtc, article.updatedAtUtc,
+      article.createdAtUtc, article.updatedAtUtc, article.validUntil,
     ).run();
 }
 
@@ -309,23 +311,13 @@ export async function listArticles(
   if (opts?.publicOnly) {
     sql += ` AND summary_status IN (${PUBLIC_STATUSES.map(() => "?").join(",")})`;
     binds.push(...PUBLIC_STATUSES);
-    // Article-level expiry: requires guide_article.valid_until (migration not yet applied).
-    // When the column exists, append: AND (valid_until IS NULL OR valid_until > ?)
+    sql += " AND (valid_until IS NULL OR valid_until > ?)";
+    binds.push(opts.nowIso ?? new Date().toISOString());
   }
   sql += " ORDER BY source_page";
   const stmt = db.prepare(sql);
   const { results } = await stmt.bind(...binds).all<ArticleRow>();
-  let articles = results.map(mapArticleRow);
-  if (opts?.publicOnly && opts.nowIso) {
-    articles = articles.filter((a) => !isArticleExpiredForPublic(a, opts.nowIso!));
-  }
-  return articles;
-}
-
-/** True when article has passed its public visibility window (placeholder until valid_until column ships). */
-function isArticleExpiredForPublic(_article: GuideArticle, _nowIso: string): boolean {
-  // guide_article has no valid_until yet — migration required (see SA1 report).
-  return false;
+  return results.map(mapArticleRow);
 }
 
 export async function getArticle(
@@ -362,6 +354,7 @@ export type ArticleRevisionPatch = Partial<
     | "calloutTextPt"
     | "pageContentEn"
     | "pageContentPt"
+    | "validUntil"
   >
 >;
 
@@ -410,6 +403,7 @@ export async function updateArticleRevision(
     calloutKind: "callout_kind", calloutTitleEn: "callout_title_en", calloutTitlePt: "callout_title_pt",
     calloutTextEn: "callout_text_en", calloutTextPt: "callout_text_pt",
     pageContentEn: "page_content_en", pageContentPt: "page_content_pt",
+    validUntil: "valid_until",
   };
 
   const sets = ["revision = revision + 1", "updated_at_utc = ?"];
@@ -499,6 +493,7 @@ function mapArticleRow(r: ArticleRow): GuideArticle {
     calloutTextEn: r.callout_text_en, calloutTextPt: r.callout_text_pt,
     pageContentEn: r.page_content_en, pageContentPt: r.page_content_pt,
     createdAtUtc: r.created_at_utc, updatedAtUtc: r.updated_at_utc,
+    validUntil: r.valid_until,
   };
 }
 
