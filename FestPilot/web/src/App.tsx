@@ -14,6 +14,8 @@ import { GlobalPingBanner } from "./app/GlobalPingBanner";
 import { RequireOnboarding } from "./app/RequireOnboarding";
 import { StackLayout } from "./app/StackLayout";
 import { OnboardingScreen } from "./routes/onboarding/OnboardingScreen";
+import { IntentScreen } from "./routes/onboarding/IntentScreen";
+import { MusicFlowScreen } from "./routes/onboarding/MusicFlowScreen";
 // Hot path stays eager (first paint for a solo day-1 user): the 4 primary tabs + onboarding +
 // shells. Every other cluster (map, lock-in, the whole squad/presence/meet flow, settings, admin)
 // is code-split so it only costs bytes when first reached. Layouts wrap their <Outlet/> in a
@@ -61,6 +63,7 @@ const OfflineScreen = lazy(() => named(import("./routes/settings/OfflineScreen")
 const AboutScreen = lazy(() => named(import("./routes/settings/AboutScreen"), "AboutScreen"));
 const FestivalScreen = lazy(() => named(import("./routes/settings/FestivalScreen"), "FestivalScreen"));
 const NotificationsScreen = lazy(() => named(import("./routes/settings/NotificationsScreen"), "NotificationsScreen"));
+const GuideScreen = lazy(() => named(import("./routes/guide/GuideScreen"), "GuideScreen"));
 
 const AdminFestivalsScreen = lazy(() => named(import("./admin/AdminFestivalsScreen"), "AdminFestivalsScreen"));
 const AdminLineupScreen = lazy(() => named(import("./admin/AdminLineupScreen"), "AdminLineupScreen"));
@@ -86,7 +89,13 @@ export function App(): JSX.Element {
       <PassivePresencePublisher />
       <GlobalPingBanner />
       <Routes>
+        {/* Onboarding: festival selection → intent → optional music flow */}
         <Route path="/onboarding" element={<OnboardingScreen />} />
+        <Route path="/onboarding/start" element={<IntentScreen />} />
+        <Route path="/onboarding/music" element={<MusicFlowScreen />} />
+        {/* Guide: public, no onboarding required (LEIA Step 03) */}
+        <Route path="/f/:slug/guide/:article" element={<GuideScreen />} />
+        <Route path="/f/:slug/guide" element={<GuideScreen />} />
         <Route element={<RequireOnboarding />}>
           <Route element={<AppLayout />}>
             <Route index element={<NowScreen />} />

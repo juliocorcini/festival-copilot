@@ -858,6 +858,25 @@ const EN = {
   "ob.noArtists": "No artists match these days yet.",
   "ob.plays": "plays {days}",
 
+  // Onboarding — intent step (Step 03)
+  "intent.title": "What would you like to do first?",
+  "intent.subtitle": "You can always change later.",
+  "intent.trip": "Plan my trip",
+  "intent.tripSub": "Travel, entry, accommodation and more",
+  "intent.music": "Build my lineup",
+  "intent.musicSub": "Pick your favorite artists and lock in your plan",
+  "intent.squad": "Join my friends",
+  "intent.squadSub": "Enter a Squad invite code or link",
+  "intent.musicNoLineup": "Artists haven't been announced yet — we'll let you know.",
+  "intent.musicNoTimetable": "The timetable isn't out yet — pick favorites now, lock in later.",
+
+  // Guide (Step 03 minimal module)
+  "guide.title": "Festival Guide",
+  "guide.back": "Back",
+  "guide.articleNotFound": "Article not found.",
+  "guide.explore": "Explore the guide",
+  "guide.publicBanner": "You're browsing the guide. Tap to set up your festival.",
+
   // Lock-in
   "lockin.noFavsTitle": "No favorites yet",
   "lockin.noFavsMsg": "Heart a few acts in the Timetable or Lineup, then lock in a clash-free day.",
@@ -1890,6 +1909,25 @@ const PT: Partial<Record<MessageKey, string>> = {
   "ob.gridSaved": "· {count} salvos",
   "ob.noArtists": "Nenhum artista encontrado para esses dias.",
   "ob.plays": "toca {days}",
+
+  // Onboarding — intent step (Step 03)
+  "intent.title": "O que você quer fazer primeiro?",
+  "intent.subtitle": "Você pode mudar depois.",
+  "intent.trip": "Planejar minha viagem",
+  "intent.tripSub": "Transporte, entrada, hospedagem e mais",
+  "intent.music": "Montar meu lineup",
+  "intent.musicSub": "Escolha seus artistas favoritos e monte seu plano",
+  "intent.squad": "Entrar no Squad",
+  "intent.squadSub": "Use um convite ou link de amigos",
+  "intent.musicNoLineup": "Os artistas ainda não foram anunciados — avisaremos você.",
+  "intent.musicNoTimetable": "O timetable ainda não saiu — favorite agora, monte o plano depois.",
+
+  // Guide (Step 03 minimal module)
+  "guide.title": "Guia do Festival",
+  "guide.back": "Voltar",
+  "guide.articleNotFound": "Artigo não encontrado.",
+  "guide.explore": "Explorar o guia",
+  "guide.publicBanner": "Você está no guia. Toque para configurar seu festival.",
 
   // Lock-in
   "lockin.noFavsTitle": "Nenhum favorito ainda",
