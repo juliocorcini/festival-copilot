@@ -1,0 +1,530 @@
+/**
+ * Guide catalog data-access layer (Step 04 — LEIA).
+ *
+ * Thin wrappers over D1 for the guide schema. All writes go through batch()
+ * for atomicity. Public reads filter by review status (only "review"+"approved"
+ * are visible). Admin reads return everything.
+ */
+
+import { ulid } from "../db/ids";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type FactKind = "official" | "julio" | "community" | "historical" | "practical";
+export type ReviewStatus = "draft" | "review" | "approved" | "retired";
+
+export interface GuideEdition {
+  slug: string;
+  origin: string;
+  revision: number;
+  sourceHash: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface GuideCategory {
+  id: string;
+  editionSlug: string;
+  nameEn: string;
+  namePt: string;
+  sortOrder: number;
+}
+
+export interface GuideEvidence {
+  id: string;
+  editionSlug: string;
+  url: string;
+  titleEn: string | null;
+  titlePt: string | null;
+  publisher: string | null;
+  checkedAtUtc: string | null;
+  validUntil: string | null;
+}
+
+export interface GuideArticle {
+  slug: string;
+  editionSlug: string;
+  revision: number;
+  categoryId: string;
+  titleEn: string;
+  titlePt: string;
+  summaryEn: string;
+  summaryPt: string;
+  summaryKind: FactKind;
+  summaryStatus: ReviewStatus;
+  keywords: string | null;
+  relatedSlug: string | null;
+  nextSlug: string | null;
+  actionId: string;
+  sourcePage: number;
+  aliasesJson: string;
+  sourceIdsJson: string;
+  calloutKind: FactKind | null;
+  calloutTitleEn: string | null;
+  calloutTitlePt: string | null;
+  calloutTextEn: string | null;
+  calloutTextPt: string | null;
+  pageContentEn: string | null;
+  pageContentPt: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface GuideFragment {
+  id: string;
+  articleSlug: string;
+  editionSlug: string;
+  sortOrder: number;
+  kind: FactKind;
+  status: ReviewStatus;
+  headingEn: string | null;
+  headingPt: string | null;
+  textEn: string;
+  textPt: string;
+  sourceIdsJson: string;
+  verifiedAtUtc: string | null;
+  validUntil: string | null;
+}
+
+export interface GuideImportRun {
+  id: string;
+  editionSlug: string;
+  sourceHash: string;
+  status: string;
+  articlesCount: number;
+  categoriesCount: number;
+  evidenceCount: number;
+  fragmentsCount: number;
+  reportJson: string | null;
+  startedAtUtc: string;
+  finishedAtUtc: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Public catalog DTO (returned by the API)
+// ---------------------------------------------------------------------------
+
+export interface PublicGuideCatalog {
+  edition: string;
+  revision: number;
+  categories: { id: string; name: { en: string; pt: string } }[];
+  articles: PublicArticle[];
+  sources: Record<string, { url: string }>;
+}
+
+export interface PublicArticle {
+  slug: string;
+  categoryId: string;
+  title: { en: string; pt: string };
+  summary: { en: string; pt: string };
+  keywords: string;
+  related: string | null;
+  next: string | null;
+  actionId: string;
+  sourcePage: number;
+  aliases: string[];
+  blocks: { heading?: { en: string; pt: string }; text: { en: string; pt: string } }[];
+  callout: { title: { en: string; pt: string }; text: { en: string; pt: string } } | null;
+  pageContent: { en: string[]; pt: string[] } | null;
+  sourceIds: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Row ↔ Domain mappers
+// ---------------------------------------------------------------------------
+
+type ArticleRow = {
+  slug: string; edition_slug: string; revision: number; category_id: string;
+  title_en: string; title_pt: string; summary_en: string; summary_pt: string;
+  summary_kind: string; summary_status: string; keywords: string | null;
+  related_slug: string | null; next_slug: string | null; action_id: string;
+  source_page: number; aliases_json: string; source_ids_json: string;
+  callout_kind: string | null; callout_title_en: string | null; callout_title_pt: string | null;
+  callout_text_en: string | null; callout_text_pt: string | null;
+  page_content_en: string | null; page_content_pt: string | null;
+  created_at_utc: string; updated_at_utc: string;
+};
+
+type FragmentRow = {
+  id: string; article_slug: string; edition_slug: string; sort_order: number;
+  kind: string; status: string; heading_en: string | null; heading_pt: string | null;
+  text_en: string; text_pt: string; source_ids_json: string;
+  verified_at_utc: string | null; valid_until: string | null;
+};
+
+type EvidenceRow = {
+  id: string; edition_slug: string; url: string;
+  title_en: string | null; title_pt: string | null;
+  publisher: string | null; checked_at_utc: string | null; valid_until: string | null;
+};
+
+type CategoryRow = {
+  id: string; edition_slug: string; name_en: string; name_pt: string; sort_order: number;
+};
+
+// Statuses visible to the public API.
+const PUBLIC_STATUSES: ReviewStatus[] = ["review", "approved"];
+
+// ---------------------------------------------------------------------------
+// Edition
+// ---------------------------------------------------------------------------
+
+export async function getGuideEdition(db: D1Database, slug: string): Promise<GuideEdition | null> {
+  const row = await db
+    .prepare("SELECT * FROM guide_edition WHERE slug = ?")
+    .bind(slug)
+    .first<{ slug: string; origin: string; revision: number; source_hash: string | null; created_at_utc: string; updated_at_utc: string }>();
+  if (!row) return null;
+  return { slug: row.slug, origin: row.origin, revision: row.revision, sourceHash: row.source_hash, createdAtUtc: row.created_at_utc, updatedAtUtc: row.updated_at_utc };
+}
+
+export async function upsertGuideEdition(
+  db: D1Database,
+  edition: { slug: string; origin: string; sourceHash: string | null },
+  nowIso: string,
+): Promise<void> {
+  const existing = await getGuideEdition(db, edition.slug);
+  if (existing) {
+    await db.prepare("UPDATE guide_edition SET revision = revision + 1, source_hash = ?, updated_at_utc = ? WHERE slug = ?")
+      .bind(edition.sourceHash, nowIso, edition.slug).run();
+  } else {
+    await db.prepare("INSERT INTO guide_edition (slug, origin, revision, source_hash, created_at_utc, updated_at_utc) VALUES (?,?,1,?,?,?)")
+      .bind(edition.slug, edition.origin, edition.sourceHash, nowIso, nowIso).run();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Categories
+// ---------------------------------------------------------------------------
+
+export async function replaceCategories(
+  db: D1Database,
+  editionSlug: string,
+  categories: Omit<GuideCategory, "editionSlug">[],
+): Promise<number> {
+  const stmts: D1PreparedStatement[] = [
+    db.prepare("DELETE FROM guide_category WHERE edition_slug = ?").bind(editionSlug),
+  ];
+  for (const cat of categories) {
+    stmts.push(
+      db.prepare("INSERT INTO guide_category (id, edition_slug, name_en, name_pt, sort_order) VALUES (?,?,?,?,?)")
+        .bind(cat.id, editionSlug, cat.nameEn, cat.namePt, cat.sortOrder),
+    );
+  }
+  await db.batch(stmts);
+  return categories.length;
+}
+
+export async function listCategories(db: D1Database, editionSlug: string): Promise<GuideCategory[]> {
+  const { results } = await db
+    .prepare("SELECT * FROM guide_category WHERE edition_slug = ? ORDER BY sort_order")
+    .bind(editionSlug)
+    .all<CategoryRow>();
+  return results.map((r) => ({ id: r.id, editionSlug: r.edition_slug, nameEn: r.name_en, namePt: r.name_pt, sortOrder: r.sort_order }));
+}
+
+// ---------------------------------------------------------------------------
+// Evidence
+// ---------------------------------------------------------------------------
+
+export async function replaceEvidence(
+  db: D1Database,
+  editionSlug: string,
+  evidence: Omit<GuideEvidence, "editionSlug">[],
+): Promise<number> {
+  const stmts: D1PreparedStatement[] = [
+    db.prepare("DELETE FROM guide_evidence WHERE edition_slug = ?").bind(editionSlug),
+  ];
+  for (const ev of evidence) {
+    stmts.push(
+      db.prepare("INSERT INTO guide_evidence (id, edition_slug, url, title_en, title_pt, publisher, checked_at_utc, valid_until) VALUES (?,?,?,?,?,?,?,?)")
+        .bind(ev.id, editionSlug, ev.url, ev.titleEn ?? null, ev.titlePt ?? null, ev.publisher ?? null, ev.checkedAtUtc ?? null, ev.validUntil ?? null),
+    );
+  }
+  await db.batch(stmts);
+  return evidence.length;
+}
+
+export async function listEvidence(db: D1Database, editionSlug: string): Promise<GuideEvidence[]> {
+  const { results } = await db
+    .prepare("SELECT * FROM guide_evidence WHERE edition_slug = ? ORDER BY id")
+    .bind(editionSlug)
+    .all<EvidenceRow>();
+  return results.map((r) => ({
+    id: r.id, editionSlug: r.edition_slug, url: r.url,
+    titleEn: r.title_en, titlePt: r.title_pt, publisher: r.publisher,
+    checkedAtUtc: r.checked_at_utc, validUntil: r.valid_until,
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Articles
+// ---------------------------------------------------------------------------
+
+export async function upsertArticle(
+  db: D1Database,
+  article: GuideArticle,
+): Promise<void> {
+  await db.prepare(`INSERT INTO guide_article
+    (slug, edition_slug, revision, category_id, title_en, title_pt, summary_en, summary_pt,
+     summary_kind, summary_status, keywords, related_slug, next_slug, action_id, source_page,
+     aliases_json, source_ids_json, callout_kind, callout_title_en, callout_title_pt,
+     callout_text_en, callout_text_pt, page_content_en, page_content_pt, created_at_utc, updated_at_utc)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(slug, edition_slug) DO UPDATE SET
+      revision = excluded.revision,
+      category_id = excluded.category_id,
+      title_en = excluded.title_en, title_pt = excluded.title_pt,
+      summary_en = excluded.summary_en, summary_pt = excluded.summary_pt,
+      summary_kind = excluded.summary_kind, summary_status = excluded.summary_status,
+      keywords = excluded.keywords, related_slug = excluded.related_slug, next_slug = excluded.next_slug,
+      action_id = excluded.action_id, source_page = excluded.source_page,
+      aliases_json = excluded.aliases_json, source_ids_json = excluded.source_ids_json,
+      callout_kind = excluded.callout_kind, callout_title_en = excluded.callout_title_en,
+      callout_title_pt = excluded.callout_title_pt, callout_text_en = excluded.callout_text_en,
+      callout_text_pt = excluded.callout_text_pt, page_content_en = excluded.page_content_en,
+      page_content_pt = excluded.page_content_pt, updated_at_utc = excluded.updated_at_utc`)
+    .bind(
+      article.slug, article.editionSlug, article.revision, article.categoryId,
+      article.titleEn, article.titlePt, article.summaryEn, article.summaryPt,
+      article.summaryKind, article.summaryStatus, article.keywords,
+      article.relatedSlug, article.nextSlug, article.actionId, article.sourcePage,
+      article.aliasesJson, article.sourceIdsJson,
+      article.calloutKind, article.calloutTitleEn, article.calloutTitlePt,
+      article.calloutTextEn, article.calloutTextPt,
+      article.pageContentEn, article.pageContentPt,
+      article.createdAtUtc, article.updatedAtUtc,
+    ).run();
+}
+
+export async function listArticles(
+  db: D1Database,
+  editionSlug: string,
+  opts?: { publicOnly?: boolean },
+): Promise<GuideArticle[]> {
+  let sql = "SELECT * FROM guide_article WHERE edition_slug = ?";
+  if (opts?.publicOnly) {
+    sql += ` AND summary_status IN (${PUBLIC_STATUSES.map(() => "?").join(",")})`;
+  }
+  sql += " ORDER BY source_page";
+  const stmt = db.prepare(sql);
+  const bound = opts?.publicOnly
+    ? stmt.bind(editionSlug, ...PUBLIC_STATUSES)
+    : stmt.bind(editionSlug);
+  const { results } = await bound.all<ArticleRow>();
+  return results.map(mapArticleRow);
+}
+
+export async function getArticle(
+  db: D1Database,
+  editionSlug: string,
+  slug: string,
+): Promise<GuideArticle | null> {
+  const row = await db
+    .prepare("SELECT * FROM guide_article WHERE edition_slug = ? AND slug = ?")
+    .bind(editionSlug, slug)
+    .first<ArticleRow>();
+  return row ? mapArticleRow(row) : null;
+}
+
+function mapArticleRow(r: ArticleRow): GuideArticle {
+  return {
+    slug: r.slug, editionSlug: r.edition_slug, revision: r.revision,
+    categoryId: r.category_id, titleEn: r.title_en, titlePt: r.title_pt,
+    summaryEn: r.summary_en, summaryPt: r.summary_pt,
+    summaryKind: r.summary_kind as FactKind, summaryStatus: r.summary_status as ReviewStatus,
+    keywords: r.keywords, relatedSlug: r.related_slug, nextSlug: r.next_slug,
+    actionId: r.action_id, sourcePage: r.source_page,
+    aliasesJson: r.aliases_json, sourceIdsJson: r.source_ids_json,
+    calloutKind: r.callout_kind as FactKind | null,
+    calloutTitleEn: r.callout_title_en, calloutTitlePt: r.callout_title_pt,
+    calloutTextEn: r.callout_text_en, calloutTextPt: r.callout_text_pt,
+    pageContentEn: r.page_content_en, pageContentPt: r.page_content_pt,
+    createdAtUtc: r.created_at_utc, updatedAtUtc: r.updated_at_utc,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Fragments
+// ---------------------------------------------------------------------------
+
+export async function replaceFragments(
+  db: D1Database,
+  editionSlug: string,
+  articleSlug: string,
+  fragments: Omit<GuideFragment, "id" | "articleSlug" | "editionSlug">[],
+): Promise<number> {
+  const stmts: D1PreparedStatement[] = [
+    db.prepare("DELETE FROM guide_fragment WHERE article_slug = ? AND edition_slug = ?").bind(articleSlug, editionSlug),
+  ];
+  for (const f of fragments) {
+    stmts.push(
+      db.prepare(`INSERT INTO guide_fragment
+        (id, article_slug, edition_slug, sort_order, kind, status, heading_en, heading_pt,
+         text_en, text_pt, source_ids_json, verified_at_utc, valid_until)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(ulid(), articleSlug, editionSlug, f.sortOrder, f.kind, f.status,
+          f.headingEn, f.headingPt, f.textEn, f.textPt, f.sourceIdsJson,
+          f.verifiedAtUtc, f.validUntil),
+    );
+  }
+  await db.batch(stmts);
+  return fragments.length;
+}
+
+export async function listFragments(
+  db: D1Database,
+  editionSlug: string,
+  articleSlug: string,
+  opts?: { publicOnly?: boolean },
+): Promise<GuideFragment[]> {
+  let sql = "SELECT * FROM guide_fragment WHERE article_slug = ? AND edition_slug = ?";
+  if (opts?.publicOnly) {
+    sql += ` AND status IN (${PUBLIC_STATUSES.map(() => "?").join(",")})`;
+  }
+  sql += " ORDER BY sort_order";
+  const stmt = db.prepare(sql);
+  const bound = opts?.publicOnly
+    ? stmt.bind(articleSlug, editionSlug, ...PUBLIC_STATUSES)
+    : stmt.bind(articleSlug, editionSlug);
+  const { results } = await bound.all<FragmentRow>();
+  return results.map((r) => ({
+    id: r.id, articleSlug: r.article_slug, editionSlug: r.edition_slug,
+    sortOrder: r.sort_order, kind: r.kind as FactKind, status: r.status as ReviewStatus,
+    headingEn: r.heading_en, headingPt: r.heading_pt,
+    textEn: r.text_en, textPt: r.text_pt,
+    sourceIdsJson: r.source_ids_json,
+    verifiedAtUtc: r.verified_at_utc, validUntil: r.valid_until,
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Import runs
+// ---------------------------------------------------------------------------
+
+export async function createImportRun(
+  db: D1Database,
+  editionSlug: string,
+  sourceHash: string,
+  nowIso: string,
+): Promise<string> {
+  const id = ulid();
+  await db.prepare(`INSERT INTO guide_import_run
+    (id, edition_slug, source_hash, status, started_at_utc)
+    VALUES (?,?,?,?,?)`)
+    .bind(id, editionSlug, sourceHash, "running", nowIso).run();
+  return id;
+}
+
+export async function finishImportRun(
+  db: D1Database,
+  runId: string,
+  counts: { articles: number; categories: number; evidence: number; fragments: number },
+  report: unknown,
+  nowIso: string,
+): Promise<void> {
+  await db.prepare(`UPDATE guide_import_run SET
+    status = 'completed', articles_count = ?, categories_count = ?, evidence_count = ?,
+    fragments_count = ?, report_json = ?, finished_at_utc = ?
+    WHERE id = ?`)
+    .bind(counts.articles, counts.categories, counts.evidence, counts.fragments,
+      JSON.stringify(report), nowIso, runId).run();
+}
+
+export async function getLastImportRun(
+  db: D1Database,
+  editionSlug: string,
+): Promise<GuideImportRun | null> {
+  const row = await db.prepare(
+    "SELECT * FROM guide_import_run WHERE edition_slug = ? ORDER BY started_at_utc DESC LIMIT 1",
+  ).bind(editionSlug).first<{
+    id: string; edition_slug: string; source_hash: string; status: string;
+    articles_count: number; categories_count: number; evidence_count: number;
+    fragments_count: number; report_json: string | null;
+    started_at_utc: string; finished_at_utc: string | null;
+  }>();
+  if (!row) return null;
+  return {
+    id: row.id, editionSlug: row.edition_slug, sourceHash: row.source_hash,
+    status: row.status, articlesCount: row.articles_count,
+    categoriesCount: row.categories_count, evidenceCount: row.evidence_count,
+    fragmentsCount: row.fragments_count, reportJson: row.report_json,
+    startedAtUtc: row.started_at_utc, finishedAtUtc: row.finished_at_utc,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Public catalog builder
+// ---------------------------------------------------------------------------
+
+export async function buildPublicCatalog(
+  db: D1Database,
+  editionSlug: string,
+  opts?: { includeAll?: boolean },
+): Promise<PublicGuideCatalog | null> {
+  const edition = await getGuideEdition(db, editionSlug);
+  if (!edition) return null;
+
+  const publicOnly = !opts?.includeAll;
+  const categories = await listCategories(db, editionSlug);
+  const articles = await listArticles(db, editionSlug, { publicOnly });
+  const evidence = await listEvidence(db, editionSlug);
+
+  const sourceMap: Record<string, { url: string }> = {};
+  for (const ev of evidence) sourceMap[ev.id] = { url: ev.url };
+
+  const usedSourceIds = new Set<string>();
+  const publicArticles: PublicArticle[] = [];
+
+  for (const a of articles) {
+    const fragments = await listFragments(db, editionSlug, a.slug, { publicOnly });
+    const artSourceIds: string[] = JSON.parse(a.sourceIdsJson || "[]");
+    for (const id of artSourceIds) usedSourceIds.add(id);
+
+    const blocks = fragments.map((f) => ({
+      heading: f.headingEn || f.headingPt ? { en: f.headingEn ?? "", pt: f.headingPt ?? "" } : undefined,
+      text: { en: f.textEn, pt: f.textPt },
+    }));
+
+    const callout = a.calloutTextEn && a.calloutTextPt
+      ? { title: { en: a.calloutTitleEn ?? "", pt: a.calloutTitlePt ?? "" }, text: { en: a.calloutTextEn, pt: a.calloutTextPt } }
+      : null;
+
+    const pageContent = a.pageContentEn && a.pageContentPt
+      ? { en: JSON.parse(a.pageContentEn) as string[], pt: JSON.parse(a.pageContentPt) as string[] }
+      : null;
+
+    publicArticles.push({
+      slug: a.slug,
+      categoryId: a.categoryId,
+      title: { en: a.titleEn, pt: a.titlePt },
+      summary: { en: a.summaryEn, pt: a.summaryPt },
+      keywords: a.keywords ?? "",
+      related: a.relatedSlug,
+      next: a.nextSlug,
+      actionId: a.actionId,
+      sourcePage: a.sourcePage,
+      aliases: JSON.parse(a.aliasesJson || "[]"),
+      blocks,
+      callout,
+      pageContent,
+      sourceIds: artSourceIds,
+    });
+  }
+
+  // Only include sources referenced by returned articles.
+  const filteredSources: Record<string, { url: string }> = {};
+  for (const id of usedSourceIds) {
+    if (sourceMap[id]) filteredSources[id] = sourceMap[id];
+  }
+
+  return {
+    edition: editionSlug,
+    revision: edition.revision,
+    categories: categories.map((c) => ({ id: c.id, name: { en: c.nameEn, pt: c.namePt } })),
+    articles: publicArticles,
+    sources: filteredSources,
+  };
+}

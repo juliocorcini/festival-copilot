@@ -7,6 +7,7 @@ import { getFestivalMap, getLineup, listFestivals, listStages } from "./repo";
 import { listPois } from "./poiRepo";
 import { listTravelTimes } from "./travelTimeRepo";
 import { suggestFestival } from "./festivalSuggestions";
+import { guides } from "./guide-routes";
 import { getUserFromRequest } from "../auth";
 import { me } from "./me";
 import { media } from "./media";
@@ -19,6 +20,9 @@ export const api = new Hono<{ Bindings: Env }>();
 api.use("*", cors({ origin: "*", allowHeaders: ["authorization", "content-type", "accept"] }));
 
 api.get("/health", (c) => c.json({ ok: true, service: "festpilot-api" }));
+
+// Guide catalog (Step 04/05 — LEIA). Public, no auth required.
+api.route("/guides", guides);
 
 // Identity (anonymous-first; DEC-024).
 api.route("/me", me);
