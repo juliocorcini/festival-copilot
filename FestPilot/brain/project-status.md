@@ -1,6 +1,28 @@
 # FestPilot — Project Status
 
-> Last updated: 2026-07-08 (**UX hardening batch deployed** — z-index fix, one-finger zoom, safety alerts global, meeting point overlap, outside-banner persist. **v0.58.0** deployed (web). Tests: **web 569 · tsc/build clean**. Pushed to origin master.)
+> Last updated: 2026-12-24 (**Brasil 2027 + Guide vertical, P0/P1/P2 deployed**. Release candidate `release-candidate-00-05` branch, SHA `a1faf7e`. Production: `festpilot.pages.dev`. Tests: **702 unit + 7 E2E Playwright**.)
+
+## Brasil 2027 + Guide + P0/P1/P2 (2026-12-24) — DEPLOYED, PENDING REVIEW
+
+Branch: `release-candidate-00-05` (13 commits over `61b3933`)
+
+### Delivered
+- **Brasil 2027**: Festival registered, 118 artists ingested (event TL27BR), guide edition with 58 articles (draft)
+- **Guide**: CTA in onboarding + home, admin preview with draft banner, public "coming soon" state
+- **P0 Slug fix**: Guide navigation works with cold cache / fast click (slug persisted on selection)
+- **P0 Suspense**: Guide routes wrapped in Suspense (fixes React #426)
+- **P1 Lineup-only**: Hides Timetable/MyPlan tabs when withTimetable=false, hides fake stage names, redirects /plan and /lockin to /lineup
+- **P2 Discover**: "Discover more artists" button in favorites, reuses music flow with frozen unfavorited queue
+
+### Backlog (registered)
+- **GUIDE-REVIEW**: 10 articles in `brain/documents/guide-review-batch-1.md` awaiting Julio's approval (none auto-approved)
+- **GUIDE-PREVIEW**: Admin preview needs explicit auth flow, cache per session/edition, no-store, test 58 drafts/detail/logout
+- **GUIDE-ERROR**: Differentiate fetch abort from real network error in useGuide
+- **P1-TRIP-CTA**: Trip section accessible via `/plan?section=trip` but no visible CTA when My Plan tab is hidden; add trip CTA to home/guide for lineup-only editions
+- **LEIA-06-10**: Resume remaining LEIA steps from dev branch `abafad5` (clean, selective patches)
+- **SW-TRACK-B**: Proper SW work (truly immutable snapshots, IDB staging, single commit/rollback)
+
+---
 
 ## Leva 3 — Plan Sync, Insert Fix & UX Polish (2026-07-08) — ✅ COMPLETE (v0.57.0)
 
