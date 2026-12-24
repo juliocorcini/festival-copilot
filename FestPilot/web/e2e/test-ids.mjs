@@ -13,12 +13,16 @@ let ids;
 try {
   ids = JSON.parse(fs.readFileSync(IDS_FILE, "utf-8"));
 } catch {
-  ids = { festivalId: "x", w1: "", w2: "" };
+  ids = { festivalId: "x", w1: "", w2: "", festivalB: "", festivalBw1: "" };
 }
 
-/** Festival ID from the local test API seed. */
+/** Festival A ID from the local test API seed (the real ingested festival). */
 export const FESTIVAL_ID = ids.festivalId;
-/** Weekend 1 ID from the local test API seed. */
+/** Weekend 1 ID from Festival A. */
 export const W1 = ids.w1;
-/** Weekend 2 ID from the local test API seed. */
+/** Weekend 2 ID from Festival A. */
 export const W2 = ids.w2;
+/** Festival B ID (minimal test fixture for edition-switch E2E). */
+export const FESTIVAL_B = ids.festivalB;
+/** Weekend 1 ID from Festival B. */
+export const FESTIVAL_B_W1 = ids.festivalBw1;

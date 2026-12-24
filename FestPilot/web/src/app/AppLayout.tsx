@@ -9,9 +9,14 @@ import { useFavorites } from "../data/localStore";
 import { imageByActKey } from "../domain/lineup";
 import { useKeepFavoritePhotos } from "../lib/usePhotoPrefetch";
 import { ArtistSheetProvider } from "../ui/useArtistSheet";
+import { useActiveEdition } from "../data/companionStore";
 
 /** Shell for the 5 primary tabs: scrollable content + persistent bottom nav. */
 export function AppLayout(): JSX.Element {
+  // Load companion store (Step 02): triggers V1 → companion migration on first post-onboarding
+  // mount. The active edition key is set here and available to any child component.
+  useActiveEdition();
+
   // Pin favorites' photos offline (IMG-5): mounted here so it spans every primary tab. Reuses the
   // domain `imageByActKey` map (actKey → photo) — no new lineup math.
   const { lineup } = useLineup();

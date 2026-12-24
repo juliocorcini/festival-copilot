@@ -16,15 +16,7 @@ function ulid() {
   return s;
 }
 
-test.beforeAll(async ({ request }) => {
-  try {
-    const res = await request.get(`${API}/api/festivals`);
-    const data = await res.json();
-    if (data.festivals?.[0]?.id) FESTIVAL_ID = data.festivals[0].id;
-  } catch {
-    /* keep the hardcoded id */
-  }
-});
+// FESTIVAL_ID comes from test-ids (global-setup resolves the real festival, never festivals[0]).
 
 async function makeUser(request, name, color = "#0EA5E9") {
   const tok = `anon.${ulid()}`;
