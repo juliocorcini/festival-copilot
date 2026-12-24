@@ -215,7 +215,7 @@ describe("[FP01-CACHE] legacy single-festival shim", () => {
     expect(listFestivals).not.toHaveBeenCalled();
   });
 
-  it("guide-only activeEditionKey is skipped — falls through to V1", async () => {
+  it("guide-only activeEditionKey returns null — does NOT fall through to V1 musical lineup", async () => {
     seedV1Store(F1_ID);
     localStorage.setItem("fp.companion.v1", JSON.stringify({
       schema: 1,
@@ -223,7 +223,9 @@ describe("[FP01-CACHE] legacy single-festival shim", () => {
       byEdition: {},
     }));
     render(<LegacyConsumer label="a" />);
-    await waitFor(() => expect(screen.getByTestId("a")).toHaveTextContent("ready:Tomorrowland"));
+    // With guide: key, resolvePersistedFestivalId returns null — no lineup loads.
+    // The component stays in idle/loading state, never reaches "ready:Tomorrowland".
+    await waitFor(() => expect(screen.getByTestId("a")).toHaveTextContent("idle:"));
   });
 });
 

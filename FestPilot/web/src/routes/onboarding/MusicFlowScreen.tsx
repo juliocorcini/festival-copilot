@@ -15,7 +15,7 @@ import { useFavorites, useOnboarding } from "../../data/localStore";
 import { useLineup } from "../../data/useLineup";
 import { cardDragStyle, swipeRelease, type SwipeOutcome } from "../../domain/swipe";
 import { haptic } from "../../lib/haptics";
-import { resolveOnboardingNext } from "../../app/onboardingRedirect";
+import { safeNext, withAutoJoin } from "../../app/onboardingRedirect";
 import { ArtistPhoto } from "../../ui/ArtistPhoto";
 import { PHOTO_WIDTH } from "../../lib/photo";
 import { usePhotoPrefetch } from "../../lib/usePhotoPrefetch";
@@ -103,6 +103,12 @@ export function MusicFlowScreen(): JSX.Element {
     return <div className="ob"><ErrorState message={error ?? "Could not load."} onRetry={reload} /></div>;
   }
 
+  // Resolve a deep link captured before onboarding (e.g. /j/:token).
+  // safeNext returns null when there's no deep link — NOT "/" like resolveOnboardingNext.
+  const rawNext = searchParams.get("next");
+  const deepLink = safeNext(rawNext);
+  const nextSuffix = rawNext ? `?next=${encodeURIComponent(rawNext)}` : "";
+
   const finish = (): void => {
     const seenActKeys = uniqueActs(lineup.performances).map((a) => a.actKey);
     saveOnboarding({
@@ -113,14 +119,15 @@ export function MusicFlowScreen(): JSX.Element {
       seenActKeys,
     });
     setMusic("completed");
-    navigate(resolveOnboardingNext(searchParams.get("next")), { replace: true });
+    // Resume the deep link if one exists; otherwise go to home (plan view).
+    navigate(deepLink ? withAutoJoin(deepLink) : "/", { replace: true });
   };
 
   const next = (): void => setStep((s) => Math.min(s + 1, TOTAL_STEPS));
   const back = (): void => {
     if (step === 1) {
-      // Back from weekend step → go back to intent screen.
-      navigate("/onboarding/start", { replace: true });
+      // Back from weekend step → go back to intent screen, preserving any deep link.
+      navigate(`/onboarding/start${nextSuffix}`, { replace: true });
       return;
     }
     setStep((s) => Math.max(s - 1, 1));

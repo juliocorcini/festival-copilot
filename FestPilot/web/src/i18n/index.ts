@@ -877,6 +877,13 @@ const EN = {
   "guide.explore": "Explore the guide",
   "guide.publicBanner": "You're browsing the guide. Tap to set up your festival.",
 
+  // Trip section shell (Step 03 — full features in Step 06)
+  "trip.title": "Plan my trip",
+  "trip.subtitle": "Your festival, your plan.",
+  "trip.comingSoon": "Trip planning features are coming soon — travel, entry, accommodation and more.",
+  "trip.switchToMusic": "Build my lineup",
+  "trip.backToHome": "Go to Now & Next",
+
   // Lock-in
   "lockin.noFavsTitle": "No favorites yet",
   "lockin.noFavsMsg": "Heart a few acts in the Timetable or Lineup, then lock in a clash-free day.",
@@ -1928,6 +1935,13 @@ const PT: Partial<Record<MessageKey, string>> = {
   "guide.articleNotFound": "Artigo não encontrado.",
   "guide.explore": "Explorar o guia",
   "guide.publicBanner": "Você está no guia. Toque para configurar seu festival.",
+
+  // Trip section shell (Step 03)
+  "trip.title": "Planejar minha viagem",
+  "trip.subtitle": "Seu festival, seu plano.",
+  "trip.comingSoon": "Funcionalidades de viagem em breve — transporte, entrada, hospedagem e mais.",
+  "trip.switchToMusic": "Montar meu lineup",
+  "trip.backToHome": "Ir para Agora",
 
   // Lock-in
   "lockin.noFavsTitle": "Nenhum favorito ainda",

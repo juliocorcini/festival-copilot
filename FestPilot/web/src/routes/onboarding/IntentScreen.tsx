@@ -16,9 +16,9 @@ import {
   useActiveEdition,
   type EntryIntent,
 } from "../../data/companionStore";
-import { useOnboarding } from "../../data/localStore";
+import { useOnboarding, loadStore } from "../../data/localStore";
 import { resolvePersistedFestivalId } from "../../data/lineupCache";
-import { resolveOnboardingNext } from "../../app/onboardingRedirect";
+import { safeNext, withAutoJoin } from "../../app/onboardingRedirect";
 
 export function IntentScreen(): JSX.Element {
   const t = useT();
@@ -36,39 +36,40 @@ export function IntentScreen(): JSX.Element {
     return <></>;
   }
 
+  // Resolve a deep link captured before onboarding (e.g. /j/:token).
+  // safeNext returns null when there's no deep link — NOT "/" like resolveOnboardingNext.
+  const rawNext = searchParams.get("next");
+  const deepLink = safeNext(rawNext);
+  const nextSuffix = rawNext ? `?next=${encodeURIComponent(rawNext)}` : "";
+
+  const markCompleted = (): void => {
+    // Read from localStorage directly to avoid stale React state (React 18 batching
+    // may not have flushed the hook state from the previous screen's save yet).
+    const current = onboarding ?? loadStore().onboarding;
+    if (current) {
+      saveOnboarding({ ...current, completed: true });
+    }
+  };
+
   const choose = (intent: EntryIntent): void => {
     setIntent(intent);
 
     switch (intent) {
       case "music":
-        navigate("/onboarding/music", { replace: true });
+        // Preserve ?next= through the music flow so the deep link is restored at finish.
+        navigate(`/onboarding/music${nextSuffix}`, { replace: true });
         break;
 
       case "trip":
-        // Mark onboarding as completed — the trip section lives in /plan.
-        if (onboarding) {
-          saveOnboarding({
-            ...onboarding,
-            completed: true,
-          });
-        }
-        navigate(resolveOnboardingNext(searchParams.get("next")) || "/plan?section=trip", {
-          replace: true,
-        });
+        markCompleted();
+        // If there's a deep link (e.g. invite), resume it; otherwise go to trip section.
+        navigate(deepLink ? withAutoJoin(deepLink) : "/plan?section=trip", { replace: true });
         break;
 
       case "squad":
-        // Mark onboarding as completed — the squad flow handles identity/join itself.
-        if (onboarding) {
-          saveOnboarding({
-            ...onboarding,
-            completed: true,
-          });
-        }
-        navigate(
-          resolveOnboardingNext(searchParams.get("next")) || "/squad/join",
-          { replace: true },
-        );
+        markCompleted();
+        // If there's a deep link, resume it; otherwise go to squad join.
+        navigate(deepLink ? withAutoJoin(deepLink) : "/squad/join", { replace: true });
         break;
     }
   };
@@ -82,14 +83,8 @@ export function IntentScreen(): JSX.Element {
         </div>
 
         <div className="ob-options" data-testid="intent-options">
-          <button
-            className="opt"
-            data-intent="music"
-            onClick={() => choose("music")}
-          >
-            <span className="opt-ico">
-              <span className="ms">music_note</span>
-            </span>
+          <button className="opt" data-intent="music" onClick={() => choose("music")}>
+            <span className="opt-ico"><span className="ms">music_note</span></span>
             <span className="opt-main">
               <span className="opt-title">{t("intent.music")}</span>
               <span className="opt-sub">{t("intent.musicSub")}</span>
@@ -97,14 +92,8 @@ export function IntentScreen(): JSX.Element {
             <span className="ms">chevron_right</span>
           </button>
 
-          <button
-            className="opt"
-            data-intent="trip"
-            onClick={() => choose("trip")}
-          >
-            <span className="opt-ico">
-              <span className="ms">flight_takeoff</span>
-            </span>
+          <button className="opt" data-intent="trip" onClick={() => choose("trip")}>
+            <span className="opt-ico"><span className="ms">flight_takeoff</span></span>
             <span className="opt-main">
               <span className="opt-title">{t("intent.trip")}</span>
               <span className="opt-sub">{t("intent.tripSub")}</span>
@@ -112,14 +101,8 @@ export function IntentScreen(): JSX.Element {
             <span className="ms">chevron_right</span>
           </button>
 
-          <button
-            className="opt"
-            data-intent="squad"
-            onClick={() => choose("squad")}
-          >
-            <span className="opt-ico">
-              <span className="ms">group</span>
-            </span>
+          <button className="opt" data-intent="squad" onClick={() => choose("squad")}>
+            <span className="opt-ico"><span className="ms">group</span></span>
             <span className="opt-main">
               <span className="opt-title">{t("intent.squad")}</span>
               <span className="opt-sub">{t("intent.squadSub")}</span>

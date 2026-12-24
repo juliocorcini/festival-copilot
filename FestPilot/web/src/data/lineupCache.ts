@@ -159,7 +159,13 @@ export function resolvePersistedFestivalId(): string | null {
     if (companionRaw) {
       const parsed = JSON.parse(companionRaw);
       const key = parsed?.activeEditionKey;
-      if (key && typeof key === "string" && !key.startsWith("guide:")) return key;
+      if (key && typeof key === "string") {
+        // Guide-only context: do NOT fall through to V1 musical lineup.
+        // The guide module operates independently — loading an old lineup
+        // would violate LEIA 01/03 isolation.
+        if (key.startsWith("guide:")) return null;
+        return key;
+      }
     }
   } catch { /* corrupt companion store — fall through */ }
 

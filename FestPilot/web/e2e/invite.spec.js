@@ -1,20 +1,88 @@
-import { test, expect } from "./fixtures.js";
-import { FESTIVAL_ID, W1 } from "./test-ids.mjs";
+import { test, expect, API_URL } from "./fixtures.js";
+import { FESTIVAL_ID, W1, FESTIVAL_B } from "./test-ids.mjs";
+
+const API = API_URL;
 
 /**
- * [FP03-INVITE] Invite flow E2E — tests invite paths through the new entry system.
- * Covers cold invite (no profile), hot invite (existing edition), invalid invite,
- * and deep link without onboarding that preserves the invite through the flow.
+ * [FP03-INVITE] Invite flow E2E — real server identity and controlled invites.
+ *
+ * Uses the same patterns as the squad.spec.js suite: creates identities via the
+ * local D1 API, creates groups, obtains real invite tokens, and verifies the
+ * full join lifecycle — not just URL/appbar presence.
+ *
+ * Covers:
+ *   - Cold invite (no profile) → preserved through onboarding → join preview
+ *   - Hot invite (existing profile + identity) → preview → join → member list
+ *   - Existing member → idempotent (redirects to squad home, no duplicate)
+ *   - Invalid token → error state shown
+ *   - Different edition → join still works (group uses its own edition)
+ *   - Invite code entry → navigate to preview
+ *   - No identity → signin gate with path preserved
  */
 
-/** Seed a completed onboarding for the given festival. */
-function seedOnboarding(page, fid, wid) {
-  return page.addInitScript(({ fid, wid }) => {
+/** A valid 26-char Crockford ULID for a throwaway anon bearer token. */
+function ulid() {
+  const ENC = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  let s = "";
+  for (let i = 0; i < 26; i++) s += ENC[Math.floor(Math.random() * 32)];
+  return s;
+}
+
+/** Create a server identity. Returns { token, user } for seeding. */
+async function createIdentity(request, name, color = "#0EA5E9") {
+  const tok = `anon.${ulid()}`;
+  const res = await request.put(`${API}/api/me`, {
+    headers: { authorization: `Bearer ${tok}` },
+    data: { displayName: name, avatarColor: color },
+  });
+  expect(res.ok()).toBeTruthy();
+  const body = await res.json();
+  return { token: tok, user: body.user ?? body };
+}
+
+/** Create a squad group. Returns { groupId, inviteToken }. */
+async function createGroup(request, ownerIdentity, name, festivalId) {
+  const res = await request.post(`${API}/api/groups`, {
+    headers: { authorization: `Bearer ${ownerIdentity.token}` },
+    data: { name, emoji: "🔥", festivalId },
+  });
+  expect(res.ok()).toBeTruthy();
+  const body = await res.json();
+  expect(body.group.inviteToken).toMatch(/^[0-9A-HJKMNP-TV-Z]{6}$/);
+  return { groupId: body.group.id, inviteToken: body.group.inviteToken };
+}
+
+/** Seed completed onboarding + server identity (fp.auth.v1) in the browser. */
+function seedWithIdentity(page, fid, wid, identity) {
+  return page.addInitScript(({ fid, wid, identity }) => {
     if (sessionStorage.getItem("__e2e_invite_seeded")) return;
     sessionStorage.setItem("__e2e_invite_seeded", "1");
     localStorage.setItem("fp.store.v1", JSON.stringify({
       v: 1,
-      profile: { name: "Invite Tester" },
+      profile: { name: identity.user?.displayName ?? "Joiner" },
+      onboarding: { festivalId: fid, weekendIds: [wid], dayKeys: ["FRIDAY"], completed: true },
+      favorites: {},
+      plans: {},
+    }));
+    localStorage.setItem("fp.companion.v1", JSON.stringify({
+      schema: 1,
+      activeEditionKey: fid,
+      byEdition: { [fid]: { intentSeen: true, lastIntent: "music", music: "completed" } },
+    }));
+    localStorage.setItem("fp.auth.v1", JSON.stringify({
+      token: identity.token,
+      user: identity.user,
+    }));
+  }, { fid, wid, identity });
+}
+
+/** Seed completed onboarding WITHOUT a server identity (guest, no profile). */
+function seedOnboardingOnly(page, fid, wid) {
+  return page.addInitScript(({ fid, wid }) => {
+    if (sessionStorage.getItem("__e2e_invite_onb_seeded")) return;
+    sessionStorage.setItem("__e2e_invite_onb_seeded", "1");
+    localStorage.setItem("fp.store.v1", JSON.stringify({
+      v: 1,
       onboarding: { festivalId: fid, weekendIds: [wid], dayKeys: ["FRIDAY"], completed: true },
       favorites: {},
       plans: {},
@@ -27,73 +95,177 @@ function seedOnboarding(page, fid, wid) {
   }, { fid, wid });
 }
 
-test.describe("[FP03-INVITE] invite flow through entry system", () => {
+test.describe("[FP03-INVITE] invite flow with real fixtures", () => {
 
-  test("[FP03-INVITE] cold invite: deep link /j/:token without profile → preserved through onboarding", async ({
+  test("[FP03-INVITE] cold invite: /j/:token without profile → preserved through onboarding → reaches join gate", async ({
     page,
+    request,
   }) => {
-    // Visit invite link with no profile/onboarding state at all.
-    await page.goto("/j/FAKETOKEN123");
+    const owner = await createIdentity(request, "Owner Cold");
+    const { inviteToken } = await createGroup(request, owner, "COLD CREW", FESTIVAL_ID);
+
+    await page.goto(`/j/${inviteToken}`);
+
     // Should redirect to onboarding with ?next= containing the invite path.
     await expect(page).toHaveURL(/onboarding/);
     const url = page.url();
     expect(url).toContain("next=");
-    // The next param should include the invite path.
-    expect(decodeURIComponent(url)).toContain("/j/FAKETOKEN123");
-  });
+    expect(decodeURIComponent(url)).toContain(`/j/${inviteToken}`);
 
-  test("[FP03-INVITE] hot invite: existing user visits invite → reaches join or signin gate", async ({
-    page,
-  }) => {
-    await seedOnboarding(page, FESTIVAL_ID, W1);
-    // Visit a fake invite link — the user has completed onboarding.
-    await page.goto("/squad/join/FAKEHOTTOKEN");
-    // The JoinPreview requires a server identity (hasProfile). Without one, it redirects to
-    // /squad/signin with ?next= preserving the join path. This is the correct behavior.
-    await expect(page).toHaveURL(/(squad\/join|squad\/signin)/);
-    // The join path is preserved in the redirect.
-    const url = page.url();
-    if (url.includes("signin")) {
-      expect(decodeURIComponent(url)).toContain("/squad/join/FAKEHOTTOKEN");
-    }
-  });
+    // Complete festival selection.
+    await page.locator(".ob-options .opt", { hasText: "Tomorrowland" }).click({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Continue" }).click();
 
-  test("[FP03-INVITE] invalid invite: fake token shows error or redirects to signin", async ({
-    page,
-  }) => {
-    await seedOnboarding(page, FESTIVAL_ID, W1);
-    await page.goto("/squad/join/INVALIDTOKEN999");
-    // With no server identity: redirects to signin preserving the path.
-    // With identity: shows error (404 from API).
-    await expect(page).toHaveURL(/(squad\/join|squad\/signin)/);
-  });
+    // Intent screen still carries ?next=.
+    await expect(page).toHaveURL(/onboarding\/start.*next=/);
 
-  test("[FP03-INVITE] /j/:token short URL works for existing users", async ({
-    page,
-  }) => {
-    await seedOnboarding(page, FESTIVAL_ID, W1);
-    await page.goto("/j/SHORTURL456");
-    // The /j/:token route resolves to JoinScreen → preview or signin gate.
-    await expect(page).toHaveURL(/(squad\/join|squad\/signin|j\/)/);
-  });
-
-  test("[FP03-INVITE] invite code entry screen: type code → navigate to preview", async ({
-    page,
-  }) => {
-    await seedOnboarding(page, FESTIVAL_ID, W1);
-    await page.goto("/squad/join");
-    // The entry screen for pasting/typing an invite code.
-    const header = page.locator(".appbar h1");
-    await expect(header).toBeVisible({ timeout: 10_000 });
-    // Type a code in the invite input.
-    await page.locator("#invite-code").fill("TESTCODE");
-    // The continue button should be enabled.
-    const continueBtn = page.getByRole("button", { name: "Continue" });
-    await expect(continueBtn).toBeEnabled();
-    await continueBtn.click();
-    // Should navigate to the preview with the token (or signin gate with the token preserved).
-    await page.waitForTimeout(1000);
+    // Choose squad → the invite deep link should be resumed. Without identity,
+    // JoinPreview redirects to signin gate preserving the token.
+    await page.locator("[data-intent='squad']").click();
+    await expect(page).toHaveURL(/(squad\/signin|squad\/join)/, { timeout: 20_000 });
     const finalUrl = decodeURIComponent(page.url());
-    expect(finalUrl).toContain("TESTCODE");
+    expect(finalUrl).toContain(inviteToken);
+  });
+
+  test("[FP03-INVITE] hot invite: existing identity → preview → join → member list", async ({
+    page,
+    request,
+  }) => {
+    const owner = await createIdentity(request, "Owner Hot");
+    const { inviteToken } = await createGroup(request, owner, "HOT SQUAD", FESTIVAL_ID);
+
+    const joiner = await createIdentity(request, "Joiner Hot", "#E91E63");
+    await seedWithIdentity(page, FESTIVAL_ID, W1, joiner);
+    await page.goto(`/squad/join/${inviteToken}`);
+
+    // Preview: squad name + owner visible.
+    await expect(page.getByRole("heading", { name: /HOT SQUAD/ })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Owner Hot/)).toBeVisible();
+    await expect(page.getByText(/invited you to join/)).toBeVisible();
+    await expect(page.getByText(/Joiner Hot/)).toBeVisible();
+
+    // Join.
+    await page.getByRole("button", { name: "Join squad" }).click();
+
+    // Location consent (DEC-097).
+    await expect(page.getByRole("heading", { name: "Never lose your people" })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Stay invisible for now" }).click();
+
+    // Share consent (R9.4, DEC-054).
+    await expect(page.locator(".share-intro h1")).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Not now" }).click();
+
+    // Group home: 2 members.
+    await expect(page.getByText(/HOT SQUAD · 2 people/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("Owner Hot", { exact: false })).toBeVisible();
+    await expect(page.getByText("Joiner Hot", { exact: false })).toBeVisible();
+  });
+
+  test("[FP03-INVITE] existing member: revisiting invite → redirects to squad (idempotent)", async ({
+    page,
+    request,
+  }) => {
+    const owner = await createIdentity(request, "Owner Idem");
+    const { inviteToken } = await createGroup(request, owner, "IDEM CREW", FESTIVAL_ID);
+
+    // Create joiner and join server-side.
+    const joiner = await createIdentity(request, "Joiner Idem");
+    const joinRes = await request.post(`${API}/api/groups/join`, {
+      headers: { authorization: `Bearer ${joiner.token}`, "content-type": "application/json" },
+      data: { token: inviteToken },
+    });
+    expect(joinRes.ok()).toBeTruthy();
+
+    // Visit the same invite as the already-joined member.
+    await seedWithIdentity(page, FESTIVAL_ID, W1, joiner);
+    await page.goto(`/squad/join/${inviteToken}`);
+
+    // alreadyMember → redirected to squad home.
+    await expect(page).toHaveURL(/\/squad/, { timeout: 20_000 });
+    // Should NOT show "Join squad" CTA — they're already in.
+    await expect(page.getByRole("button", { name: "Join squad" })).not.toBeVisible({ timeout: 5_000 });
+  });
+
+  test("[FP03-INVITE] invalid token → shows error state", async ({
+    page,
+    request,
+  }) => {
+    const joiner = await createIdentity(request, "Joiner Invalid");
+    await seedWithIdentity(page, FESTIVAL_ID, W1, joiner);
+
+    await page.goto("/squad/join/ZZZZZZ");
+
+    // The preview should show the not-found state.
+    await expect(page.getByText(/link_off|not found|expired|invalid/i)).toBeVisible({ timeout: 20_000 });
+    // "Join squad" button should be disabled.
+    await expect(page.getByRole("button", { name: "Join squad" })).toBeDisabled();
+  });
+
+  test("[FP03-INVITE] different edition group: join from a different active edition", async ({
+    page,
+    request,
+  }) => {
+    // Group for FESTIVAL_B, joiner onboarded for FESTIVAL_ID.
+    const owner = await createIdentity(request, "Owner Diff");
+    const { inviteToken } = await createGroup(request, owner, "DIFF FEST CREW", FESTIVAL_B);
+
+    const joiner = await createIdentity(request, "Joiner Diff", "#4CAF50");
+    await seedWithIdentity(page, FESTIVAL_ID, W1, joiner);
+
+    await page.goto(`/squad/join/${inviteToken}`);
+
+    // Preview visible despite different edition.
+    await expect(page.getByRole("heading", { name: /DIFF FEST CREW/ })).toBeVisible({ timeout: 20_000 });
+
+    // Join.
+    await page.getByRole("button", { name: "Join squad" }).click();
+
+    // Location + share consent.
+    await expect(page.getByRole("heading", { name: "Never lose your people" })).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Stay invisible for now" }).click();
+    await expect(page.locator(".share-intro h1")).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Not now" }).click();
+
+    // Group home.
+    await expect(page.getByText(/DIFF FEST CREW · 2 people/)).toBeVisible({ timeout: 20_000 });
+  });
+
+  test("[FP03-INVITE] invite code entry: type real code → navigate to preview", async ({
+    page,
+    request,
+  }) => {
+    const owner = await createIdentity(request, "Owner Code");
+    const { inviteToken } = await createGroup(request, owner, "CODE CREW", FESTIVAL_ID);
+
+    const joiner = await createIdentity(request, "Joiner Code");
+    await seedWithIdentity(page, FESTIVAL_ID, W1, joiner);
+
+    await page.goto("/squad/join");
+    const codeInput = page.locator("#invite-code");
+    await expect(codeInput).toBeVisible({ timeout: 20_000 });
+
+    await codeInput.fill(inviteToken);
+    await page.getByRole("button", { name: /Continue/ }).click();
+
+    // Preview with real token.
+    await expect(page).toHaveURL(new RegExp(`squad/join/${inviteToken}`), { timeout: 20_000 });
+    await expect(page.getByRole("heading", { name: /CODE CREW/ })).toBeVisible({ timeout: 20_000 });
+  });
+
+  test("[FP03-INVITE] no identity: invite token → signin gate with path preserved", async ({
+    page,
+    request,
+  }) => {
+    const owner = await createIdentity(request, "Owner Gate");
+    const { inviteToken } = await createGroup(request, owner, "GATE CREW", FESTIVAL_ID);
+
+    // Seed only onboarding (no server identity).
+    await seedOnboardingOnly(page, FESTIVAL_ID, W1);
+    await page.goto(`/squad/join/${inviteToken}`);
+
+    // Without hasProfile → redirected to signin gate with join path preserved.
+    await expect(page).toHaveURL(/squad\/signin/, { timeout: 20_000 });
+    const url = decodeURIComponent(page.url());
+    expect(url).toContain(`/squad/join/${inviteToken}`);
   });
 });
