@@ -19,6 +19,7 @@ import { StackHeader } from "../../app/StackHeader";
 import { useT } from "../../i18n";
 import { useLanguage } from "../../app/settings";
 import { useGuide } from "../../data/useGuide";
+import { useOnboarding } from "../../data/localStore";
 import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../domain/guide";
 import { useEditionProgress } from "../../data/companionStore";
 
@@ -69,7 +70,9 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const { language } = useLanguage();
   const lang = language === "pt" ? "pt" : "en";
   const { catalog, loading, error, search, isPreview } = useGuide(slug);
+  const { onboarding } = useOnboarding();
   const { progress } = useEditionProgress(`guide:${slug}`);
+  const showSetupBanner = !onboarding?.completed;
   const [query, setQuery] = useState("");
 
   const testArticles = Object.entries(getTestArticles());
@@ -129,16 +132,17 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
           </div>
         )}
 
-        {/* Setup banner */}
-        <button
-          className="glass info-note"
-          style={{ marginBottom: 16, cursor: "pointer", width: "100%", textAlign: "left" }}
-          onClick={() => navigate("/onboarding")}
-          data-testid="guide-setup-banner"
-        >
-          <span className="ms" style={{ color: "var(--accent)", fontSize: 18 }}>festival</span>
-          <div>{t("guide.publicBanner")}</div>
-        </button>
+        {showSetupBanner && (
+          <button
+            className="glass info-note"
+            style={{ marginBottom: 16, cursor: "pointer", width: "100%", textAlign: "left" }}
+            onClick={() => navigate("/onboarding")}
+            data-testid="guide-setup-banner"
+          >
+            <span className="ms" style={{ color: "var(--accent)", fontSize: 18 }}>festival</span>
+            <div>{t("guide.publicBanner")}</div>
+          </button>
+        )}
 
         {/* Search */}
         {hasContent && (

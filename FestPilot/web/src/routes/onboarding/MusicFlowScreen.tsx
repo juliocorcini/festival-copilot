@@ -91,9 +91,9 @@ export function MusicFlowScreen(): JSX.Element {
     return uniqueActs(filtered, { dayOf });
   }, [lineup, weekendIds, activeDayKeys, dayOf]);
 
-  // P2: in discover mode, freeze the queue of unfavorited artists at mount time.
-  // Using a ref prevents the queue from shrinking when the user favorites an act mid-swipe,
-  // which would cause index skips and unstable undo history.
+  // P2/SA2: In discover mode, freeze the unfavorited queue once acts are available.
+  // A ref stops the deck from shrinking when favorites change mid-swipe (index skips / broken undo).
+  // Re-freezes only on a full remount (navigate away and back, or reload).
   const discoverQueueRef = useRef<Act[] | null>(null);
   if (isDiscover && discoverQueueRef.current === null && acts.length > 0) {
     discoverQueueRef.current = acts.filter((a) => !favorites.isFavorite(a.actKey));

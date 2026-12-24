@@ -13,6 +13,7 @@ import { performancesForWeekends, uniqueActs, type Act } from "../domain/lineup"
 import { countFavoritesPerDay, daysForWeekends, type DayInfo } from "../lib/festival";
 import { stageColorRgb } from "../lib/format";
 import { useT, useLocale } from "../i18n";
+import { groupActsByDay } from "../domain/onboardingDays";
 import { EmptyState, ErrorState, LoadingState } from "../ui/states";
 import { PullToRefresh } from "../ui/PullToRefresh";
 import { ViewSwitch } from "../ui/ViewSwitch";
@@ -153,6 +154,24 @@ export function LineupScreen(): JSX.Element {
     });
   }, [acts, query, dayFilter, favOnly, favorites]);
 
+  const favoriteActs = useMemo(
+    () => filtered.filter((a) => favorites.isFavorite(a.actKey)),
+    [filtered, favorites],
+  );
+  const otherActs = useMemo(
+    () => (favOnly ? [] : filtered.filter((a) => !favorites.isFavorite(a.actKey))),
+    [filtered, favOnly, favorites],
+  );
+  const dayKeysOrdered = useMemo(() => days.map((d) => d.key), [days]);
+  const otherDaySections = useMemo(() => {
+    if (otherActs.length === 0) return [];
+    const { orderedActs, groups } = groupActsByDay(otherActs, dayKeysOrdered);
+    return groups.map((g) => ({
+      day: days[g.dayIndex],
+      acts: orderedActs.slice(g.start, g.start + g.count),
+    }));
+  }, [otherActs, dayKeysOrdered, days]);
+
   if (status === "loading") return <LoadingState variant="grid" />;
   if (status === "error" || !lineup) return <ErrorState message={error ?? t("lineup.loadError")} onRetry={reload} />;
 
@@ -169,13 +188,14 @@ export function LineupScreen(): JSX.Element {
     );
   }
 
-  const favoriteActs = filtered.filter((a) => favorites.isFavorite(a.actKey));
-  const otherActs = favOnly ? [] : filtered.filter((a) => !favorites.isFavorite(a.actKey));
-
-  // P1/DEC-052: when lineup_only, "stages" are day labels (FRIDAY/SATURDAY/SUNDAY), not real stages.
-  // Hide them to avoid confusing "FRIDAY · Friday" duplicates.
+  // P1/DEC-052: when lineup_only, "stages" are day labels — hidden; day headers carry the grouping.
   const meta = (act: Act): string => {
-    const stage = dataState === "lineup_only" ? "" : (stageName.get(act.stageIds[0] ?? "") ?? "");
+    if (dataState === "lineup_only") {
+      if (act.days.length <= 1) return "";
+      const dayLabels = act.days.map((k) => days.find((d) => d.key === k)?.weekdayShort ?? k).join(" + ");
+      return dayLabels;
+    }
+    const stage = stageName.get(act.stageIds[0] ?? "") ?? "";
     const dayLabels = act.days.map((k) => days.find((d) => d.key === k)?.weekdayShort ?? k).join(" + ");
     return [stage, dayLabels].filter(Boolean).join(" · ");
   };
@@ -198,7 +218,12 @@ export function LineupScreen(): JSX.Element {
           <span className="gc-gloss" aria-hidden="true" />
           <span className="gc-scrim">
             <span className="gc-name">{act.label}</span>
-            <span className="gc-chip"><span className="dot" aria-hidden="true" />{meta(act)}</span>
+            {meta(act) ? (
+              <span className="gc-chip">
+                <span className="dot" aria-hidden="true" />
+                {meta(act)}
+              </span>
+            ) : null}
           </span>
         </button>
         <button
@@ -295,26 +320,58 @@ export function LineupScreen(): JSX.Element {
         </>
       )}
 
-      {/* P2: Discover more artists — always visible when unfavorited artists exist.
-          Uses the full acts count (not filtered) to determine availability. */}
-      {acts.length > favorites.count && (
+      {acts.length > 0 && favorites.count < acts.length && (
         <button
+          type="button"
           className="btn btn-ghost"
-          style={{ display: "flex", alignItems: "center", gap: 6, margin: "12px auto 4px", fontSize: 13 }}
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 4,
+            margin: "12px auto 4px",
+            fontSize: 13,
+            maxWidth: "100%",
+          }}
           onClick={() => navigate("/onboarding/music?discover=1")}
           data-testid="discover-more-artists"
         >
-          <span className="ms" style={{ fontSize: 16 }}>explore</span>
-          {t("lineup.discoverMore")}
+          <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span className="ms" style={{ fontSize: 16 }} aria-hidden="true">
+              favorite
+            </span>
+            {t("lineup.pickMoreFavorites")}
+          </span>
+          <span style={{ fontSize: 11, fontWeight: 500, color: "var(--muted)", lineHeight: 1.35 }}>
+            {t("lineup.pickMoreFavoritesSub")}
+          </span>
         </button>
       )}
       {otherActs.length > 0 && (
         <>
           <div className="sec">
-            <span>{t("lineup.allArtists", { count: otherActs.length })}</span>
+            <span>
+              {favoriteActs.length > 0
+                ? t("lineup.otherArtists")
+                : t("lineup.allArtists", { count: otherActs.length })}
+            </span>
             {favoriteActs.length === 0 && <DensityControl cols={cols} onChange={setCols} />}
           </div>
-          <div className="grid">{otherActs.map(renderCard)}</div>
+          {otherDaySections.map((section, si) => (
+            <section key={section.day?.key ?? `other-${si}`} className="lineup-day-block">
+              {section.day && (
+                <div className="ob-grid-dayhead" style={{ marginTop: si > 0 ? 8 : 0 }}>
+                  <span className="ob-grid-dayname">{section.day.weekdayLong}</span>
+                  {section.day.dateLabel && (
+                    <span className="ob-grid-daydate">{section.day.dateLabel}</span>
+                  )}
+                </div>
+              )}
+              <div className="grid">
+                {section.acts.map((act, index) => renderCard(act, si * 100 + index))}
+              </div>
+            </section>
+          ))}
         </>
       )}
 

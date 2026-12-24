@@ -20,6 +20,7 @@ const EN = {
   "nav.timetable": "Timetable",
   "nav.myPlan": "My Plan",
   "nav.map": "Map",
+  "nav.lineup": "Lineup",
   "nav.squad": "Squad",
 
   // Settings
@@ -218,6 +219,9 @@ const EN = {
   "lineup.lineupOnlyNote": "The full timetable isn't out yet — favorite who you want to see and we'll build your plan the moment it drops.",
   "lineup.addFav": "Add {name} to favorites",
   "lineup.removeFav": "Remove {name} from favorites",
+  "lineup.pickMoreFavorites": "Pick more favorites",
+  "lineup.pickMoreFavoritesSub": "Swipe through artists to discover and favorite",
+  "lineup.otherArtists": "Other artists",
 
   // Timetable
   "tt.view": "TIMETABLE",
@@ -1151,6 +1155,7 @@ const PT: Partial<Record<MessageKey, string>> = {
   "nav.timetable": "Timetable",
   "nav.myPlan": "Meu Plano",
   "nav.map": "Mapa",
+  "nav.lineup": "Line-up",
   // C5/DEC-082 — the feature's brand/nav label stays "Squad" in every language.
   "nav.squad": "Squad",
 
@@ -1340,6 +1345,9 @@ const PT: Partial<Record<MessageKey, string>> = {
   "lineup.lineupOnlyNote": "A grade completa ainda não saiu — favorite quem você quer ver e montamos seu plano assim que ela sair.",
   "lineup.addFav": "Adicionar {name} aos favoritos",
   "lineup.removeFav": "Remover {name} dos favoritos",
+  "lineup.pickMoreFavorites": "Escolher mais favoritos",
+  "lineup.pickMoreFavoritesSub": "Deslize entre artistas para descobrir e favoritar",
+  "lineup.otherArtists": "Outros artistas",
 
   "tt.view": "HORÁRIOS",
   "tt.loadError": "Não foi possível carregar os horários.",

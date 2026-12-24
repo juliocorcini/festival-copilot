@@ -302,19 +302,30 @@ export async function upsertArticle(
 export async function listArticles(
   db: D1Database,
   editionSlug: string,
-  opts?: { publicOnly?: boolean },
+  opts?: { publicOnly?: boolean; nowIso?: string },
 ): Promise<GuideArticle[]> {
   let sql = "SELECT * FROM guide_article WHERE edition_slug = ?";
+  const binds: unknown[] = [editionSlug];
   if (opts?.publicOnly) {
     sql += ` AND summary_status IN (${PUBLIC_STATUSES.map(() => "?").join(",")})`;
+    binds.push(...PUBLIC_STATUSES);
+    // Article-level expiry: requires guide_article.valid_until (migration not yet applied).
+    // When the column exists, append: AND (valid_until IS NULL OR valid_until > ?)
   }
   sql += " ORDER BY source_page";
   const stmt = db.prepare(sql);
-  const bound = opts?.publicOnly
-    ? stmt.bind(editionSlug, ...PUBLIC_STATUSES)
-    : stmt.bind(editionSlug);
-  const { results } = await bound.all<ArticleRow>();
-  return results.map(mapArticleRow);
+  const { results } = await stmt.bind(...binds).all<ArticleRow>();
+  let articles = results.map(mapArticleRow);
+  if (opts?.publicOnly && opts.nowIso) {
+    articles = articles.filter((a) => !isArticleExpiredForPublic(a, opts.nowIso!));
+  }
+  return articles;
+}
+
+/** True when article has passed its public visibility window (placeholder until valid_until column ships). */
+function isArticleExpiredForPublic(_article: GuideArticle, _nowIso: string): boolean {
+  // guide_article has no valid_until yet — migration required (see SA1 report).
+  return false;
 }
 
 export async function getArticle(
@@ -327,6 +338,93 @@ export async function getArticle(
     .bind(editionSlug, slug)
     .first<ArticleRow>();
   return row ? mapArticleRow(row) : null;
+}
+
+export type ArticleRevisionPatch = Partial<
+  Pick<
+    GuideArticle,
+    | "categoryId"
+    | "titleEn"
+    | "titlePt"
+    | "summaryEn"
+    | "summaryPt"
+    | "summaryKind"
+    | "keywords"
+    | "relatedSlug"
+    | "nextSlug"
+    | "actionId"
+    | "aliasesJson"
+    | "sourceIdsJson"
+    | "calloutKind"
+    | "calloutTitleEn"
+    | "calloutTitlePt"
+    | "calloutTextEn"
+    | "calloutTextPt"
+    | "pageContentEn"
+    | "pageContentPt"
+  >
+>;
+
+export type ArticleWriteResult =
+  | { ok: true; article: GuideArticle }
+  | { ok: false; reason: "not_found" | "conflict" | "invalid_transition" };
+
+export async function updateArticleRevision(
+  db: D1Database,
+  editionSlug: string,
+  articleSlug: string,
+  data: ArticleRevisionPatch,
+  expectedRevision: number,
+  nowIso: string,
+): Promise<ArticleWriteResult> {
+  const existing = await getArticle(db, editionSlug, articleSlug);
+  if (!existing) return { ok: false, reason: "not_found" };
+  if (existing.revision !== expectedRevision) return { ok: false, reason: "conflict" };
+
+  const updated: GuideArticle = {
+    ...existing,
+    ...data,
+    revision: expectedRevision + 1,
+    updatedAtUtc: nowIso,
+  };
+  await upsertArticle(db, updated);
+  return { ok: true, article: updated };
+}
+
+const STATUS_TRANSITIONS: Record<
+  "approve" | "retire" | "restore",
+  { from: ReviewStatus[]; to: ReviewStatus }
+> = {
+  approve: { from: ["draft", "review"], to: "approved" },
+  retire: { from: ["approved"], to: "retired" },
+  restore: { from: ["retired"], to: "draft" },
+};
+
+export async function setArticleStatus(
+  db: D1Database,
+  editionSlug: string,
+  articleSlug: string,
+  operation: "approve" | "retire" | "restore",
+  expectedRevision: number,
+  nowIso: string,
+): Promise<ArticleWriteResult> {
+  const existing = await getArticle(db, editionSlug, articleSlug);
+  if (!existing) return { ok: false, reason: "not_found" };
+  if (existing.revision !== expectedRevision) return { ok: false, reason: "conflict" };
+
+  const rule = STATUS_TRANSITIONS[operation];
+  if (!rule.from.includes(existing.summaryStatus)) {
+    return { ok: false, reason: "invalid_transition" };
+  }
+
+  const updated: GuideArticle = {
+    ...existing,
+    summaryStatus: rule.to,
+    revision: expectedRevision + 1,
+    updatedAtUtc: nowIso,
+  };
+  await upsertArticle(db, updated);
+  return { ok: true, article: updated };
 }
 
 function mapArticleRow(r: ArticleRow): GuideArticle {
@@ -378,18 +476,20 @@ export async function listFragments(
   db: D1Database,
   editionSlug: string,
   articleSlug: string,
-  opts?: { publicOnly?: boolean },
+  opts?: { publicOnly?: boolean; nowIso?: string },
 ): Promise<GuideFragment[]> {
   let sql = "SELECT * FROM guide_fragment WHERE article_slug = ? AND edition_slug = ?";
+  const binds: unknown[] = [articleSlug, editionSlug];
   if (opts?.publicOnly) {
     sql += ` AND status IN (${PUBLIC_STATUSES.map(() => "?").join(",")})`;
+    binds.push(...PUBLIC_STATUSES);
+    const now = opts.nowIso ?? new Date().toISOString();
+    sql += " AND (valid_until IS NULL OR valid_until > ?)";
+    binds.push(now);
   }
   sql += " ORDER BY sort_order";
   const stmt = db.prepare(sql);
-  const bound = opts?.publicOnly
-    ? stmt.bind(articleSlug, editionSlug, ...PUBLIC_STATUSES)
-    : stmt.bind(articleSlug, editionSlug);
-  const { results } = await bound.all<FragmentRow>();
+  const { results } = await stmt.bind(...binds).all<FragmentRow>();
   return results.map((r) => ({
     id: r.id, articleSlug: r.article_slug, editionSlug: r.edition_slug,
     sortOrder: r.sort_order, kind: r.kind as FactKind, status: r.status as ReviewStatus,
@@ -468,8 +568,9 @@ export async function buildPublicCatalog(
   if (!edition) return null;
 
   const publicOnly = !opts?.includeAll;
+  const nowIso = new Date().toISOString();
   const categories = await listCategories(db, editionSlug);
-  const articles = await listArticles(db, editionSlug, { publicOnly });
+  const articles = await listArticles(db, editionSlug, { publicOnly, nowIso });
   const evidence = await listEvidence(db, editionSlug);
 
   const sourceMap: Record<string, { url: string }> = {};
@@ -479,7 +580,7 @@ export async function buildPublicCatalog(
   const publicArticles: PublicArticle[] = [];
 
   for (const a of articles) {
-    const fragments = await listFragments(db, editionSlug, a.slug, { publicOnly });
+    const fragments = await listFragments(db, editionSlug, a.slug, { publicOnly, nowIso });
     const artSourceIds: string[] = JSON.parse(a.sourceIdsJson || "[]");
     for (const id of artSourceIds) usedSourceIds.add(id);
 

@@ -12,7 +12,12 @@ import {
   updateSuggestionStatus,
 } from "./festivalSuggestions";
 import { getFestivalMap, upsertFestivalMap, type FestivalMapInput } from "./repo";
-import { buildPublicCatalog } from "./guideRepo";
+import {
+  buildPublicCatalog,
+  setArticleStatus,
+  updateArticleRevision,
+  type ArticleRevisionPatch,
+} from "./guideRepo";
 import { MAX_MAP_BASE_BYTES, MEDIA_CONTENT_TYPES, putImage } from "../media/store";
 import { getDataSource, readDataSourceInput, upsertDataSource } from "./dataSource";
 import { listPois, readPoiInputs, replacePois } from "./poiRepo";
@@ -205,6 +210,103 @@ admin.get("/guides/:editionSlug", async (c) => {
   const catalog = await buildPublicCatalog(c.env.DB, editionSlug, { includeAll: true });
   if (!catalog) return c.json({ error: "guide edition not found" }, 404);
   return c.json(catalog);
+});
+
+function readExpectedRevision(body: Record<string, unknown> | null): number | null {
+  const v = body?.expectedRevision;
+  return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null;
+}
+
+function readArticleRevisionPatch(body: Record<string, unknown> | null): ArticleRevisionPatch {
+  if (!body) return {};
+  const str = (k: string): string | undefined => (typeof body[k] === "string" ? body[k] : undefined);
+  const patch: ArticleRevisionPatch = {};
+  const categoryId = str("categoryId");
+  if (categoryId !== undefined) patch.categoryId = categoryId;
+  const titleEn = str("titleEn");
+  if (titleEn !== undefined) patch.titleEn = titleEn;
+  const titlePt = str("titlePt");
+  if (titlePt !== undefined) patch.titlePt = titlePt;
+  const summaryEn = str("summaryEn");
+  if (summaryEn !== undefined) patch.summaryEn = summaryEn;
+  const summaryPt = str("summaryPt");
+  if (summaryPt !== undefined) patch.summaryPt = summaryPt;
+  const keywords = str("keywords");
+  if (keywords !== undefined) patch.keywords = keywords;
+  if (body.relatedSlug === null || typeof body.relatedSlug === "string") patch.relatedSlug = body.relatedSlug as string | null;
+  if (body.nextSlug === null || typeof body.nextSlug === "string") patch.nextSlug = body.nextSlug as string | null;
+  const actionId = str("actionId");
+  if (actionId !== undefined) patch.actionId = actionId;
+  const aliasesJson = str("aliasesJson");
+  if (aliasesJson !== undefined) patch.aliasesJson = aliasesJson;
+  const sourceIdsJson = str("sourceIdsJson");
+  if (sourceIdsJson !== undefined) patch.sourceIdsJson = sourceIdsJson;
+  if (body.calloutKind === null || typeof body.calloutKind === "string") {
+    patch.calloutKind = body.calloutKind as ArticleRevisionPatch["calloutKind"];
+  }
+  const calloutTitleEn = str("calloutTitleEn");
+  if (calloutTitleEn !== undefined) patch.calloutTitleEn = calloutTitleEn;
+  const calloutTitlePt = str("calloutTitlePt");
+  if (calloutTitlePt !== undefined) patch.calloutTitlePt = calloutTitlePt;
+  const calloutTextEn = str("calloutTextEn");
+  if (calloutTextEn !== undefined) patch.calloutTextEn = calloutTextEn;
+  const calloutTextPt = str("calloutTextPt");
+  if (calloutTextPt !== undefined) patch.calloutTextPt = calloutTextPt;
+  const pageContentEn = str("pageContentEn");
+  if (pageContentEn !== undefined) patch.pageContentEn = pageContentEn;
+  const pageContentPt = str("pageContentPt");
+  if (pageContentPt !== undefined) patch.pageContentPt = pageContentPt;
+  const summaryKind = str("summaryKind");
+  if (summaryKind !== undefined) patch.summaryKind = summaryKind as ArticleRevisionPatch["summaryKind"];
+  return patch;
+}
+
+admin.put("/guides/:editionSlug/articles/:articleSlug", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const expectedRevision = readExpectedRevision(body);
+  if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
+
+  const result = await updateArticleRevision(
+    c.env.DB,
+    c.req.param("editionSlug"),
+    c.req.param("articleSlug"),
+    readArticleRevisionPatch(body),
+    expectedRevision,
+    new Date().toISOString(),
+  );
+  if (!result.ok) {
+    if (result.reason === "not_found") return c.json({ error: "article not found" }, 404);
+    return c.json({ error: "revision conflict", expectedRevision }, 409);
+  }
+  return c.json({ article: result.article });
+});
+
+const GUIDE_OPS = new Set(["approve", "retire", "restore"]);
+
+admin.post("/guides/:editionSlug/articles/:articleSlug/:operation", async (c) => {
+  const operation = c.req.param("operation");
+  if (!GUIDE_OPS.has(operation)) return c.json({ error: "invalid operation" }, 400);
+
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const expectedRevision = readExpectedRevision(body);
+  if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
+
+  const result = await setArticleStatus(
+    c.env.DB,
+    c.req.param("editionSlug"),
+    c.req.param("articleSlug"),
+    operation as "approve" | "retire" | "restore",
+    expectedRevision,
+    new Date().toISOString(),
+  );
+  if (!result.ok) {
+    if (result.reason === "not_found") return c.json({ error: "article not found" }, 404);
+    if (result.reason === "invalid_transition") {
+      return c.json({ error: `cannot ${operation} from current status` }, 400);
+    }
+    return c.json({ error: "revision conflict", expectedRevision }, 409);
+  }
+  return c.json({ article: result.article });
 });
 
 // R11.1c — load a festival's current map for the editor (null when none is published yet).
