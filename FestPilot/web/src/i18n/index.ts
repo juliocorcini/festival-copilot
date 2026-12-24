@@ -871,11 +871,14 @@ const EN = {
   "intent.musicSub": "Pick your favorite artists and lock in your plan",
   "intent.squad": "Join my friends",
   "intent.squadSub": "Enter a Squad invite code or link",
+  "intent.guide": "Explore the guide",
+  "intent.guideSub": "Tips, info and answers for the festival",
   "intent.musicNoLineup": "Artists haven't been announced yet — we'll let you know.",
   "intent.musicNoTimetable": "The timetable isn't out yet — pick favorites now, lock in later.",
 
   // Guide (Steps 03–05)
   "guide.title": "Festival Guide",
+  "guide.previewBanner": "Editorial preview — drafts, not published",
   "guide.back": "Back",
   "guide.articleNotFound": "Article not found.",
   "guide.explore": "Explore the guide",
@@ -1958,11 +1961,14 @@ const PT: Partial<Record<MessageKey, string>> = {
   "intent.musicSub": "Escolha seus artistas favoritos e monte seu plano",
   "intent.squad": "Entrar no Squad",
   "intent.squadSub": "Use um convite ou link de amigos",
+  "intent.guide": "Explorar o guia",
+  "intent.guideSub": "Dicas, informações e respostas sobre o festival",
   "intent.musicNoLineup": "Os artistas ainda não foram anunciados — avisaremos você.",
   "intent.musicNoTimetable": "O timetable ainda não saiu — favorite agora, monte o plano depois.",
 
   // Guide (Steps 03–05)
   "guide.title": "Guia do Festival",
+  "guide.previewBanner": "Prévia editorial — rascunhos, não publicado",
   "guide.back": "Voltar",
   "guide.articleNotFound": "Artigo não encontrado.",
   "guide.explore": "Explorar o guia",

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Outlet } from "react-router-dom";
 import { AdminError, clearAdminToken, getAdminToken, pingAdmin, setAdminToken } from "./adminApi";
+import { clearGuideCache } from "../data/useGuide";
 
 interface AdminAuth {
   signOut: () => void;
@@ -60,6 +61,7 @@ export function AdminGate(): JSX.Element {
 
   function signOut(): void {
     clearAdminToken();
+    clearGuideCache();
     setPhase("locked");
   }
 

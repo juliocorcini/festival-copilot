@@ -68,7 +68,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const navigate = useNavigate();
   const { language } = useLanguage();
   const lang = language === "pt" ? "pt" : "en";
-  const { catalog, loading, error, search } = useGuide(slug);
+  const { catalog, loading, error, search, isPreview } = useGuide(slug);
   const { progress } = useEditionProgress(`guide:${slug}`);
   const [query, setQuery] = useState("");
 
@@ -116,6 +116,19 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
     <>
       <StackHeader title={t("guide.title")} backTo="/" />
       <div className="screen" style={{ padding: "0 16px 24px" }}>
+        {/* Draft preview banner */}
+        {isPreview && (
+          <div
+            style={{
+              background: "var(--warn, #f59e0b)", color: "#000", padding: "8px 14px",
+              borderRadius: 8, marginBottom: 12, fontSize: 13, fontWeight: 600, textAlign: "center",
+            }}
+            data-testid="guide-preview-banner"
+          >
+            ⚠️ {t("guide.previewBanner")}
+          </div>
+        )}
+
         {/* Setup banner */}
         <button
           className="glass info-note"

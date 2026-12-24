@@ -22,7 +22,7 @@ import type { EditionKey } from "../domain/edition";
 
 export type MusicState = "notStarted" | "inProgress" | "skipped" | "completed";
 export type TravelState = "notStarted" | "inProgress" | "ready";
-export type EntryIntent = "trip" | "music" | "squad";
+export type EntryIntent = "trip" | "music" | "squad" | "guide";
 
 export interface EditionProgress {
   intentSeen: boolean;

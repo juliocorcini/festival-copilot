@@ -1,8 +1,12 @@
 /**
  * Guide catalog data hook (Step 05 — LEIA).
  *
- * Fetches the full public guide catalog from the API and caches it in memory.
- * The search index is built once on fetch. Provides article lookup and search.
+ * Fetches the guide catalog from the API. When an admin token is present in
+ * localStorage, fetches from the admin preview endpoint (includes drafts).
+ * Otherwise, fetches from the public endpoint (approved only).
+ *
+ * Cache is keyed by (edition + mode) so admin/public never mix. Clearing the
+ * admin token invalidates the preview cache on next render.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,30 +15,40 @@ import { buildSearchIndex, searchGuide, type SearchIndex, type SearchResult } fr
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
-// Admin token for preview (reads from localStorage, never written here).
-function getAdminTokenForPreview(): string {
+function getAdminToken(): string {
   try { return localStorage.getItem("fp.admin.token.v1") ?? ""; } catch { return ""; }
 }
 
-// In-memory catalog cache (shared across components, survives re-renders).
-let cachedCatalog: GuideCatalog | null = null;
-let cachedEdition: string | null = null;
-let cachedIndex: SearchIndex | null = null;
+// Separate caches for admin preview and public modes.
+interface CacheEntry {
+  catalog: GuideCatalog;
+  index: SearchIndex;
+  edition: string;
+  mode: "admin" | "public";
+}
+
+let cache: CacheEntry | null = null;
 
 export interface UseGuideResult {
   catalog: GuideCatalog | null;
   loading: boolean;
   error: string | null;
+  /** True when viewing admin preview (draft articles included). */
+  isPreview: boolean;
   search: (query: string) => SearchResult[];
   articleBySlug: (slug: string) => GuideArticle | undefined;
 }
 
 export function useGuide(editionSlug: string | null): UseGuideResult {
-  const [catalog, setCatalog] = useState<GuideCatalog | null>(
-    cachedEdition === editionSlug ? cachedCatalog : null,
-  );
-  const [loading, setLoading] = useState(!catalog);
+  const adminToken = getAdminToken();
+  const mode: "admin" | "public" = adminToken ? "admin" : "public";
+
+  const cacheHit = cache && cache.edition === editionSlug && cache.mode === mode ? cache : null;
+
+  const [catalog, setCatalog] = useState<GuideCatalog | null>(cacheHit?.catalog ?? null);
+  const [loading, setLoading] = useState(!cacheHit);
   const [error, setError] = useState<string | null>(null);
+  const [isPreview, setIsPreview] = useState(cacheHit?.mode === "admin");
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -43,9 +57,10 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
       return;
     }
 
-    // Use cache if available for this edition.
-    if (cachedEdition === editionSlug && cachedCatalog) {
-      setCatalog(cachedCatalog);
+    // Cache hit for the same edition + mode.
+    if (cache && cache.edition === editionSlug && cache.mode === mode) {
+      setCatalog(cache.catalog);
+      setIsPreview(cache.mode === "admin");
       setLoading(false);
       return;
     }
@@ -55,30 +70,43 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
     setLoading(true);
     setError(null);
 
-    // Try admin preview first (includes drafts), fall back to public API.
-    const adminToken = getAdminTokenForPreview();
-    const adminUrl = adminToken ? `${API_BASE}/admin/guides/${encodeURIComponent(editionSlug)}` : null;
-    const publicUrl = `${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`;
+    const headers: Record<string, string> = {};
+    let url: string;
 
-    const fetchCatalog = async (): Promise<GuideCatalog> => {
-      if (adminUrl && adminToken) {
-        const adminRes = await fetch(adminUrl, {
-          signal: controller.signal,
-          headers: { "x-admin-token": adminToken },
-        });
-        if (adminRes.ok) return adminRes.json() as Promise<GuideCatalog>;
-      }
-      const res = await fetch(publicUrl, { signal: controller.signal });
-      if (!res.ok) throw new Error(`Guide fetch failed: ${res.status}`);
-      return res.json() as Promise<GuideCatalog>;
-    };
+    if (mode === "admin" && adminToken) {
+      url = `${API_BASE}/admin/guides/${encodeURIComponent(editionSlug)}`;
+      headers["x-admin-token"] = adminToken;
+      headers["cache-control"] = "no-store";
+    } else {
+      url = `${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`;
+    }
 
-    fetchCatalog()
-      .then((data) => {
-        cachedCatalog = data;
-        cachedEdition = editionSlug;
-        cachedIndex = buildSearchIndex(data.articles);
+    fetch(url, { signal: controller.signal, headers, cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) {
+          // Admin 401 — fall back to public.
+          if (mode === "admin" && res.status === 401) {
+            const pubRes = await fetch(
+              `${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`,
+              { signal: controller.signal },
+            );
+            if (!pubRes.ok) throw new Error(`Guide fetch failed: ${pubRes.status}`);
+            return { data: await pubRes.json() as GuideCatalog, actualMode: "public" as const };
+          }
+          throw new Error(`Guide fetch failed: ${res.status}`);
+        }
+        return { data: await res.json() as GuideCatalog, actualMode: mode };
+      })
+      .then(({ data, actualMode }) => {
+        const entry: CacheEntry = {
+          catalog: data,
+          index: buildSearchIndex(data.articles),
+          edition: editionSlug,
+          mode: actualMode,
+        };
+        cache = entry;
         setCatalog(data);
+        setIsPreview(actualMode === "admin");
         setLoading(false);
       })
       .catch((err) => {
@@ -88,15 +116,13 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
         setLoading(false);
       });
 
-    return () => {
-      controller.abort();
-    };
-  }, [editionSlug]);
+    return () => { controller.abort(); };
+  }, [editionSlug, mode, adminToken]);
 
   const search = useCallback(
     (query: string): SearchResult[] => {
-      if (!cachedIndex) return [];
-      return searchGuide(cachedIndex, query);
+      if (!cache?.index) return [];
+      return searchGuide(cache.index, query);
     },
     [catalog],
   );
@@ -108,12 +134,15 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
     [catalog],
   );
 
-  return { catalog, loading, error, search, articleBySlug };
+  return { catalog, loading, error, isPreview, search, articleBySlug };
+}
+
+/** Clear guide cache (call on admin logout or token change). */
+export function clearGuideCache(): void {
+  cache = null;
 }
 
 /** Reset cache (for tests). */
 export function __resetGuideCache(): void {
-  cachedCatalog = null;
-  cachedEdition = null;
-  cachedIndex = null;
+  cache = null;
 }

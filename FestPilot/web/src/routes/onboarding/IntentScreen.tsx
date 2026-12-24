@@ -19,6 +19,7 @@ import {
 import { useOnboarding, loadStore } from "../../data/localStore";
 import { resolvePersistedFestivalId } from "../../data/lineupCache";
 import { safeNext, withAutoJoin } from "../../app/onboardingRedirect";
+import { useLineupLegacy as useLineup } from "../../data/useLineup";
 
 export function IntentScreen(): JSX.Element {
   const t = useT();
@@ -28,6 +29,8 @@ export function IntentScreen(): JSX.Element {
   const festivalId = resolvePersistedFestivalId();
   const { activeEditionKey } = useActiveEdition();
   const editionKey = activeEditionKey ?? festivalId;
+  const { lineup } = useLineup();
+  const festivalSlug = lineup?.festival.slug ?? "";
   const { setIntent } = useEditionProgress(editionKey);
 
   // If no festival selected, go back to festival selection.
@@ -71,6 +74,12 @@ export function IntentScreen(): JSX.Element {
         // If there's a deep link, resume it; otherwise go to squad join.
         navigate(deepLink ? withAutoJoin(deepLink) : "/squad/join", { replace: true });
         break;
+
+      case "guide": {
+        markCompleted();
+        navigate(deepLink ? withAutoJoin(deepLink) : `/f/${festivalSlug}/guide`, { replace: true });
+        break;
+      }
     }
   };
 
@@ -106,6 +115,15 @@ export function IntentScreen(): JSX.Element {
             <span className="opt-main">
               <span className="opt-title">{t("intent.squad")}</span>
               <span className="opt-sub">{t("intent.squadSub")}</span>
+            </span>
+            <span className="ms">chevron_right</span>
+          </button>
+
+          <button className="opt" data-intent="guide" onClick={() => choose("guide" as EntryIntent)}>
+            <span className="opt-ico"><span className="ms">auto_stories</span></span>
+            <span className="opt-main">
+              <span className="opt-title">{t("intent.guide")}</span>
+              <span className="opt-sub">{t("intent.guideSub")}</span>
             </span>
             <span className="ms">chevron_right</span>
           </button>
