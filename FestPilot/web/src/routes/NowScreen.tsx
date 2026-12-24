@@ -7,7 +7,7 @@
  * The chronology + leave-in math are pure (`domain/nowNext.ts`); this screen only renders the model.
  */
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { AppHeader } from "../app/AppHeader";
 import { FitText } from "../app/FitText";
 import { EmptyState, ErrorState, LoadingState } from "../ui/states";
@@ -191,6 +191,8 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
     };
   }
 
+  const guideSlug = lineup?.festival.slug ?? "";
+
   if (!vm) {
     return (
       <>
@@ -198,6 +200,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
         <PullToRefresh onRefresh={reload} />
         <div className="screen">
           {topSlot}
+          {guideSlug && <GuideEntryCard slug={guideSlug} />}
           <NowEmpty
             favCount={favorites.count}
             hasTimetable={lineup.hasTimetable}
@@ -222,6 +225,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
       <PullToRefresh onRefresh={reload} />
       <div className="screen">
         {topSlot}
+        {guideSlug && <GuideEntryCard slug={guideSlug} />}
         <NowHero
           vm={vm}
           tz={tz}
@@ -513,4 +517,28 @@ function NowSquadInner({
 
 function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;
+}
+
+/** Persistent Guide entry card shown on the home screen. */
+function GuideEntryCard({ slug }: { slug: string }): JSX.Element {
+  const t = useT();
+  return (
+    <Link
+      to={`/f/${slug}/guide`}
+      className="glass"
+      style={{
+        display: "flex", alignItems: "center", gap: 12,
+        padding: "12px 16px", marginBottom: 12,
+        textDecoration: "none", color: "var(--ink)", cursor: "pointer",
+      }}
+      data-testid="guide-entry-card"
+    >
+      <span className="ms" style={{ fontSize: 24, color: "var(--accent)" }}>auto_stories</span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{t("intent.guide")}</span>
+        <span style={{ display: "block", fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{t("intent.guideSub")}</span>
+      </span>
+      <span className="ms" style={{ color: "var(--muted)" }}>chevron_right</span>
+    </Link>
+  );
 }
