@@ -11,6 +11,11 @@ import { buildSearchIndex, searchGuide, type SearchIndex, type SearchResult } fr
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
+// Admin token for preview (reads from localStorage, never written here).
+function getAdminTokenForPreview(): string {
+  try { return localStorage.getItem("fp.admin.token.v1") ?? ""; } catch { return ""; }
+}
+
 // In-memory catalog cache (shared across components, survives re-renders).
 let cachedCatalog: GuideCatalog | null = null;
 let cachedEdition: string | null = null;
@@ -50,13 +55,25 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
     setLoading(true);
     setError(null);
 
-    fetch(`${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`, {
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`Guide fetch failed: ${res.status}`);
-        return res.json() as Promise<GuideCatalog>;
-      })
+    // Try admin preview first (includes drafts), fall back to public API.
+    const adminToken = getAdminTokenForPreview();
+    const adminUrl = adminToken ? `${API_BASE}/admin/guides/${encodeURIComponent(editionSlug)}` : null;
+    const publicUrl = `${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`;
+
+    const fetchCatalog = async (): Promise<GuideCatalog> => {
+      if (adminUrl && adminToken) {
+        const adminRes = await fetch(adminUrl, {
+          signal: controller.signal,
+          headers: { "x-admin-token": adminToken },
+        });
+        if (adminRes.ok) return adminRes.json() as Promise<GuideCatalog>;
+      }
+      const res = await fetch(publicUrl, { signal: controller.signal });
+      if (!res.ok) throw new Error(`Guide fetch failed: ${res.status}`);
+      return res.json() as Promise<GuideCatalog>;
+    };
+
+    fetchCatalog()
       .then((data) => {
         cachedCatalog = data;
         cachedEdition = editionSlug;

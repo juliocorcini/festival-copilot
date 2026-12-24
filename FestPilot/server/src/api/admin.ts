@@ -12,6 +12,7 @@ import {
   updateSuggestionStatus,
 } from "./festivalSuggestions";
 import { getFestivalMap, upsertFestivalMap, type FestivalMapInput } from "./repo";
+import { buildPublicCatalog } from "./guideRepo";
 import { MAX_MAP_BASE_BYTES, MEDIA_CONTENT_TYPES, putImage } from "../media/store";
 import { getDataSource, readDataSourceInput, upsertDataSource } from "./dataSource";
 import { listPois, readPoiInputs, replacePois } from "./poiRepo";
@@ -196,6 +197,14 @@ admin.post("/test/purge", async (c) => {
 admin.post("/ingest", async (c) => {
   const results = await ingestAllFestivals(c.env);
   return c.json({ results });
+});
+
+// Admin guide preview — returns ALL articles including drafts (for Julio's review).
+admin.get("/guides/:editionSlug", async (c) => {
+  const editionSlug = c.req.param("editionSlug");
+  const catalog = await buildPublicCatalog(c.env.DB, editionSlug, { includeAll: true });
+  if (!catalog) return c.json({ error: "guide edition not found" }, 404);
+  return c.json(catalog);
 });
 
 // R11.1c — load a festival's current map for the editor (null when none is published yet).
