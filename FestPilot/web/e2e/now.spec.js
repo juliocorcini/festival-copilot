@@ -56,14 +56,18 @@ test.describe("R6 — now & next is sourced, never arbitrary", () => {
     expect(favNames.map((n) => n.trim())).toContain(heroTitle);
 
     // Every act surfaced in the "up next" list is also one of the user's favorites.
-    // The grid `.gc-name` may show multi-artist names like "X b2b Y" while the now-next card shows
-    // just the lead artist "X", so we do a prefix match instead of strict equality.
+    // Multi-artist performances (e.g. "5NAPBACK b2b Karakals") are stored under the full name
+    // in the favorites grid, but the Now view renders each constituent artist individually.
+    // We split by the "b2b" separator and check for an exact constituent match — no ambiguous
+    // prefix matching. Single-artist names must match exactly.
     const laterNames = await page.locator(".list-card .lineup-row .n").allTextContents();
     for (const name of laterNames) {
       const trimmed = name.trim();
       const match = favNames.some((fn) => {
         const f = fn.trim();
-        return f === trimmed || f.startsWith(trimmed) || trimmed.startsWith(f);
+        if (f === trimmed) return true;
+        const parts = f.split(/\s+b2b\s+/i).map((a) => a.trim());
+        return parts.length > 1 && parts.includes(trimmed);
       });
       expect(match, `up-next act "${trimmed}" should come from favorites`).toBe(true);
     }
