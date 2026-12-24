@@ -43,7 +43,10 @@ export function MusicFlowScreen(): JSX.Element {
   const favorites = useFavorites(festivalId ?? undefined);
   const { setMusic } = useEditionProgress(festivalId);
 
-  const [step, setStep] = useState(1); // 1=weekend, 2=days, 3=pick
+  // P2: "Discover more artists" mode — skip weekend/day steps, show only unfavorited acts.
+  const isDiscover = searchParams.get("discover") === "1";
+
+  const [step, setStep] = useState(isDiscover ? 3 : 1); // 1=weekend, 2=days, 3=pick
   const [weekendChoice, setWeekendChoice] = useState<string | "both" | null>(null);
   const [selectedDays, setSelectedDays] = useState<Set<string> | null>(null);
   const [swipeIndex, setSwipeIndex] = useState(0);
@@ -88,10 +91,16 @@ export function MusicFlowScreen(): JSX.Element {
     return uniqueActs(filtered, { dayOf });
   }, [lineup, weekendIds, activeDayKeys, dayOf]);
 
+  // P2: in discover mode, filter out already-favorited artists.
+  const discoverActs = useMemo(() => {
+    if (!isDiscover) return acts;
+    return acts.filter((a) => !favorites.isFavorite(a.actKey));
+  }, [acts, isDiscover, favorites]);
+
   const dayOrder = useMemo(() => days.filter((d) => activeDayKeys.has(d.key)), [days, activeDayKeys]);
   const { orderedActs, groups } = useMemo(
-    () => groupActsByDay(acts, dayOrder.map((d) => d.key)),
-    [acts, dayOrder],
+    () => groupActsByDay(isDiscover ? discoverActs : acts, dayOrder.map((d) => d.key)),
+    [acts, discoverActs, isDiscover, dayOrder],
   );
 
   const prefetchUrls = useMemo(() => orderedActs.map((a) => a.imageUrl), [orderedActs]);
@@ -110,6 +119,11 @@ export function MusicFlowScreen(): JSX.Element {
   const nextSuffix = rawNext ? `?next=${encodeURIComponent(rawNext)}` : "";
 
   const finish = (): void => {
+    if (isDiscover) {
+      // P2: return to lineup after discovering new artists.
+      navigate("/lineup", { replace: true });
+      return;
+    }
     const seenActKeys = uniqueActs(lineup.performances).map((a) => a.actKey);
     saveOnboarding({
       festivalId: lineup.festival.id,
@@ -125,6 +139,11 @@ export function MusicFlowScreen(): JSX.Element {
 
   const next = (): void => setStep((s) => Math.min(s + 1, TOTAL_STEPS));
   const back = (): void => {
+    if (isDiscover) {
+      // P2: back from discover → return to lineup.
+      navigate("/lineup", { replace: true });
+      return;
+    }
     if (step === 1) {
       // Back from weekend step → go back to intent screen, preserving any deep link.
       navigate(`/onboarding/start${nextSuffix}`, { replace: true });

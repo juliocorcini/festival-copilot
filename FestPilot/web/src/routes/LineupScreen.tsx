@@ -4,6 +4,7 @@
  * even if it plays multiple days.
  */
 import { useMemo, useState, type CSSProperties } from "react";
+import { useNavigate } from "react-router-dom";
 import { useFavorites, useOnboarding } from "../data/localStore";
 import { useLineupLegacy as useLineup } from "../data/useLineup";
 import { festivalDataState } from "../domain/dataState";
@@ -80,6 +81,7 @@ function DensityControl({ cols, onChange }: { cols: Cols; onChange: (c: Cols) =>
 export function LineupScreen(): JSX.Element {
   const { status, lineup, error, reload } = useLineup();
   const { onboarding } = useOnboarding();
+  const navigate = useNavigate();
   const t = useT();
   const locale = useLocale();
   const festivalId = lineup?.festival.id;
@@ -290,6 +292,18 @@ export function LineupScreen(): JSX.Element {
             <DensityControl cols={cols} onChange={setCols} />
           </div>
           {favOpen && <div className="grid">{favoriteActs.map(renderCard)}</div>}
+          {/* P2: Discover more artists — takes user to music flow with only unfavorited artists */}
+          {favOpen && acts.length > favoriteActs.length && (
+            <button
+              className="btn btn-ghost"
+              style={{ display: "flex", alignItems: "center", gap: 6, margin: "12px auto 0", fontSize: 13 }}
+              onClick={() => navigate("/onboarding/music?discover=1")}
+              data-testid="discover-more-artists"
+            >
+              <span className="ms" style={{ fontSize: 16 }}>explore</span>
+              {t("lineup.discoverMore")}
+            </button>
+          )}
         </>
       )}
       {otherActs.length > 0 && (
