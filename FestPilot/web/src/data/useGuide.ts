@@ -136,6 +136,9 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
             if (!pubRes.ok) throw new Error(`Guide fetch failed: ${pubRes.status}`);
             return { data: await pubRes.json() as GuideCatalog, actualMode: "public" as const };
           }
+          if (res.status === 404) {
+            return { data: { edition: editionSlug, revision: 0, categories: [], articles: [], sources: {} } as GuideCatalog, actualMode: "public" as const };
+          }
           throw new Error(`Guide fetch failed: ${res.status}`);
         }
         return { data: await res.json() as GuideCatalog, actualMode: mode };

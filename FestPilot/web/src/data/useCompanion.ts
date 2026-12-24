@@ -7,14 +7,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EditionKey } from "../domain/edition";
 import {
+  COMPANION_EVENT,
   loadCompanionStore,
   progressOf,
   saveCompanionStore,
   setEditionProgress,
   type CompanionStore,
 } from "./companionStore";
-
-const COMPANION_EVENT = "fp:companion";
 
 // ---------------------------------------------------------------------------
 // Trip domain (inline — coordinator may extract to domain/trip.ts)

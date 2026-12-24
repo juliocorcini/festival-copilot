@@ -31,6 +31,8 @@ import { useMeetingPoints } from "../data/meetingPoints";
 import { useSquadNextUp } from "../data/squadPlan";
 import type { GroupDto } from "../data/types";
 import { SafetyBannerLive, SquadNextUpCard, WhereEveryoneCard, SquadAgendaCard } from "./squad/squadHomeCards";
+import { TripCard } from "../components/TripCard";
+import { useActiveEdition } from "../data/companionStore";
 
 const ms = (iso: string | null): number => (iso ? Date.parse(iso) : NaN);
 
@@ -194,6 +196,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
   // Resolve festival slug: prefer lineup, fall back to persisted slug.
   const persistedSlug = (() => { try { return localStorage.getItem("fp.festival.slug") ?? ""; } catch { return ""; } })();
   const guideSlug = lineup?.festival.slug || persistedSlug;
+  const { activeEditionKey } = useActiveEdition();
 
   if (!vm) {
     return (
@@ -203,6 +206,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
         <div className="screen">
           {topSlot}
           {guideSlug && <GuideEntryCard slug={guideSlug} />}
+          {activeEditionKey && <TripCard editionKey={activeEditionKey} />}
           <NowEmpty
             favCount={favorites.count}
             hasTimetable={lineup.hasTimetable}
@@ -228,6 +232,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
       <div className="screen">
         {topSlot}
         {guideSlug && <GuideEntryCard slug={guideSlug} />}
+        {activeEditionKey && <TripCard editionKey={activeEditionKey} />}
         <NowHero
           vm={vm}
           tz={tz}

@@ -51,7 +51,7 @@ export interface StorageError {
 // ---------------------------------------------------------------------------
 
 export const COMPANION_KEY = "fp.companion.v1";
-const COMPANION_EVENT = "fp:companion";
+export const COMPANION_EVENT = "fp:companion";
 const SCHEMA_VERSION = 1 as const;
 
 // ---------------------------------------------------------------------------

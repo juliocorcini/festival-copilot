@@ -100,31 +100,11 @@ export function MyPlanScreen(): JSX.Element {
   const [params, setParams] = useSearchParams();
   const { onboarding } = useOnboarding();
 
-  // Trip section shell (Step 03 — full features in Step 06).
-  // When the user chose "Plan my trip" as their intent, they land here.
+  // Trip section: full TripSection when ?section=trip, redirects to /trip standalone route.
   const section = params.get("section");
   if (section === "trip") {
-    return (
-      <>
-        <AppHeader title={t("trip.title")} />
-        <div className="screen" data-testid="trip-section">
-          <div className="state" style={{ paddingTop: 40 }}>
-            <span className="ms" style={{ fontSize: 48 }}>flight_takeoff</span>
-            <h2>{t("trip.title")}</h2>
-            <p style={{ marginBottom: 24 }}>{t("trip.comingSoon")}</p>
-            <p className="row-sub">{lineup?.festival.name ?? ""}</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 24 }}>
-              <button className="btn btn-primary" onClick={() => navigate("/onboarding/music", { replace: true })}>
-                <span className="ms">music_note</span> {t("trip.switchToMusic")}
-              </button>
-              <button className="btn btn-ghost" onClick={() => navigate("/", { replace: true })}>
-                {t("trip.backToHome")}
-              </button>
-            </div>
-          </div>
-        </div>
-      </>
-    );
+    navigate("/trip", { replace: true });
+    return <></>;
   }
   const { keys: favKeys } = useFavorites(lineup?.festival.id);
   const travel = useTravelMatrix(lineup);

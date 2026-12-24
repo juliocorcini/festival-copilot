@@ -64,6 +64,7 @@ const AboutScreen = lazy(() => named(import("./routes/settings/AboutScreen"), "A
 const FestivalScreen = lazy(() => named(import("./routes/settings/FestivalScreen"), "FestivalScreen"));
 const NotificationsScreen = lazy(() => named(import("./routes/settings/NotificationsScreen"), "NotificationsScreen"));
 const GuideScreen = lazy(() => named(import("./routes/guide/GuideScreen"), "GuideScreen"));
+const TripRoute = lazy(() => import("./routes/plan/TripScreen").then((m) => ({ default: m.TripScreen })));
 
 const AdminFestivalsScreen = lazy(() => named(import("./admin/AdminFestivalsScreen"), "AdminFestivalsScreen"));
 const AdminLineupScreen = lazy(() => named(import("./admin/AdminLineupScreen"), "AdminLineupScreen"));
@@ -107,6 +108,7 @@ export function App(): JSX.Element {
             <Route path="squad" element={<SquadScreen />} />
           </Route>
           <Route element={<StackLayout />}>
+            <Route path="trip" element={<TripRoute />} />
             <Route path="lockin" element={<LockInScreen />} />
             <Route path="route" element={<RouteScreen />} />
             <Route path="squad/signin" element={<SignInScreen />} />
