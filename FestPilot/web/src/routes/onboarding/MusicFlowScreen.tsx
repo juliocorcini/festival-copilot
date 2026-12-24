@@ -91,11 +91,14 @@ export function MusicFlowScreen(): JSX.Element {
     return uniqueActs(filtered, { dayOf });
   }, [lineup, weekendIds, activeDayKeys, dayOf]);
 
-  // P2: in discover mode, filter out already-favorited artists.
-  const discoverActs = useMemo(() => {
-    if (!isDiscover) return acts;
-    return acts.filter((a) => !favorites.isFavorite(a.actKey));
-  }, [acts, isDiscover, favorites]);
+  // P2: in discover mode, freeze the queue of unfavorited artists at mount time.
+  // Using a ref prevents the queue from shrinking when the user favorites an act mid-swipe,
+  // which would cause index skips and unstable undo history.
+  const discoverQueueRef = useRef<Act[] | null>(null);
+  if (isDiscover && discoverQueueRef.current === null && acts.length > 0) {
+    discoverQueueRef.current = acts.filter((a) => !favorites.isFavorite(a.actKey));
+  }
+  const discoverActs = isDiscover ? (discoverQueueRef.current ?? []) : acts;
 
   const dayOrder = useMemo(() => days.filter((d) => activeDayKeys.has(d.key)), [days, activeDayKeys]);
   const { orderedActs, groups } = useMemo(

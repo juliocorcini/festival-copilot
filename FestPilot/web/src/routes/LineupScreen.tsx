@@ -292,19 +292,21 @@ export function LineupScreen(): JSX.Element {
             <DensityControl cols={cols} onChange={setCols} />
           </div>
           {favOpen && <div className="grid">{favoriteActs.map(renderCard)}</div>}
-          {/* P2: Discover more artists — takes user to music flow with only unfavorited artists */}
-          {favOpen && acts.length > favoriteActs.length && (
-            <button
-              className="btn btn-ghost"
-              style={{ display: "flex", alignItems: "center", gap: 6, margin: "12px auto 0", fontSize: 13 }}
-              onClick={() => navigate("/onboarding/music?discover=1")}
-              data-testid="discover-more-artists"
-            >
-              <span className="ms" style={{ fontSize: 16 }}>explore</span>
-              {t("lineup.discoverMore")}
-            </button>
-          )}
         </>
+      )}
+
+      {/* P2: Discover more artists — always visible when unfavorited artists exist.
+          Uses the full acts count (not filtered) to determine availability. */}
+      {acts.length > favorites.count && (
+        <button
+          className="btn btn-ghost"
+          style={{ display: "flex", alignItems: "center", gap: 6, margin: "12px auto 4px", fontSize: 13 }}
+          onClick={() => navigate("/onboarding/music?discover=1")}
+          data-testid="discover-more-artists"
+        >
+          <span className="ms" style={{ fontSize: 16 }}>explore</span>
+          {t("lineup.discoverMore")}
+        </button>
       )}
       {otherActs.length > 0 && (
         <>
