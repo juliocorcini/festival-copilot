@@ -260,6 +260,9 @@ function readArticleRevisionPatch(body: Record<string, unknown> | null): Article
   if (pageContentPt !== undefined) patch.pageContentPt = pageContentPt;
   const summaryKind = str("summaryKind");
   if (summaryKind !== undefined) patch.summaryKind = summaryKind as ArticleRevisionPatch["summaryKind"];
+  if (body.validUntil === null || typeof body.validUntil === "string") {
+    patch.validUntil = body.validUntil as string | null;
+  }
   return patch;
 }
 
