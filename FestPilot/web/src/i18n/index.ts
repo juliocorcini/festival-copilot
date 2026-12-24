@@ -627,6 +627,9 @@ const EN = {
   "join.joinFailed": "Could not join. Check your connection and try again.",
   "join.joining": "Joining…",
   "join.joinCta": "Join squad",
+  "join.editionSwitch": "This squad is for a different festival edition. Joining will switch you to their edition.",
+  "join.editionSwitchConfirm": "Switch and join",
+  "join.editionSwitchCancel": "Stay on my edition",
   // Leva 2 G8 — join by link / code / scan (E03)
   "join.orPasteLink": "or paste the invite link",
   "join.scan": "Scan a QR code",
@@ -1697,6 +1700,9 @@ const PT: Partial<Record<MessageKey, string>> = {
   "join.joinFailed": "Não foi possível entrar. Verifique a conexão e tente de novo.",
   "join.joining": "Entrando…",
   "join.joinCta": "Entrar no grupo",
+  "join.editionSwitch": "Esse grupo é de outra edição do festival. Ao entrar, você mudará para a edição deles.",
+  "join.editionSwitchConfirm": "Trocar e entrar",
+  "join.editionSwitchCancel": "Ficar na minha edição",
   // Leva 2 G8 — entrar por link / código / scan (E03)
   "join.orPasteLink": "ou cole o link de convite",
   "join.scan": "Escanear um QR code",

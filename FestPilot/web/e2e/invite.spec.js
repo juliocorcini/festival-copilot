@@ -201,11 +201,11 @@ test.describe("[FP03-INVITE] invite flow with real fixtures", () => {
     await expect(page.getByRole("button", { name: "Join squad" })).toBeDisabled();
   });
 
-  test("[FP03-INVITE] different edition group: join from a different active edition", async ({
+  test("[FP03-INVITE] different edition: confirm → switches edition and joins", async ({
     page,
     request,
   }) => {
-    // Group for FESTIVAL_B, joiner onboarded for FESTIVAL_ID.
+    // Group for FESTIVAL_B, joiner onboarded for FESTIVAL_ID (different edition).
     const owner = await createIdentity(request, "Owner Diff");
     const { inviteToken } = await createGroup(request, owner, "DIFF FEST CREW", FESTIVAL_B);
 
@@ -217,17 +217,63 @@ test.describe("[FP03-INVITE] invite flow with real fixtures", () => {
     // Preview visible despite different edition.
     await expect(page.getByRole("heading", { name: /DIFF FEST CREW/ })).toBeVisible({ timeout: 20_000 });
 
-    // Join.
+    // Click "Join squad" → should show edition switch confirmation.
     await page.getByRole("button", { name: "Join squad" }).click();
+    await expect(page.locator("[data-testid='edition-switch-confirm']")).toBeVisible({ timeout: 5_000 });
 
-    // Location + share consent.
+    // Confirm: "Switch and join".
+    await page.locator("[data-testid='edition-switch-join']").click();
+
+    // Complete the join flow (location + share consent).
     await expect(page.getByRole("heading", { name: "Never lose your people" })).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "Stay invisible for now" }).click();
     await expect(page.locator(".share-intro h1")).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: "Not now" }).click();
 
-    // Group home.
+    // Group home with 2 members.
     await expect(page.getByText(/DIFF FEST CREW · 2 people/)).toBeVisible({ timeout: 20_000 });
+
+    // Verify edition was switched to FESTIVAL_B.
+    const companion = await page.evaluate(() => JSON.parse(localStorage.getItem("fp.companion.v1") || "{}"));
+    expect(companion.activeEditionKey).toBe(FESTIVAL_B);
+  });
+
+  test("[FP03-INVITE] different edition: cancel → keeps current edition, no join", async ({
+    page,
+    request,
+  }) => {
+    // Group for FESTIVAL_B, joiner onboarded for FESTIVAL_ID.
+    const owner = await createIdentity(request, "Owner Cancel");
+    const { inviteToken } = await createGroup(request, owner, "CANCEL CREW", FESTIVAL_B);
+
+    const joiner = await createIdentity(request, "Joiner Cancel", "#FF5722");
+    await seedWithIdentity(page, FESTIVAL_ID, W1, joiner);
+
+    await page.goto(`/squad/join/${inviteToken}`);
+
+    // Preview visible.
+    await expect(page.getByRole("heading", { name: /CANCEL CREW/ })).toBeVisible({ timeout: 20_000 });
+
+    // Click join → edition confirmation shown.
+    await page.getByRole("button", { name: "Join squad" }).click();
+    await expect(page.locator("[data-testid='edition-switch-confirm']")).toBeVisible({ timeout: 5_000 });
+
+    // Cancel → stays on current edition, navigates away from join.
+    await page.locator("[data-testid='edition-switch-cancel']").click();
+
+    // Should navigate to /squad (not join).
+    await expect(page).toHaveURL(/\/squad/, { timeout: 10_000 });
+
+    // Edition should still be FESTIVAL_ID (not FESTIVAL_B).
+    const companion = await page.evaluate(() => JSON.parse(localStorage.getItem("fp.companion.v1") || "{}"));
+    expect(companion.activeEditionKey).toBe(FESTIVAL_ID);
+
+    // Verify no group membership was created: check the API.
+    const myGroups = await request.get(`${API}/api/groups/mine`, {
+      headers: { authorization: `Bearer ${joiner.token}` },
+    });
+    const { groups } = await myGroups.json();
+    expect(groups.length).toBe(0);
   });
 
   test("[FP03-INVITE] invite code entry: type real code → navigate to preview", async ({

@@ -15,6 +15,12 @@ import { initialsOf, useIdentity } from "../../data/identity";
 import { readableInkOn } from "../../lib/contrast";
 import { useT } from "../../i18n";
 import type { InvitePreviewDto } from "../../data/types";
+import { resolvePersistedFestivalId } from "../../data/lineupCache";
+import {
+  loadCompanionStore,
+  saveCompanionStore,
+  switchEdition,
+} from "../../data/companionStore";
 import { QrScanner } from "./QrScanner";
 
 /**
@@ -106,6 +112,10 @@ function JoinPreview({ token }: { token: string }): JSX.Element {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const autoTried = useRef(false);
+  // Edition switch confirmation (LEIA 03): if the group's edition differs from the user's
+  // active edition, ask for confirmation before joining. Cancel keeps the current edition.
+  const [showEditionConfirm, setShowEditionConfirm] = useState(false);
+  const activeEdition = resolvePersistedFestivalId();
 
   useEffect(() => {
     if (!user) void ensure();
@@ -132,10 +142,24 @@ function JoinPreview({ token }: { token: string }): JSX.Element {
     };
   }, [token]);
 
-  const join = useCallback(async (): Promise<void> => {
+  // Whether the group's edition differs from the user's current edition.
+  const isDifferentEdition = !!(
+    preview?.festivalId &&
+    activeEdition &&
+    preview.festivalId !== activeEdition
+  );
+
+  // The actual join logic — switches edition if needed, then joins.
+  const doJoin = useCallback(async (): Promise<void> => {
     setJoining(true);
     setJoinError(null);
     try {
+      // Switch to the group's edition before joining (LEIA 03).
+      if (preview?.festivalId && activeEdition && preview.festivalId !== activeEdition) {
+        const store = loadCompanionStore();
+        const nextStore = switchEdition(store, preview.festivalId);
+        saveCompanionStore(nextStore);
+      }
       const joined = await api.joinGroup(token);
       // Location step on join (DEC-097): ask to share location (coarse-visible default, opt-out) as
       // the first post-join step. The consent screen then continues the join flow (plan-share or
@@ -147,17 +171,32 @@ function JoinPreview({ token }: { token: string }): JSX.Element {
         err instanceof ApiError && err.status === 409 ? t("join.full") : t("join.joinFailed")
       );
     }
-  }, [token, navigate, t]);
+  }, [token, navigate, t, preview, activeEdition]);
+
+  // Wrapper: if the edition is different, show confirmation first.
+  const handleJoinClick = useCallback((): void => {
+    if (isDifferentEdition && !showEditionConfirm) {
+      setShowEditionConfirm(true);
+      return;
+    }
+    void doJoin();
+  }, [isDifferentEdition, showEditionConfirm, doJoin]);
+
+  // Cancel edition switch — navigate back to squad, keep current edition.
+  const cancelEditionSwitch = useCallback((): void => {
+    setShowEditionConfirm(false);
+    navigate("/squad", { replace: true });
+  }, [navigate]);
 
   // Auto-join straight from an invite link (the user already opted in by opening it): once the preview
   // is ready and they have a profile, join once without waiting for a tap. Falls back to the manual
-  // button if anything's off (no profile yet, already a member, error).
+  // button if anything's off (no profile yet, already a member, error, or different edition).
   useEffect(() => {
-    if (autoJoin && hasProfile && status === "ready" && preview && !preview.alreadyMember && !autoTried.current) {
+    if (autoJoin && hasProfile && status === "ready" && preview && !preview.alreadyMember && !isDifferentEdition && !autoTried.current) {
       autoTried.current = true;
-      void join();
+      void doJoin();
     }
-  }, [autoJoin, hasProfile, status, preview, join]);
+  }, [autoJoin, hasProfile, status, preview, isDifferentEdition, doJoin]);
 
   // Guests must sign in + set a profile before joining (#23.6 caption). Carry the join path back.
   if (!hasProfile) {
@@ -239,6 +278,14 @@ function JoinPreview({ token }: { token: string }): JSX.Element {
               </button>
             </div>
 
+            {/* Edition switch warning (LEIA 03) */}
+            {showEditionConfirm && (
+              <div className="glass info-note" style={{ marginTop: 8 }} data-testid="edition-switch-confirm">
+                <span className="ms" style={{ color: "var(--accent)", fontSize: 18 }}>swap_horiz</span>
+                <div>{t("join.editionSwitch")}</div>
+              </div>
+            )}
+
             {joinError && (
               <p className="squad-note" style={{ color: "var(--danger)" }}>
                 {joinError}
@@ -249,17 +296,40 @@ function JoinPreview({ token }: { token: string }): JSX.Element {
       </div>
 
       <div className="squad-actions" style={{ marginTop: "auto" }}>
-        <button
-          className="btn btn-primary"
-          disabled={status !== "ready" || joining}
-          onClick={join}
-        >
-          <span className="ms">group_add</span>
-          {joining ? t("join.joining") : t("join.joinCta")}
-        </button>
-        <button className="btn btn-ghost" onClick={() => navigate("/squad", { replace: true })}>
-          {t("common.notNow")}
-        </button>
+        {showEditionConfirm ? (
+          <>
+            <button
+              className="btn btn-primary"
+              disabled={joining}
+              onClick={() => void doJoin()}
+              data-testid="edition-switch-join"
+            >
+              <span className="ms">group_add</span>
+              {joining ? t("join.joining") : t("join.editionSwitchConfirm")}
+            </button>
+            <button
+              className="btn btn-ghost"
+              onClick={cancelEditionSwitch}
+              data-testid="edition-switch-cancel"
+            >
+              {t("join.editionSwitchCancel")}
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              className="btn btn-primary"
+              disabled={status !== "ready" || joining}
+              onClick={handleJoinClick}
+            >
+              <span className="ms">group_add</span>
+              {joining ? t("join.joining") : t("join.joinCta")}
+            </button>
+            <button className="btn btn-ghost" onClick={() => navigate("/squad", { replace: true })}>
+              {t("common.notNow")}
+            </button>
+          </>
+        )}
       </div>
     </>
   );
