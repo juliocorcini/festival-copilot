@@ -146,78 +146,75 @@ export function __resetLineupCache(): void {
 // ---------------------------------------------------------------------------
 
 /**
- * Legacy wrapper: resolves the first festival from the API, then delegates to the
- * edition-aware cache. Used by screens that haven't migrated to explicit edition
- * selection yet. Will be removed when step 05 completes.
+ * Synchronously resolve the festival ID from explicit persisted storage.
+ * Priority: companion store → V1 onboarding. Never fetches from the API and never
+ * picks by array order (LEIA 01: "sem recorrer ao primeiro da lista").
+ *
+ * Returns null when no explicit selection exists (pre-onboarding), producing a
+ * stable "idle" state with zero network calls.
+ */
+export function resolvePersistedFestivalId(): string | null {
+  try {
+    const companionRaw = localStorage.getItem("fp.companion.v1");
+    if (companionRaw) {
+      const parsed = JSON.parse(companionRaw);
+      const key = parsed?.activeEditionKey;
+      if (key && typeof key === "string" && !key.startsWith("guide:")) return key;
+    }
+  } catch { /* corrupt companion store — fall through */ }
+
+  try {
+    const v1Raw = localStorage.getItem("fp.store.v1");
+    if (v1Raw) {
+      const parsed = JSON.parse(v1Raw);
+      const id = parsed?.onboarding?.festivalId;
+      if (id && typeof id === "string") return id;
+    }
+  } catch { /* corrupt v1 store — fall through */ }
+
+  return null;
+}
+
+/**
+ * Legacy lineup access — delegates to edition-aware cache using the persisted festival ID.
+ * Screens behind RequireOnboarding always have a persisted ID; pre-onboarding screens
+ * (OnboardingScreen) manage their own festival discovery and use `useLineup(id)` directly.
  *
  * @deprecated Use `ensureLineup({ festivalId, ... })` with an explicit edition key.
  */
-let legacyFestivalId: string | null = null;
-let legacyResolvePromise: Promise<string | null> | null = null;
-
-function resolveLegacyFestival(): Promise<string | null> {
-  if (legacyFestivalId) return Promise.resolve(legacyFestivalId);
-  if (legacyResolvePromise) return legacyResolvePromise;
-  legacyResolvePromise = (async () => {
-    try {
-      const festivals = await api.listFestivals();
-      if (festivals.length > 0) legacyFestivalId = festivals[0].id;
-    } catch {
-      // Swallow — the lineup fetch will surface its own error
-    }
-    legacyResolvePromise = null;
-    return legacyFestivalId;
-  })();
-  return legacyResolvePromise;
-}
-
-/** @deprecated */
 export function ensureLineupLegacy(query: { weekend?: string; day?: string }): void {
-  if (legacyFestivalId) {
-    ensureLineup({ festivalId: legacyFestivalId, ...query });
-    return;
-  }
-  resolveLegacyFestival().then((id) => {
-    if (id) ensureLineup({ festivalId: id, ...query });
-  });
+  const id = resolvePersistedFestivalId();
+  if (id) ensureLineup({ festivalId: id, ...query });
 }
 
 /** @deprecated */
 export function reloadLineupLegacy(query: { weekend?: string; day?: string }): void {
-  if (legacyFestivalId) {
-    reloadLineup({ festivalId: legacyFestivalId, ...query });
-    return;
-  }
-  resolveLegacyFestival().then((id) => {
-    if (id) reloadLineup({ festivalId: id, ...query });
-  });
+  const id = resolvePersistedFestivalId();
+  if (id) reloadLineup({ festivalId: id, ...query });
 }
 
-/** @deprecated */
+/**
+ * Subscribe to lineup updates for the persisted festival. Cleanup is deterministic
+ * (synchronous resolve, no leaked async subscriptions).
+ * @deprecated
+ */
 export function subscribeLineupLegacy(query: { weekend?: string; day?: string }, cb: () => void): () => void {
-  if (legacyFestivalId) return subscribeLineup({ festivalId: legacyFestivalId, ...query }, cb);
-  // Before the legacy ID is resolved, subscribe to the idle entry and re-subscribe once resolved.
+  const id = resolvePersistedFestivalId();
+  if (id) return subscribeLineup({ festivalId: id, ...query }, cb);
   const idle = entryFor("__idle__");
   idle.subs.add(cb);
-  resolveLegacyFestival().then((id) => {
-    idle.subs.delete(cb);
-    if (id) {
-      const real = entryFor(cacheKeyOf({ festivalId: id, ...query }));
-      real.subs.add(cb);
-      cb(); // Notify of the transition
-    }
-  });
   return () => { idle.subs.delete(cb); };
 }
 
 /** @deprecated */
 export function getLineupSnapshotLegacy(query: { weekend?: string; day?: string }): LineupSnapshot {
-  if (legacyFestivalId) return getLineupSnapshot({ festivalId: legacyFestivalId, ...query });
+  const id = resolvePersistedFestivalId();
+  if (id) return getLineupSnapshot({ festivalId: id, ...query });
   return IDLE;
 }
 
-/** Test-only: also reset the legacy shim. */
+/** Test-only: reset legacy shim (clear is now a no-op since state is localStorage-driven). */
 export function __resetLegacyShim(): void {
-  legacyFestivalId = null;
-  legacyResolvePromise = null;
+  // Legacy resolution reads directly from localStorage — no module-level state to reset.
+  // Retained for test interface compatibility.
 }

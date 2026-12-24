@@ -1,16 +1,17 @@
 import { test, expect } from "./fixtures.js";
-import { W1 } from "./test-ids.mjs";
+import { FESTIVAL_ID, W1 } from "./test-ids.mjs";
 
 // R8: My Plan is editable without re-walking Lock-in. Build a clash-free plan, then remove / add /
 // swap sets straight from the timeline — the zero-overlap math is proven by domain/planEdit unit tests.
 test.describe("R8 — My Plan is editable (remove / add / swap), stays clash-free", () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript((w1) => {
+    const ids = { fid: FESTIVAL_ID, w1: W1 };
+    await page.addInitScript((p) => {
       localStorage.setItem(
         "fp.store.v1",
-        JSON.stringify({ v: 1, onboarding: { festivalId: "x", weekendIds: [w1], dayKeys: [], completed: true }, favorites: {}, plans: {} })
+        JSON.stringify({ v: 1, onboarding: { festivalId: p.fid, weekendIds: [p.w1], dayKeys: [], completed: true }, favorites: {}, plans: {} })
       );
-    }, W1);
+    }, ids);
   });
 
   test("removes, adds and swaps a set from the timeline", async ({ page }) => {
@@ -107,12 +108,13 @@ async function buildPlanAndOpen(page) {
 
 test.describe("G6 — insert between cards + walk clarity (DEC-079/081)", () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript((w1) => {
+    const ids = { fid: FESTIVAL_ID, w1: W1 };
+    await page.addInitScript((p) => {
       localStorage.setItem(
         "fp.store.v1",
-        JSON.stringify({ v: 1, onboarding: { festivalId: "x", weekendIds: [w1], dayKeys: [], completed: true }, favorites: {}, plans: {} })
+        JSON.stringify({ v: 1, onboarding: { festivalId: p.fid, weekendIds: [p.w1], dayKeys: [], completed: true }, favorites: {}, plans: {} })
       );
-    }, W1);
+    }, ids);
   });
 
   test("inserts a personal block between two cards via the + affordance", async ({ page }) => {

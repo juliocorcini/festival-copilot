@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures.js";
+import { FESTIVAL_ID } from "./test-ids.mjs";
 
 // Phase 1 smoke: the PWA shell boots, the bottom nav has exactly 5 tabs, the Now screen
 // renders the LIVE lineup from the API, tab navigation works, and Settings is reachable
@@ -6,12 +7,13 @@ import { test, expect } from "./fixtures.js";
 test.describe("Phase 1 — app shell", () => {
   // Skip first-run onboarding so the shell renders directly (Phase 2 gate).
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => {
+    const fid = FESTIVAL_ID;
+    await page.addInitScript((id) => {
       localStorage.setItem(
         "fp.store.v1",
-        JSON.stringify({ v: 1, onboarding: { festivalId: "x", weekendIds: [], dayKeys: [], completed: true }, favorites: {}, plans: {} })
+        JSON.stringify({ v: 1, onboarding: { festivalId: id, weekendIds: [], dayKeys: [], completed: true }, favorites: {}, plans: {} })
       );
-    });
+    }, fid);
   });
 
   test("boots, renders live lineup, navigates tabs, opens settings", async ({ page }) => {

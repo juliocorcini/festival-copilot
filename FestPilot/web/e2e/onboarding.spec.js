@@ -17,8 +17,9 @@ test.describe("Phase 2 — onboarding + lineup favorites", () => {
     await expect(letsGo).toBeEnabled();
     await letsGo.click();
 
-    // Step 1 — festival.
+    // Step 1 — festival (select the real festival with a full lineup, not the E2E fixture).
     await expect(page.locator(".ob-head h1")).toContainText("Which festival", { timeout: 20_000 });
+    await page.locator(".ob-options .opt", { hasText: "Tomorrowland" }).click();
     await page.screenshot({ path: "e2e/screenshots/phase2-onboarding-festival.png" });
     await page.getByRole("button", { name: "Continue" }).click();
 
@@ -65,6 +66,7 @@ test.describe("Phase 2 — onboarding + lineup favorites", () => {
     await page.goto("/");
     await page.locator("#ob-name").fill("Julio", { timeout: 20_000 });
     await page.getByRole("button", { name: "Let's go" }).click();
+    await page.locator(".ob-options .opt", { hasText: "Tomorrowland" }).click(); // select real festival
     await page.getByRole("button", { name: "Continue" }).click(); // festival
     await page.locator(".opt").first().click(); // weekend
     await page.getByRole("button", { name: "Continue" }).click();

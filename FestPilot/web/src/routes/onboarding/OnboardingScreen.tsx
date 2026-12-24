@@ -1,14 +1,18 @@
 /**
  * Onboarding (#17): festival → weekend → days → swipe favorites. Selections persist locally
  * (DEC-041). Favoriting is by act/person (DEC-026/028) and an act shown once even across days.
+ *
+ * Step 01: festival discovery is explicit — the screen fetches the festival list itself and
+ * passes the confirmed ID to `useLineup(festivalId)`. The global legacy shim is NOT used here;
+ * this screen is the entry point where the user first selects a festival.
  */
-import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect as useEffectReact, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import type { PerformanceDto } from "../../data/types";
+import type { FestivalDto, PerformanceDto } from "../../data/types";
 import { api } from "../../data/api";
 import { useFavorites, useOnboarding, useProfile } from "../../data/localStore";
 import { useIdentity } from "../../data/identity";
-import { useLineupLegacy as useLineup } from "../../data/useLineup";
+import { useLineup } from "../../data/useLineup";
 import { isValidEmail } from "../../lib/validate";
 import { cardDragStyle, swipeRelease, type SwipeOutcome } from "../../domain/swipe";
 import { haptic } from "../../lib/haptics";
@@ -29,14 +33,36 @@ const TOTAL_STEPS = 4;
 
 export function OnboardingScreen(): JSX.Element {
   const t = useT();
-  const { status, lineup, error, reload } = useLineup();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const onboarding = useOnboarding();
   const { profile, save: saveProfile } = useProfile();
   const identity = useIdentity();
-  const festivalId = lineup?.festival.id;
-  const favorites = useFavorites(festivalId);
+
+  // Festival discovery: fetch the list first (lightweight), then load the lineup with an explicit ID.
+  // The user confirms the festival in step 1 — the selection is never implicit or order-dependent.
+  const [festivals, setFestivals] = useState<FestivalDto[]>([]);
+  const [discoveredId, setDiscoveredId] = useState<string | null>(null);
+  const [discoveryError, setDiscoveryError] = useState<string | null>(null);
+
+  useEffectReact(() => {
+    let cancelled = false;
+    api.listFestivals()
+      .then((list) => {
+        if (cancelled) return;
+        setFestivals(list);
+        if (list.length === 1) setDiscoveredId(list[0].id);
+      })
+      .catch((err) => {
+        if (!cancelled) setDiscoveryError(err instanceof Error ? err.message : String(err));
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  const { status, lineup, error, reload } = useLineup(discoveredId);
+  const festivalId = lineup?.festival.id ?? discoveredId;
+  // Festival name now comes from the festivals list inside StepFestival directly.
+  const favorites = useFavorites(festivalId ?? undefined);
 
   const [step, setStep] = useState(1);
   const [weekendChoice, setWeekendChoice] = useState<string | "both" | null>(null);
@@ -117,12 +143,20 @@ export function OnboardingScreen(): JSX.Element {
     );
   }
 
-  if (status === "loading") return <div className="ob"><LoadingState /></div>;
-  if (status === "error" || !lineup) {
-    return <div className="ob">{<ErrorState message={error ?? "Could not load."} onRetry={reload} />}</div>;
+  // Festival discovery: show loading while fetching the festival list; show error if it fails.
+  if (festivals.length === 0 && !discoveryError) return <div className="ob"><LoadingState /></div>;
+  if (discoveryError) {
+    return <div className="ob"><ErrorState message={discoveryError} onRetry={() => window.location.reload()} /></div>;
+  }
+
+  // Steps 2+ need the full lineup — wait until it loads.
+  if (step >= 2 && (status === "loading" || status === "idle")) return <div className="ob"><LoadingState /></div>;
+  if (step >= 2 && (status === "error" || !lineup)) {
+    return <div className="ob"><ErrorState message={error ?? "Could not load."} onRetry={reload} /></div>;
   }
 
   const finish = (): void => {
+    if (!lineup) return;
     // Capture the full festival's act keys as the baseline for the R4.3 "lineup updated" prompt:
     // any acts added (or favorited acts later pulled) after this point will surface a revisit nudge.
     const seenActKeys = uniqueActs(lineup.performances).map((a) => a.actKey);
@@ -213,7 +247,15 @@ export function OnboardingScreen(): JSX.Element {
         </button>
       </div>
 
-      {step === 1 && <StepFestival t={t} name={lineup.festival.name} onNext={next} />}
+      {step === 1 && (
+        <StepFestival
+          t={t}
+          festivals={festivals}
+          selectedId={discoveredId}
+          onSelect={setDiscoveredId}
+          onNext={next}
+        />
+      )}
       {step === 2 && (
         <StepWeekend
           t={t}
@@ -331,7 +373,19 @@ function StepIdentity({ t, onDone }: { t: ReturnType<typeof useT>; onDone: (name
   );
 }
 
-function StepFestival({ t, name, onNext }: { t: ReturnType<typeof useT>; name: string; onNext: () => void }): JSX.Element {
+function StepFestival({
+  t,
+  festivals,
+  selectedId,
+  onSelect,
+  onNext,
+}: {
+  t: ReturnType<typeof useT>;
+  festivals: FestivalDto[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onNext: () => void;
+}): JSX.Element {
   const [suggesting, setSuggesting] = useState(false);
   const [value, setValue] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -354,15 +408,21 @@ function StepFestival({ t, name, onNext }: { t: ReturnType<typeof useT>; name: s
           <h1>{t("ob.whichFestival")}</h1>
         </div>
         <div className="ob-options">
-          <button className="opt sel">
-            <span className="opt-ico ob-fest-ico">
-              <span className="ms">festival</span>
-            </span>
-            <span className="opt-main">
-              <span className="opt-title">{name}</span>
-            </span>
-            <span className="ms check">check_circle</span>
-          </button>
+          {festivals.map((f) => (
+            <button
+              key={f.id}
+              className={`opt${f.id === selectedId ? " sel" : ""}`}
+              onClick={() => onSelect(f.id)}
+            >
+              <span className="opt-ico ob-fest-ico">
+                <span className="ms">festival</span>
+              </span>
+              <span className="opt-main">
+                <span className="opt-title">{f.name}</span>
+              </span>
+              <span className="ms check">check_circle</span>
+            </button>
+          ))}
 
           {!suggesting ? (
             <button className="opt" onClick={() => setSuggesting(true)}>
@@ -408,7 +468,7 @@ function StepFestival({ t, name, onNext }: { t: ReturnType<typeof useT>; name: s
         </div>
       </div>
       <div className="ob-foot">
-        <button className="btn btn-primary" onClick={onNext}>{t("ob.continue")}</button>
+        <button className="btn btn-primary" disabled={!selectedId} onClick={onNext}>{t("ob.continue")}</button>
       </div>
     </>
   );

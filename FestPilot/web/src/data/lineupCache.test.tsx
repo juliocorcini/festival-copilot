@@ -33,7 +33,14 @@ vi.mock("./api", () => {
 
 import { api } from "./api";
 import { useLineup, useLineupLegacy } from "./useLineup";
-import { __resetLineupCache, __resetLegacyShim, cacheKeyOf } from "./lineupCache";
+import {
+  __resetLineupCache,
+  __resetLegacyShim,
+  cacheKeyOf,
+  ensureLineup,
+  subscribeLineup,
+  subscribeLineupLegacy,
+} from "./lineupCache";
 
 const listFestivals = api.listFestivals as ReturnType<typeof vi.fn>;
 const getLineup = api.getLineup as ReturnType<typeof vi.fn>;
@@ -60,6 +67,7 @@ function LegacyConsumer({ label }: { label: string }): JSX.Element {
 
 beforeEach(() => {
   cleanup();
+  localStorage.clear();
   __resetLineupCache();
   __resetLegacyShim();
   vi.clearAllMocks();
@@ -155,15 +163,103 @@ describe("[FP01-CACHE] edition-aware lineup cache", () => {
 });
 
 // ---------------------------------------------------------------------------
-// [FP01-CACHE] Legacy compat — first-of-list auto-resolution
+// [FP01-CACHE] Legacy compat — explicit persisted-ID resolution
 // ---------------------------------------------------------------------------
+
+function seedV1Store(festivalId: string): void {
+  localStorage.setItem("fp.store.v1", JSON.stringify({
+    v: 1,
+    profile: null,
+    onboarding: { festivalId, weekendIds: ["w1"], dayKeys: ["2026-07-18"], completed: true },
+    favorites: {},
+    plans: {},
+  }));
+}
 
 describe("[FP01-CACHE] legacy single-festival shim", () => {
   it("auto-resolves festivals[0] like V1 did", async () => {
+    // Now resolves from persisted onboarding, not api.listFestivals.
+    seedV1Store(F1_ID);
     render(<LegacyConsumer label="a" />);
     await waitFor(() => expect(screen.getByTestId("a")).toHaveTextContent("ready:Tomorrowland"));
-    expect(listFestivals).toHaveBeenCalledTimes(1);
+    expect(listFestivals).not.toHaveBeenCalled();
     expect(getLineup).toHaveBeenCalledTimes(1);
+  });
+
+  it("resolves from persisted ID regardless of API list order (inverted list)", async () => {
+    // Even if the API returns festivals in a different order, the persisted ID wins.
+    seedV1Store(F2_ID);
+    listFestivals.mockResolvedValue([lineup.festival, lineup2.festival]);
+    render(<LegacyConsumer label="a" />);
+    await waitFor(() => expect(screen.getByTestId("a")).toHaveTextContent("ready:Rock in Rio"));
+    expect(listFestivals).not.toHaveBeenCalled();
+  });
+
+  it("without persisted ID: idle state, no fetch, no error", () => {
+    // Pre-onboarding: no persisted ID → stable idle.
+    render(<LegacyConsumer label="a" />);
+    expect(screen.getByTestId("a")).toHaveTextContent("idle:-");
+    expect(getLineup).not.toHaveBeenCalled();
+    expect(listFestivals).not.toHaveBeenCalled();
+  });
+
+  it("companion store activeEditionKey takes priority over V1 onboarding", async () => {
+    seedV1Store(F1_ID);
+    localStorage.setItem("fp.companion.v1", JSON.stringify({
+      schema: 1,
+      activeEditionKey: F2_ID,
+      byEdition: {},
+    }));
+    render(<LegacyConsumer label="a" />);
+    await waitFor(() => expect(screen.getByTestId("a")).toHaveTextContent("ready:Rock in Rio"));
+    expect(listFestivals).not.toHaveBeenCalled();
+  });
+
+  it("guide-only activeEditionKey is skipped — falls through to V1", async () => {
+    seedV1Store(F1_ID);
+    localStorage.setItem("fp.companion.v1", JSON.stringify({
+      schema: 1,
+      activeEditionKey: "guide:some-festival",
+      byEdition: {},
+    }));
+    render(<LegacyConsumer label="a" />);
+    await waitFor(() => expect(screen.getByTestId("a")).toHaveTextContent("ready:Tomorrowland"));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// [FP01-CACHE] Subscription cleanup (no leaked callbacks)
+// ---------------------------------------------------------------------------
+
+describe("[FP01-CACHE] subscription cleanup", () => {
+  it("unsubscribe removes the callback — no stale notifications", async () => {
+    const spy = vi.fn();
+    seedV1Store(F1_ID);
+    const unsub = subscribeLineup({ festivalId: F1_ID }, spy);
+    unsub();
+    // Trigger a cache event manually — spy should NOT be called after unsubscribe.
+    spy.mockClear();
+    ensureLineup({ festivalId: F1_ID });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("legacy unsubscribe cleans up deterministically (no async leak)", () => {
+    seedV1Store(F1_ID);
+    const spy = vi.fn();
+    const unsub = subscribeLineupLegacy({}, spy);
+    unsub();
+    // After unsubscribe, re-subscribing should not trigger the old callback.
+    const spy2 = vi.fn();
+    subscribeLineupLegacy({}, spy2);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("idle unsubscribe cleans up when no persisted ID exists", () => {
+    const spy = vi.fn();
+    const unsub = subscribeLineupLegacy({}, spy);
+    unsub();
+    expect(spy).not.toHaveBeenCalled();
   });
 });
 

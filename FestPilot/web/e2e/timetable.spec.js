@@ -1,16 +1,17 @@
 import { test, expect } from "./fixtures.js";
-import { W1 } from "./test-ids.mjs";
+import { FESTIVAL_ID, W1 } from "./test-ids.mjs";
 
 // Phase 2 / Gate 2.2: the TML-style timetable grid (#15e) — stages as rows, time as columns,
 // dark-glass cards, gold favorites, per-card heart, "only my favs" filter and 1h/2h zoom.
 test.describe("Phase 2 — timetable grid", () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript((w1) => {
+    const ids = { fid: FESTIVAL_ID, w1: W1 };
+    await page.addInitScript((p) => {
       localStorage.setItem(
         "fp.store.v1",
-        JSON.stringify({ v: 1, onboarding: { festivalId: "x", weekendIds: [w1], dayKeys: [], completed: true }, favorites: {}, plans: {} })
+        JSON.stringify({ v: 1, onboarding: { festivalId: p.fid, weekendIds: [p.w1], dayKeys: [], completed: true }, favorites: {}, plans: {} })
       );
-    }, W1);
+    }, ids);
   });
 
   test("renders the grid, favorites a set, filters and zooms", async ({ page }) => {

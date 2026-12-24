@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures.js";
+import { FESTIVAL_ID } from "./test-ids.mjs";
 
 // Phase 0 visual smoke: the De Schorre map base renders, the topbar shows the venue +
 // stage count, the day/night segment is present, the stages are a crisp tappable vector overlay
@@ -7,12 +8,13 @@ import { test, expect } from "./fixtures.js";
 test.describe("Phase 0 — map bring-up", () => {
   // Skip first-run onboarding so deep links render directly (Phase 2 gate).
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => {
+    const fid = FESTIVAL_ID;
+    await page.addInitScript((id) => {
       localStorage.setItem(
         "fp.store.v1",
-        JSON.stringify({ v: 1, onboarding: { festivalId: "x", weekendIds: [], dayKeys: [], completed: true }, favorites: {}, plans: {} })
+        JSON.stringify({ v: 1, onboarding: { festivalId: id, weekendIds: [], dayKeys: [], completed: true }, favorites: {}, plans: {} })
       );
-    });
+    }, fid);
   });
 
   test("renders the georeferenced map with overlay and controls", async ({ page }) => {

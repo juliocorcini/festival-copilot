@@ -1,9 +1,9 @@
 import { test, expect } from "./fixtures.js";
-import { W1 } from "./test-ids.mjs";
+import { FESTIVAL_ID, W1 } from "./test-ids.mjs";
 
 const seed = (favorites) => ({
   v: 1,
-  onboarding: { festivalId: "x", weekendIds: [W1], dayKeys: [], completed: true },
+  onboarding: { festivalId: FESTIVAL_ID, weekendIds: [W1], dayKeys: [], completed: true },
   favorites,
   plans: {},
 });
