@@ -94,6 +94,11 @@ export function FestivalScreen(): JSX.Element {
     const companionSaved = saveCompanionStore(nextStore);
     if (!companionSaved) return;
 
+    // Keep persisted slug in sync for immediate guide navigation.
+    if (targetFestival.slug) {
+      try { localStorage.setItem("fp.festival.slug", targetFestival.slug); } catch { /* storage disabled */ }
+    }
+
     // 2. Save V1 onboarding to point to the new festival.
     const targetWeekendIds = targetLineup.weekends.map((w) => w.id);
     const targetDayKeys = targetLineup.performances

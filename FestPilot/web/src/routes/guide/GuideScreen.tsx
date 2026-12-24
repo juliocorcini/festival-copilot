@@ -247,12 +247,12 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
               </>
             )}
 
-            {/* Empty state */}
+            {/* Empty state: no published content yet */}
             {!hasContent && !loading && !error && (
               <div className="state">
                 <span className="ms" style={{ fontSize: 48 }}>auto_stories</span>
                 <h2>{t("guide.title")}</h2>
-                <p>{t("guide.articleNotFound")}</p>
+                <p>{t("guide.comingSoon")}</p>
               </div>
             )}
           </>
