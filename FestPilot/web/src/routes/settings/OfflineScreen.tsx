@@ -6,30 +6,16 @@
  * "Check for updates" backed by the SW update flow. Plan/favorites are local-first (DEC-041), already
  * offline, so they aren't listed here.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { StackHeader } from "../../app/StackHeader";
-import { useLineupLegacy as useLineup } from "../../data/useLineup";
 import { useInstallPrompt } from "../../app/pwaInstall";
 import { useUpdateCheck, type UpdateCheckState } from "../../app/useUpdateCheck";
 import { useT, type TranslateFn } from "../../i18n";
 import { APP_VERSION } from "../../data/changelog";
-import { getOfflineStatus, primeOffline, type OfflineStatus } from "../../data/offline";
-
-type SaveState = "idle" | "saving" | "saved";
-
 export function OfflineScreen(): JSX.Element {
   const t = useT();
-  const { lineup } = useLineup();
-  const festivalId = lineup?.festival.id ?? null;
-
   const [online, setOnline] = useState<boolean>(typeof navigator === "undefined" ? true : navigator.onLine);
-  const [status, setStatus] = useState<OfflineStatus | null>(null);
-  const [save, setSave] = useState<SaveState>("idle");
   const update = useUpdateCheck();
-
-  const refresh = useCallback(() => {
-    void getOfflineStatus(festivalId).then(setStatus);
-  }, [festivalId]);
 
   useEffect(() => {
     const up = (): void => setOnline(true);
@@ -42,20 +28,9 @@ export function OfflineScreen(): JSX.Element {
     };
   }, []);
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
-
-  const makeOffline = async (): Promise<void> => {
-    if (!festivalId) return;
-    setSave("saving");
-    const next = await primeOffline(festivalId);
-    setStatus(next);
-    setSave("saved");
-    window.setTimeout(() => setSave("idle"), 2400);
-  };
-
-  const allReady = Boolean(status?.lineup && status?.map && status?.art);
+  // Offline data download is disabled in release candidate 00-05.
+  // The SW does not cache API responses, so primeOffline would give a false "saved" state.
+  // Plans and favorites remain local-first and work offline as before.
 
   return (
     <>
@@ -76,29 +51,10 @@ export function OfflineScreen(): JSX.Element {
         </section>
 
         <section className="glass" style={{ overflow: "hidden" }}>
-          <OfflineRow icon="event_note" title={t("offline.lineup")} ready={status?.lineup} supported={status?.supported} t={t} />
-          <OfflineRow icon="map" title={t("offline.venueMap")} ready={status?.map} supported={status?.supported} t={t} />
-          <OfflineRow icon="imagesmode" title={t("offline.mapArt")} ready={status?.art} supported={status?.supported} t={t} />
+          <p className="src" style={{ textAlign: "center", padding: "12px 16px" }}>
+            {t("offline.dataUnavailable")}
+          </p>
         </section>
-
-        {status?.supported === false ? (
-          <p className="src" style={{ textAlign: "center" }}>{t("offline.unsupported")}</p>
-        ) : (
-          <button
-            className={`btn ${allReady ? "btn-ghost" : "btn-primary"}`}
-            disabled={save === "saving" || !festivalId}
-            onClick={() => void makeOffline()}
-          >
-            <span className="ms">{save === "saved" ? "check_circle" : "cloud_download"}</span>
-            {save === "saving"
-              ? t("offline.saving")
-              : save === "saved"
-                ? t("offline.saved")
-                : allReady
-                  ? t("offline.refresh")
-                  : t("offline.makeAvailable")}
-          </button>
-        )}
 
         <UpdateControl
           t={t}
@@ -187,32 +143,6 @@ function UpdateControl({
         <span className="ms" style={{ fontSize: 16 }}>sync</span> {t("update.force")}
       </button>
     </>
-  );
-}
-
-function OfflineRow({
-  icon,
-  title,
-  ready,
-  supported,
-  t,
-}: {
-  icon: string;
-  title: string;
-  ready: boolean | undefined;
-  supported: boolean | undefined;
-  t: TranslateFn;
-}): JSX.Element {
-  const state = supported === false ? "—" : ready ? t("offline.ready") : t("offline.notSaved");
-  return (
-    <div className="row">
-      <span className="ms" style={{ color: ready ? "var(--ok-ink)" : "var(--muted)" }}>{icon}</span>
-      <span className="row-main">
-        <span className="row-title">{title}</span>
-        <span className="row-sub">{ready ? t("offline.availableOffline") : t("offline.willCache")}</span>
-      </span>
-      <span className={`pill ${ready ? "ok" : ""}`}>{state}</span>
-    </div>
   );
 }
 
