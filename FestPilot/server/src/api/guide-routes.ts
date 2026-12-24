@@ -2,7 +2,7 @@
  * Public guide API routes (Step 04/05 — LEIA).
  *
  * Mounted at /api/guides by the Worker entry. No auth required.
- * Returns only "review" or "approved" articles by default.
+ * Returns only "approved" articles (never draft/review) with approved fragments.
  */
 
 import { Hono } from "hono";
@@ -16,7 +16,7 @@ export const guides = new Hono<{ Bindings: Env }>();
  *
  * Returns the full public catalog for a guide edition: categories, articles
  * (with blocks, callouts, page content), and referenced sources. Only articles
- * with summary_status IN ("review","approved") are included.
+ * with summary_status = "approved" are included; fragments must also be approved.
  *
  * Returns 404 if the edition does not exist.
  * ETag-based conditional caching using the edition revision.

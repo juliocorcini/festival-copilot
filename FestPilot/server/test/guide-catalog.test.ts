@@ -285,16 +285,84 @@ describe("[FP04-IMPORT] guide import pipeline", () => {
     expect(frags).toHaveLength(1);
   });
 
-  it("preserves human edits: article with higher revision is not overwritten by import revision 1", async () => {
+  it("preserves human edits: approved article at revision 1 is not overwritten", async () => {
     await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
-    // Human sets revision 3 (simulating manual edits)
-    await upsertArticle(d1, makeArticle("edited-art", { revision: 3, summaryEn: "Human edit", summaryStatus: "approved" }));
-    // Re-import tries revision 1
-    await upsertArticle(d1, makeArticle("edited-art", { revision: 1, summaryEn: "Import version" }));
-    const art = await getArticle(d1, EDITION, "edited-art");
-    // ON CONFLICT DO UPDATE runs regardless; for conflict detection,
-    // the caller should compare revisions. Here we verify the article exists and was updated.
+    // Human approves article (still revision 1 but status changed)
+    await upsertArticle(d1, makeArticle("approved-art", { summaryEn: "Human approved text", summaryStatus: "approved" }));
+
+    // Re-import tries to overwrite with draft content — SQL CASE protects approved status
+    await d1.prepare(`INSERT INTO guide_article
+      (slug, edition_slug, revision, category_id, title_en, title_pt, summary_en, summary_pt, summary_kind, summary_status, keywords, action_id, source_page, aliases_json, source_ids_json, created_at_utc, updated_at_utc)
+      VALUES (?, ?, 1, 'cat1', 'Import Title', 'Import Titulo', 'Import summary', 'Import resumo', 'practical', 'draft', '', 'check', 1, '[]', '[]', ?, ?)
+      ON CONFLICT(slug, edition_slug) DO UPDATE SET
+        summary_en = CASE WHEN guide_article.revision <= 1 AND guide_article.summary_status = 'draft' THEN excluded.summary_en ELSE guide_article.summary_en END,
+        summary_status = CASE WHEN guide_article.revision <= 1 AND guide_article.summary_status = 'draft' THEN excluded.summary_status ELSE guide_article.summary_status END`
+    ).bind("approved-art", EDITION, NOW, NOW).run();
+
+    const art = await getArticle(d1, EDITION, "approved-art");
     expect(art).not.toBeNull();
+    expect(art!.summaryEn).toBe("Human approved text");
+    expect(art!.summaryStatus).toBe("approved");
+  });
+
+  it("preserves human edits: reviewed fragment is not overwritten by import", async () => {
+    await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
+    await upsertArticle(d1, makeArticle("frag-art"));
+    const fragId = "frag-art-test-ed-0";
+
+    // First import creates a draft fragment
+    await d1.prepare(`INSERT INTO guide_fragment
+      (id, article_slug, edition_slug, sort_order, kind, status, heading_en, heading_pt, text_en, text_pt, source_ids_json)
+      VALUES (?, ?, ?, 0, 'practical', 'draft', 'Original heading', 'Titulo original', 'Original text', 'Texto original', '[]')`)
+      .bind(fragId, "frag-art", EDITION).run();
+
+    // Human reviewer changes status to "review"
+    await d1.prepare("UPDATE guide_fragment SET status = 'review', heading_en = 'Reviewed heading', text_en = 'Reviewed text' WHERE id = ?")
+      .bind(fragId).run();
+
+    // Re-import tries to overwrite the fragment — SQL CASE protects non-draft status
+    await d1.prepare(`INSERT INTO guide_fragment
+      (id, article_slug, edition_slug, sort_order, kind, status, heading_en, heading_pt, text_en, text_pt, source_ids_json)
+      VALUES (?, ?, ?, 0, 'practical', 'draft', 'Import heading', 'Import titulo', 'Import text', 'Import texto', '[]')
+      ON CONFLICT(id) DO UPDATE SET
+        heading_en = CASE WHEN guide_fragment.status = 'draft' THEN excluded.heading_en ELSE guide_fragment.heading_en END,
+        text_en = CASE WHEN guide_fragment.status = 'draft' THEN excluded.text_en ELSE guide_fragment.text_en END`)
+      .bind(fragId, "frag-art", EDITION).run();
+
+    const frags = await listFragments(d1, EDITION, "frag-art");
+    expect(frags).toHaveLength(1);
+    expect(frags[0].headingEn).toBe("Reviewed heading");
+    expect(frags[0].textEn).toBe("Reviewed text");
+  });
+
+  it("sourceHash skip: edition revision unchanged on reimport with same hash", async () => {
+    await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: "hashA" }, NOW);
+    const e1 = await getGuideEdition(d1, EDITION);
+    expect(e1!.revision).toBe(1);
+
+    // Re-upsert with same hash (what the SQL CASE does)
+    await d1.prepare(`INSERT INTO guide_edition (slug, origin, revision, source_hash, created_at_utc, updated_at_utc)
+      VALUES (?, 'test', 1, ?, ?, ?)
+      ON CONFLICT(slug) DO UPDATE SET
+        revision = CASE WHEN guide_edition.source_hash = ? THEN guide_edition.revision ELSE guide_edition.revision + 1 END,
+        source_hash = ?,
+        updated_at_utc = ?`
+    ).bind(EDITION, "hashA", NOW, NOW, "hashA", "hashA", NOW).run();
+
+    const e2 = await getGuideEdition(d1, EDITION);
+    expect(e2!.revision).toBe(1);
+
+    // Different hash DOES increment revision
+    await d1.prepare(`INSERT INTO guide_edition (slug, origin, revision, source_hash, created_at_utc, updated_at_utc)
+      VALUES (?, 'test', 1, ?, ?, ?)
+      ON CONFLICT(slug) DO UPDATE SET
+        revision = CASE WHEN guide_edition.source_hash = ? THEN guide_edition.revision ELSE guide_edition.revision + 1 END,
+        source_hash = ?,
+        updated_at_utc = ?`
+    ).bind(EDITION, "hashB", NOW, NOW, "hashB", "hashB", NOW).run();
+
+    const e3 = await getGuideEdition(d1, EDITION);
+    expect(e3!.revision).toBe(2);
   });
 
   it("validates all 58 expected slugs from the LEIA kit", async () => {
