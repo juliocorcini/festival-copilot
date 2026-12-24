@@ -164,8 +164,8 @@ type CategoryRow = {
   id: string; edition_slug: string; name_en: string; name_pt: string; sort_order: number;
 };
 
-// Statuses visible to the public API.
-const PUBLIC_STATUSES: ReviewStatus[] = ["review", "approved"];
+// Statuses visible to the public API — only approved, never draft/review.
+const PUBLIC_STATUSES: ReviewStatus[] = ["approved"];
 
 // ---------------------------------------------------------------------------
 // Edition

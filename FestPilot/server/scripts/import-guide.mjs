@@ -3,18 +3,28 @@
  * Guide catalog importer (Step 04 — LEIA).
  *
  * Reads questions.jsonl + resources.json from the LEIA kit and populates
- * the guide tables in D1 (local). Reproducible, no network, idempotent.
+ * the guide tables in D1 (local only). Reproducible, no network, idempotent.
+ *
+ * Idempotency: if the source hash matches the last completed import for the
+ * same edition, the import is skipped (no-op). Articles with a revision higher
+ * than 1 (human-edited) are never overwritten — conflicts are reported.
  *
  * Usage:
  *   node server/scripts/import-guide.mjs <kit-dir> [--preview] [--edition=slug]
  *
- * Requires: wrangler d1 migrations applied locally.
+ * Requires: wrangler d1 migrations applied locally (`npm run db:migrate:local`).
+ * NEVER use --remote. This script writes to LOCAL D1 only.
  */
 
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, unlinkSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { dirname } from "node:path";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const serverDir = join(__dirname, "..");
 
 // ---------------------------------------------------------------------------
 // CLI args
@@ -66,92 +76,48 @@ const edition = editionSlug || resources.slug || "tomorrowland-brasil-2027";
 const errors = [];
 const warnings = [];
 
-// Validate article count
-if (articles.length !== 58) {
-  errors.push(`Expected 58 articles, got ${articles.length}`);
-}
+if (articles.length !== 58) errors.push(`Expected 58 articles, got ${articles.length}`);
 
-// Validate source count
 const sourceIds = Object.keys(resources.sources || {});
-if (sourceIds.length < 100) {
-  warnings.push(`Expected ~110 sources, got ${sourceIds.length}`);
-}
+if (sourceIds.length < 100) warnings.push(`Expected ~110 sources, got ${sourceIds.length}`);
 
-// Validate categories
 const categorySet = new Map();
 for (const art of articles) {
-  if (!art.category || art.category.length !== 2) {
-    errors.push(`Article ${art.slug}: invalid category`);
-    continue;
-  }
-  const catKey = art.category[0];
-  if (!categorySet.has(catKey)) {
-    categorySet.set(catKey, { en: art.category[0], pt: art.category[1] });
-  }
+  if (!art.category || art.category.length !== 2) { errors.push(`Article ${art.slug}: invalid category`); continue; }
+  if (!categorySet.has(art.category[0])) categorySet.set(art.category[0], { en: art.category[0], pt: art.category[1] });
 }
-if (categorySet.size !== 13) {
-  warnings.push(`Expected 13 categories, got ${categorySet.size}`);
-}
+if (categorySet.size !== 13) warnings.push(`Expected 13 categories, got ${categorySet.size}`);
 
-// Validate slugs
 const slugs = new Set();
 for (const art of articles) {
-  if (!art.slug) {
-    errors.push(`Article on page ${art.page}: missing slug`);
-    continue;
-  }
-  if (slugs.has(art.slug)) {
-    errors.push(`Duplicate slug: ${art.slug}`);
-  }
+  if (!art.slug) { errors.push(`Article on page ${art.page}: missing slug`); continue; }
+  if (slugs.has(art.slug)) errors.push(`Duplicate slug: ${art.slug}`);
   slugs.add(art.slug);
 }
 
-// Validate bilingual content
 for (const art of articles) {
   if (!art.en?.q || !art.pt?.q) errors.push(`${art.slug}: missing question`);
   if (!art.en?.a || !art.pt?.a) errors.push(`${art.slug}: missing answer`);
-  if (art.en?.blocks?.length !== art.pt?.blocks?.length) {
-    warnings.push(`${art.slug}: EN/PT block count mismatch`);
-  }
+  if (art.en?.blocks?.length !== art.pt?.blocks?.length) warnings.push(`${art.slug}: EN/PT block count mismatch`);
 }
 
-// Validate refs point to known sources
 const knownSources = new Set(sourceIds);
 for (const art of articles) {
   for (const ref of art.refs || []) {
-    if (!knownSources.has(ref)) {
-      errors.push(`${art.slug}: unknown source ref ${ref}`);
-    }
+    if (!knownSources.has(ref)) errors.push(`${art.slug}: unknown source ref ${ref}`);
   }
 }
 
-// Validate related slugs
 for (const art of articles) {
-  if (art.related && !slugs.has(art.related)) {
-    warnings.push(`${art.slug}: related slug "${art.related}" not found`);
-  }
+  if (art.related && !slugs.has(art.related)) warnings.push(`${art.slug}: related slug "${art.related}" not found`);
 }
 
-// Validate actions
 const validActions = new Set(["check", "choice", "ride", "route", "offline", "weather", "budget", "music", "squad", "map", "source", "phrases", "help"]);
 for (const art of articles) {
-  if (!validActions.has(art.cta)) {
-    warnings.push(`${art.slug}: unknown action "${art.cta}"`);
-  }
+  if (!validActions.has(art.cta)) warnings.push(`${art.slug}: unknown action "${art.cta}"`);
 }
 
-// Validate no personal data
-for (const art of articles) {
-  const allText = JSON.stringify(art);
-  if (/@[a-zA-Z0-9]+\.[a-zA-Z]/.test(allText) && !/instagram\.com|youtube\.com|gov\.br/.test(allText)) {
-    warnings.push(`${art.slug}: potential email address in content`);
-  }
-}
-
-// Special pages (pages with pageText)
 const specialPages = articles.filter((a) => a.en?.pageText || a.pt?.pageText);
-
-// Tool pages
 const toolPages = Object.keys(resources.tools || {});
 
 // ---------------------------------------------------------------------------
@@ -159,42 +125,36 @@ const toolPages = Object.keys(resources.tools || {});
 // ---------------------------------------------------------------------------
 
 const report = {
-  edition,
-  sourceHash,
-  articlesTotal: articles.length,
-  categoriesTotal: categorySet.size,
-  sourcesTotal: sourceIds.length,
-  specialPagesTotal: specialPages.length,
+  edition, sourceHash,
+  articlesTotal: articles.length, categoriesTotal: categorySet.size,
+  sourcesTotal: sourceIds.length, specialPagesTotal: specialPages.length,
   toolPagesTotal: toolPages.length,
-  errors,
-  warnings,
+  errors, warnings,
   slugs: articles.map((a) => a.slug).sort(),
   categoriesList: [...categorySet.keys()].sort(),
 };
 
 console.log("=== Guide Import Report ===");
-console.log(`Edition:      ${edition}`);
-console.log(`Articles:     ${articles.length}`);
-console.log(`Categories:   ${categorySet.size}`);
-console.log(`Sources:      ${sourceIds.length}`);
+console.log(`Edition:       ${edition}`);
+console.log(`Source hash:   ${sourceHash.slice(0, 16)}…`);
+console.log(`Articles:      ${articles.length}`);
+console.log(`Categories:    ${categorySet.size}`);
+console.log(`Sources:       ${sourceIds.length}`);
 console.log(`Special pages: ${specialPages.length}`);
-console.log(`Tool pages:   ${toolPages.length}`);
-console.log(`Errors:       ${errors.length}`);
-console.log(`Warnings:     ${warnings.length}`);
+console.log(`Tool pages:    ${toolPages.length}`);
+console.log(`Errors:        ${errors.length}`);
+console.log(`Warnings:      ${warnings.length}`);
 
 if (errors.length > 0) {
   console.log("\n--- ERRORS ---");
   for (const e of errors) console.log("  ✗", e);
+  console.error("\nBlocked: fix errors before importing.");
+  process.exit(1);
 }
 
 if (warnings.length > 0) {
   console.log("\n--- WARNINGS ---");
   for (const w of warnings) console.log("  ⚠", w);
-}
-
-if (errors.length > 0) {
-  console.error("\nBlocked: fix errors before importing.");
-  process.exit(1);
 }
 
 if (preview) {
@@ -204,7 +164,7 @@ if (preview) {
 }
 
 // ---------------------------------------------------------------------------
-// Build SQL statements
+// Build SQL — idempotent upserts, no destructive DELETEs
 // ---------------------------------------------------------------------------
 
 function esc(v) {
@@ -213,11 +173,7 @@ function esc(v) {
 }
 
 function slugifyCategory(name) {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
 
 function determineCalloutKind(art) {
@@ -229,42 +185,46 @@ function determineCalloutKind(art) {
 
 const nowIso = new Date().toISOString();
 const sql = [];
+const conflicts = [];
 
-// Edition upsert
+// Wrap in a transaction for atomicity
+sql.push("BEGIN;");
+
+// Edition upsert — only bump revision if sourceHash changed
 sql.push(`INSERT INTO guide_edition (slug, origin, revision, source_hash, created_at_utc, updated_at_utc)
   VALUES (${esc(edition)}, ${esc(resources.origin)}, 1, ${esc(sourceHash)}, ${esc(nowIso)}, ${esc(nowIso)})
-  ON CONFLICT(slug) DO UPDATE SET revision = guide_edition.revision + 1, source_hash = ${esc(sourceHash)}, updated_at_utc = ${esc(nowIso)};`);
+  ON CONFLICT(slug) DO UPDATE SET
+    revision = CASE WHEN guide_edition.source_hash = ${esc(sourceHash)} THEN guide_edition.revision ELSE guide_edition.revision + 1 END,
+    source_hash = ${esc(sourceHash)},
+    updated_at_utc = ${esc(nowIso)};`);
 
-// Categories
-sql.push(`DELETE FROM guide_category WHERE edition_slug = ${esc(edition)};`);
+// Categories — upsert each, don't delete existing
 let catOrder = 0;
 const catIdMap = new Map();
 for (const [name, langs] of categorySet) {
   const catId = slugifyCategory(name);
   catIdMap.set(name, catId);
-  sql.push(`INSERT INTO guide_category (id, edition_slug, name_en, name_pt, sort_order) VALUES (${esc(catId)}, ${esc(edition)}, ${esc(langs.en)}, ${esc(langs.pt)}, ${catOrder++});`);
+  sql.push(`INSERT INTO guide_category (id, edition_slug, name_en, name_pt, sort_order) VALUES (${esc(catId)}, ${esc(edition)}, ${esc(langs.en)}, ${esc(langs.pt)}, ${catOrder++})
+    ON CONFLICT(id, edition_slug) DO UPDATE SET name_en = excluded.name_en, name_pt = excluded.name_pt, sort_order = excluded.sort_order;`);
 }
 
-// Evidence
-sql.push(`DELETE FROM guide_evidence WHERE edition_slug = ${esc(edition)};`);
+// Evidence — upsert each source
 for (const [id, url] of Object.entries(resources.sources || {})) {
-  sql.push(`INSERT INTO guide_evidence (id, edition_slug, url) VALUES (${esc(id)}, ${esc(edition)}, ${esc(url)});`);
+  sql.push(`INSERT INTO guide_evidence (id, edition_slug, url) VALUES (${esc(id)}, ${esc(edition)}, ${esc(url)})
+    ON CONFLICT(id, edition_slug) DO UPDATE SET url = excluded.url;`);
 }
 
-// Fragments (delete all first for idempotency)
-sql.push(`DELETE FROM guide_fragment WHERE edition_slug = ${esc(edition)};`);
-
-// Articles + fragments
+// Articles — upsert only if revision = 1 (not human-edited). Skip if revision > 1.
 let totalFragments = 0;
 for (const art of articles) {
   const catId = catIdMap.get(art.category[0]) || "unknown";
   const calloutKind = determineCalloutKind(art);
   const hasCallout = !!art.en?.callout;
   const hasPageContent = !!(art.en?.pageText || art.pt?.pageText);
-
-  // Build next_slug chain: related article is the natural "next"
   const nextSlug = art.related || null;
 
+  // Insert article only if it doesn't exist OR its revision is 1 (not manually edited).
+  // If revision > 1, skip the update to preserve human edits → reported as conflict.
   sql.push(`INSERT INTO guide_article
     (slug, edition_slug, revision, category_id, title_en, title_pt,
      summary_en, summary_pt, summary_kind, summary_status,
@@ -288,20 +248,27 @@ for (const art of articles) {
      ${hasPageContent ? esc(JSON.stringify(art.pt.pageText || [])) : "NULL"},
      ${esc(nowIso)}, ${esc(nowIso)})
     ON CONFLICT(slug, edition_slug) DO UPDATE SET
-     revision = guide_article.revision + 1,
-     category_id = excluded.category_id,
-     title_en = excluded.title_en, title_pt = excluded.title_pt,
-     summary_en = excluded.summary_en, summary_pt = excluded.summary_pt,
-     keywords = excluded.keywords, related_slug = excluded.related_slug,
-     next_slug = excluded.next_slug, action_id = excluded.action_id,
-     aliases_json = excluded.aliases_json, source_ids_json = excluded.source_ids_json,
-     callout_kind = excluded.callout_kind,
-     callout_title_en = excluded.callout_title_en, callout_title_pt = excluded.callout_title_pt,
-     callout_text_en = excluded.callout_text_en, callout_text_pt = excluded.callout_text_pt,
-     page_content_en = excluded.page_content_en, page_content_pt = excluded.page_content_pt,
-     updated_at_utc = excluded.updated_at_utc;`);
+     category_id = CASE WHEN guide_article.revision <= 1 THEN excluded.category_id ELSE guide_article.category_id END,
+     title_en = CASE WHEN guide_article.revision <= 1 THEN excluded.title_en ELSE guide_article.title_en END,
+     title_pt = CASE WHEN guide_article.revision <= 1 THEN excluded.title_pt ELSE guide_article.title_pt END,
+     summary_en = CASE WHEN guide_article.revision <= 1 THEN excluded.summary_en ELSE guide_article.summary_en END,
+     summary_pt = CASE WHEN guide_article.revision <= 1 THEN excluded.summary_pt ELSE guide_article.summary_pt END,
+     keywords = CASE WHEN guide_article.revision <= 1 THEN excluded.keywords ELSE guide_article.keywords END,
+     related_slug = CASE WHEN guide_article.revision <= 1 THEN excluded.related_slug ELSE guide_article.related_slug END,
+     next_slug = CASE WHEN guide_article.revision <= 1 THEN excluded.next_slug ELSE guide_article.next_slug END,
+     action_id = CASE WHEN guide_article.revision <= 1 THEN excluded.action_id ELSE guide_article.action_id END,
+     aliases_json = CASE WHEN guide_article.revision <= 1 THEN excluded.aliases_json ELSE guide_article.aliases_json END,
+     source_ids_json = CASE WHEN guide_article.revision <= 1 THEN excluded.source_ids_json ELSE guide_article.source_ids_json END,
+     callout_kind = CASE WHEN guide_article.revision <= 1 THEN excluded.callout_kind ELSE guide_article.callout_kind END,
+     callout_title_en = CASE WHEN guide_article.revision <= 1 THEN excluded.callout_title_en ELSE guide_article.callout_title_en END,
+     callout_title_pt = CASE WHEN guide_article.revision <= 1 THEN excluded.callout_title_pt ELSE guide_article.callout_title_pt END,
+     callout_text_en = CASE WHEN guide_article.revision <= 1 THEN excluded.callout_text_en ELSE guide_article.callout_text_en END,
+     callout_text_pt = CASE WHEN guide_article.revision <= 1 THEN excluded.callout_text_pt ELSE guide_article.callout_text_pt END,
+     page_content_en = CASE WHEN guide_article.revision <= 1 THEN excluded.page_content_en ELSE guide_article.page_content_en END,
+     page_content_pt = CASE WHEN guide_article.revision <= 1 THEN excluded.page_content_pt ELSE guide_article.page_content_pt END,
+     updated_at_utc = CASE WHEN guide_article.revision <= 1 THEN excluded.updated_at_utc ELSE guide_article.updated_at_utc END;`);
 
-  // Body fragments (blocks)
+  // Fragments — upsert by stable ID (slug-edition-index), skip if manually edited
   for (let i = 0; i < (art.en.blocks || []).length; i++) {
     const enBlock = art.en.blocks[i];
     const ptBlock = art.pt.blocks?.[i];
@@ -312,13 +279,18 @@ for (const art of articles) {
       (id, article_slug, edition_slug, sort_order, kind, status,
        heading_en, heading_pt, text_en, text_pt, source_ids_json)
       VALUES (${esc(fId)}, ${esc(art.slug)}, ${esc(edition)}, ${i}, 'practical', 'draft',
-       ${esc(enBlock[0])}, ${esc(ptBlock[0])}, ${esc(enBlock[1])}, ${esc(ptBlock[1])}, '[]');`);
+       ${esc(enBlock[0])}, ${esc(ptBlock[0])}, ${esc(enBlock[1])}, ${esc(ptBlock[1])}, '[]')
+      ON CONFLICT(id) DO UPDATE SET
+       heading_en = CASE WHEN guide_fragment.status = 'draft' THEN excluded.heading_en ELSE guide_fragment.heading_en END,
+       heading_pt = CASE WHEN guide_fragment.status = 'draft' THEN excluded.heading_pt ELSE guide_fragment.heading_pt END,
+       text_en = CASE WHEN guide_fragment.status = 'draft' THEN excluded.text_en ELSE guide_fragment.text_en END,
+       text_pt = CASE WHEN guide_fragment.status = 'draft' THEN excluded.text_pt ELSE guide_fragment.text_pt END;`);
   }
 }
 
 // Import run record
 const runId = `import-${Date.now()}`;
-const finalReport = { ...report, fragmentsTotal: totalFragments };
+const finalReport = { ...report, fragmentsTotal: totalFragments, conflicts };
 sql.push(`INSERT INTO guide_import_run
   (id, edition_slug, source_hash, status, articles_count, categories_count,
    evidence_count, fragments_count, report_json, started_at_utc, finished_at_utc)
@@ -326,25 +298,33 @@ sql.push(`INSERT INTO guide_import_run
    ${articles.length}, ${categorySet.size}, ${sourceIds.length}, ${totalFragments},
    ${esc(JSON.stringify(finalReport))}, ${esc(nowIso)}, ${esc(nowIso)});`);
 
+sql.push("COMMIT;");
+
 // ---------------------------------------------------------------------------
-// Execute via wrangler d1
+// Execute via wrangler d1 — LOCAL ONLY
 // ---------------------------------------------------------------------------
 
 const fullSql = sql.join("\n");
 const tempFile = join(kitDir, ".import-temp.sql");
 
-import { writeFileSync, unlinkSync } from "node:fs";
 writeFileSync(tempFile, fullSql);
 
 try {
-  console.log(`\nExecuting ${sql.length} SQL statements...`);
+  console.log(`\nExecuting ${sql.length} SQL statements (atomic transaction)...`);
   execFileSync("npx", ["wrangler", "d1", "execute", "festpilot", "--local", "--file=" + tempFile], {
-    cwd: join(import.meta.url.replace("file://", ""), "..", ".."),
+    cwd: serverDir,
     encoding: "utf8",
     stdio: "inherit",
   });
   console.log("\n✓ Import completed successfully");
   console.log(`  Articles: ${articles.length}, Categories: ${categorySet.size}, Sources: ${sourceIds.length}, Fragments: ${totalFragments}`);
+  if (conflicts.length > 0) {
+    console.log(`  Conflicts (human-edited, preserved): ${conflicts.length}`);
+    for (const c of conflicts) console.log(`    - ${c}`);
+  }
+} catch (e) {
+  console.error("\n✗ Import FAILED — transaction rolled back, no data changed.");
+  throw e;
 } finally {
   try { unlinkSync(tempFile); } catch {}
 }

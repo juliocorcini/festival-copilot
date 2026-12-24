@@ -181,7 +181,7 @@ describe("[FP04-CONTENT] guide content data model", () => {
     expect(parsed).toContain("Entry closes at 22:00");
   });
 
-  it("filters public catalog: draft articles excluded", async () => {
+  it("filters public catalog: only approved articles visible", async () => {
     await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
     await replaceCategories(d1, EDITION, [{ id: "cat1", nameEn: "Cat 1", namePt: "Cat 1", sortOrder: 0 }]);
     await upsertArticle(d1, makeArticle("draft-art", { summaryStatus: "draft" }));
@@ -192,33 +192,34 @@ describe("[FP04-CONTENT] guide content data model", () => {
     const catalog = await buildPublicCatalog(d1, EDITION);
     expect(catalog).not.toBeNull();
     const slugsInCatalog = catalog!.articles.map((a) => a.slug);
-    expect(slugsInCatalog).toContain("review-art");
     expect(slugsInCatalog).toContain("approved-art");
     expect(slugsInCatalog).not.toContain("draft-art");
+    expect(slugsInCatalog).not.toContain("review-art");
     expect(slugsInCatalog).not.toContain("retired-art");
   });
 
-  it("includes all articles with includeAll option", async () => {
+  it("includes all articles with includeAll option (admin preview)", async () => {
     await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
     await replaceCategories(d1, EDITION, [{ id: "cat1", nameEn: "Cat 1", namePt: "Cat 1", sortOrder: 0 }]);
     await upsertArticle(d1, makeArticle("draft-art", { summaryStatus: "draft" }));
-    await upsertArticle(d1, makeArticle("review-art", { summaryStatus: "review" }));
+    await upsertArticle(d1, makeArticle("approved-art", { summaryStatus: "approved" }));
     const catalog = await buildPublicCatalog(d1, EDITION, { includeAll: true });
     expect(catalog!.articles).toHaveLength(2);
   });
 
-  it("filters fragments by status in public catalog", async () => {
+  it("filters fragments by status: only approved blocks in public catalog", async () => {
     await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
     await replaceCategories(d1, EDITION, [{ id: "cat1", nameEn: "Cat 1", namePt: "Cat 1", sortOrder: 0 }]);
-    await upsertArticle(d1, makeArticle("test-art", { summaryStatus: "review" }));
+    await upsertArticle(d1, makeArticle("test-art", { summaryStatus: "approved" }));
     await replaceFragments(d1, EDITION, "test-art", [
       { sortOrder: 0, kind: "practical", status: "draft", headingEn: "Draft block", headingPt: "Bloco draft", textEn: "Hidden", textPt: "Escondido", sourceIdsJson: "[]", verifiedAtUtc: null, validUntil: null },
-      { sortOrder: 1, kind: "practical", status: "review", headingEn: "Visible block", headingPt: "Bloco visível", textEn: "Shown", textPt: "Mostrado", sourceIdsJson: "[]", verifiedAtUtc: null, validUntil: null },
+      { sortOrder: 1, kind: "practical", status: "review", headingEn: "Review block", headingPt: "Bloco review", textEn: "In review", textPt: "Em revisão", sourceIdsJson: "[]", verifiedAtUtc: null, validUntil: null },
+      { sortOrder: 2, kind: "practical", status: "approved", headingEn: "Approved block", headingPt: "Bloco aprovado", textEn: "Shown", textPt: "Mostrado", sourceIdsJson: "[]", verifiedAtUtc: null, validUntil: null },
     ]);
     const catalog = await buildPublicCatalog(d1, EDITION);
     const art = catalog!.articles.find((a) => a.slug === "test-art")!;
     expect(art.blocks).toHaveLength(1);
-    expect(art.blocks[0].heading!.en).toBe("Visible block");
+    expect(art.blocks[0].heading!.en).toBe("Approved block");
   });
 
   it("builds catalog sources scoped to returned articles", async () => {
@@ -228,7 +229,7 @@ describe("[FP04-CONTENT] guide content data model", () => {
       { id: "s001", url: "https://used.com", titleEn: null, titlePt: null, publisher: null, checkedAtUtc: null, validUntil: null },
       { id: "s999", url: "https://unused.com", titleEn: null, titlePt: null, publisher: null, checkedAtUtc: null, validUntil: null },
     ]);
-    await upsertArticle(d1, makeArticle("test-art", { summaryStatus: "review", sourceIdsJson: '["s001"]' }));
+    await upsertArticle(d1, makeArticle("test-art", { summaryStatus: "approved", sourceIdsJson: '["s001"]' }));
     const catalog = await buildPublicCatalog(d1, EDITION);
     expect(catalog!.sources["s001"]).toBeDefined();
     expect(catalog!.sources["s999"]).toBeUndefined();
