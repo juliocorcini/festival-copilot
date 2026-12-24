@@ -1,4 +1,5 @@
-import { test, expect } from "./fixtures.js";
+import { test, expect, API_URL } from "./fixtures.js";
+import { FESTIVAL_ID as SEED_FESTIVAL_ID } from "./test-ids.mjs";
 
 /**
  * Gate 4.3 — shared timetable. Drives the real flow against the live Worker:
@@ -6,9 +7,9 @@ import { test, expect } from "./fixtures.js";
  * → owner override (#24.4). Server state is seeded over the API with real performance ids
  * (so the client's lineup-based aggregation actually resolves the blocks).
  */
-const API = "https://festpilot.trippilot.workers.dev";
+const API = API_URL;
 
-let FESTIVAL_ID = "01KVVF5VERH4AB28NAM6NM65VD";
+let FESTIVAL_ID = SEED_FESTIVAL_ID;
 /** The earliest real, timed performance — its day is days[0] so the overview defaults to it. */
 let PICK = null;
 

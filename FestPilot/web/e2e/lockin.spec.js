@@ -1,6 +1,5 @@
 import { test, expect } from "./fixtures.js";
-// Live Tomorrowland Belgium 2026 "W1" weekend id (stable D1 row) so the day scopes to one weekend.
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+import { W1 } from "./test-ids.mjs";
 
 // Phase 2 / Gate 2.3: the full plan-building flow — favorite clashing acts on the timetable, then
 // Lock in (#12c) resolves them one at a time, the celebration (#13) confirms, and My Plan (#21)

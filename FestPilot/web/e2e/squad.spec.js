@@ -1,8 +1,8 @@
-import { test, expect } from "./fixtures.js";
-const API = "https://festpilot.trippilot.workers.dev";
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+import { test, expect, API_URL } from "./fixtures.js";
+import { W1, FESTIVAL_ID as SEED_FESTIVAL_ID } from "./test-ids.mjs";
+const API = API_URL;
 
-let FESTIVAL_ID = "01KVVF5VERH4AB28NAM6NM65VD"; // live id; refreshed in beforeAll
+let FESTIVAL_ID = SEED_FESTIVAL_ID;
 
 /** A valid 26-char Crockford ULID for a throwaway anon bearer token. */
 function ulid() {
@@ -90,7 +90,7 @@ test.describe("Phase 4 — squad (Gate 4.1 identity + Gate 4.2 groups)", () => {
     await page.screenshot({ path: "e2e/screenshots/g9-squad-nextup.png" });
 
     // D24 — the Home gains a "My plan / Squad" toggle for a squad user; the Squad tab surfaces Next up.
-    await page.locator(".nav").getByRole("link", { name: "Now" }).click();
+    await page.locator(".nav").getByRole("link", { name: "Home" }).click();
     const squadTab = page.getByRole("tab", { name: "Squad" });
     await expect(squadTab).toBeVisible({ timeout: 20_000 });
     await squadTab.click();

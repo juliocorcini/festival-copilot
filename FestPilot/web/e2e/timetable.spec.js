@@ -1,7 +1,5 @@
 import { test, expect } from "./fixtures.js";
-
-// Live Tomorrowland Belgium 2026 "W1" weekend id (stable D1 row) so the grid scopes to one weekend.
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+import { W1 } from "./test-ids.mjs";
 
 // Phase 2 / Gate 2.2: the TML-style timetable grid (#15e) — stages as rows, time as columns,
 // dark-glass cards, gold favorites, per-card heart, "only my favs" filter and 1h/2h zoom.

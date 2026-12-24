@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.js";
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+import { W1 } from "./test-ids.mjs";
 
 // Phase 3 / Gate 3.2-3.3: stage-to-stage routing (#29 B7.4/B7.5). With no locked plan the screen
 // runs in ad-hoc mode (origin/destination default to the first two stages, real coords from the

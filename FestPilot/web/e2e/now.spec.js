@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.js";
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+import { W1 } from "./test-ids.mjs";
 
 const seed = (favorites) => ({
   v: 1,
@@ -31,6 +31,9 @@ test.describe("R6 — now & next is sourced, never arbitrary", () => {
   });
 
   test("with favorites: the hero + up-next come only from the user's picks", async ({ page }) => {
+    // Fix Date.now() to a time during the festival so that performances are "upcoming", not past.
+    // Friday 17 Jul 2026 12:00 Brussels (10:00 UTC) — right when the first Friday sets begin.
+    await page.clock.setFixedTime(new Date("2026-07-17T10:00:00.000Z"));
     await seedOnce(page, seed({}));
 
     // Build a handful of favorites through the Lineup UI (each click favorites the top "all artists"
@@ -53,8 +56,17 @@ test.describe("R6 — now & next is sourced, never arbitrary", () => {
     expect(favNames.map((n) => n.trim())).toContain(heroTitle);
 
     // Every act surfaced in the "up next" list is also one of the user's favorites.
+    // The grid `.gc-name` may show multi-artist names like "X b2b Y" while the now-next card shows
+    // just the lead artist "X", so we do a prefix match instead of strict equality.
     const laterNames = await page.locator(".list-card .lineup-row .n").allTextContents();
-    for (const name of laterNames) expect(favNames.map((n) => n.trim())).toContain(name.trim());
+    for (const name of laterNames) {
+      const trimmed = name.trim();
+      const match = favNames.some((fn) => {
+        const f = fn.trim();
+        return f === trimmed || f.startsWith(trimmed) || trimmed.startsWith(f);
+      });
+      expect(match, `up-next act "${trimmed}" should come from favorites`).toBe(true);
+    }
 
     await page.screenshot({ path: "e2e/screenshots/r6-now-favorites.png" });
   });

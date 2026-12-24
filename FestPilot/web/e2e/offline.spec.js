@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.js";
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+import { W1 } from "./test-ids.mjs";
 
 // Phase 3 / Gate 3.3: the offline cache/sync contract (#28 B6.5). Surfaces what's cached for
 // no-signal use and primes the lineup + map caches via the service worker on demand.

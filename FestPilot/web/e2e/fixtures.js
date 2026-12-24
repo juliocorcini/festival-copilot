@@ -83,3 +83,9 @@ export const test = base.extend({
 });
 
 export { expect };
+
+/**
+ * The local test API URL — always loopback, never production. Shared across E2E specs
+ * that make direct fetch() calls to the API (squad creation, group join, etc.).
+ */
+export const API_URL = process.env.VITE_API_URL || "http://127.0.0.1:8787";

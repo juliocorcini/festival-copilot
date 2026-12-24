@@ -11,6 +11,7 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 4174;
 
 export default defineConfig({
+  globalSetup: "./e2e/global-setup.mjs",
   testDir: "./e2e",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

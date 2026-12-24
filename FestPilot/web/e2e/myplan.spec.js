@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.js";
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+import { W1 } from "./test-ids.mjs";
 
 // R8: My Plan is editable without re-walking Lock-in. Build a clash-free plan, then remove / add /
 // swap sets straight from the timeline — the zero-overlap math is proven by domain/planEdit unit tests.
@@ -18,10 +18,11 @@ test.describe("R8 — My Plan is editable (remove / add / swap), stays clash-fre
     await page.goto("/timetable");
     await expect(page.locator(".tt-content .stage").first()).toBeVisible({ timeout: 20_000 });
     const stages = page.locator(".tt-content .stage");
-    const stageCount = Math.min(await stages.count(), 5);
+    const stageCount = Math.min(await stages.count(), 6);
     for (let s = 0; s < stageCount; s++) {
       const hearts = stages.nth(s).locator(".set .heart");
-      if (await hearts.count()) await hearts.first().click();
+      const perStage = Math.min(await hearts.count(), 2);
+      for (let k = 0; k < perStage; k++) await hearts.nth(k).click();
     }
 
     await page.locator(".tt-lk").click();
@@ -83,10 +84,11 @@ async function buildPlanAndOpen(page) {
   await page.goto("/timetable");
   await expect(page.locator(".tt-content .stage").first()).toBeVisible({ timeout: 20_000 });
   const stages = page.locator(".tt-content .stage");
-  const stageCount = Math.min(await stages.count(), 5);
+  const stageCount = Math.min(await stages.count(), 6);
   for (let s = 0; s < stageCount; s++) {
     const hearts = stages.nth(s).locator(".set .heart");
-    if (await hearts.count()) await hearts.first().click();
+    const perStage = Math.min(await hearts.count(), 2);
+    for (let k = 0; k < perStage; k++) await hearts.nth(k).click();
   }
   await page.locator(".tt-lk").click();
   await Promise.race([

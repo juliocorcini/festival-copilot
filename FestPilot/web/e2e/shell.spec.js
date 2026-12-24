@@ -35,7 +35,8 @@ test.describe("Phase 1 — app shell", () => {
     await expect(page.locator("img.base")).toBeVisible({ timeout: 15_000 });
 
     // Settings stack via the header avatar's profile menu (Now screen) — no bottom nav there (R9.6).
-    await page.locator(".nav .navitem", { hasText: "Now" }).click();
+    // Nav label changed from "Now" to "Home" (preexisting i18n update: nav.now → "Home").
+    await page.locator(".nav .navitem", { hasText: "Home" }).click();
     await page.locator(".ava").click();
     await page.locator(".ava-menu-item", { hasText: "Settings" }).click();
     await expect(page.locator(".appbar h1")).toHaveText("Settings");
