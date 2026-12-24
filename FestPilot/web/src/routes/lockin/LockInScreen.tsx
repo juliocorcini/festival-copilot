@@ -115,6 +115,12 @@ export function LockInScreen(): JSX.Element {
     return <ErrorState message={error ?? "Could not load the lineup."} onRetry={reload} />;
   }
 
+  // P1/DEC-052: Lock-in requires real timetable data (set times). Redirect when unavailable.
+  if (!lineup.hasTimetable) {
+    navigate("/lineup", { replace: true });
+    return <LoadingState />;
+  }
+
   const dayName = snapshot.locked[0]
     ? dayLabel(new Date(snapshot.locked[0].startMs).toISOString(), tz)
     : dayKey ?? "Your day";

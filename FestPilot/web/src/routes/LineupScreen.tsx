@@ -170,8 +170,10 @@ export function LineupScreen(): JSX.Element {
   const favoriteActs = filtered.filter((a) => favorites.isFavorite(a.actKey));
   const otherActs = favOnly ? [] : filtered.filter((a) => !favorites.isFavorite(a.actKey));
 
+  // P1/DEC-052: when lineup_only, "stages" are day labels (FRIDAY/SATURDAY/SUNDAY), not real stages.
+  // Hide them to avoid confusing "FRIDAY · Friday" duplicates.
   const meta = (act: Act): string => {
-    const stage = stageName.get(act.stageIds[0] ?? "") ?? "";
+    const stage = dataState === "lineup_only" ? "" : (stageName.get(act.stageIds[0] ?? "") ?? "");
     const dayLabels = act.days.map((k) => days.find((d) => d.key === k)?.weekdayShort ?? k).join(" + ");
     return [stage, dayLabels].filter(Boolean).join(" · ");
   };

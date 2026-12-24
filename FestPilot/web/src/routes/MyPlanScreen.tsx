@@ -12,6 +12,7 @@ import { AppHeader } from "../app/AppHeader";
 import { useFavorites, useOnboarding, usePlan } from "../data/localStore";
 import { useTravelPref } from "../app/settings";
 import { useLineupLegacy as useLineup } from "../data/useLineup";
+import { festivalDataState } from "../domain/dataState";
 import {
   buildPlanTimeline,
   FILLABLE_THRESHOLD_MIN,
@@ -184,6 +185,14 @@ export function MyPlanScreen(): JSX.Element {
         <ErrorState message={error ?? t("plan.loadError")} onRetry={reload} />
       </>
     );
+  }
+
+  // P1/DEC-052: redirect to lineup when timetable is not published (no real set times to plan with).
+  // Plans are preserved — the user can return when timetable arrives.
+  const planDataState = festivalDataState(lineup.hasLineup, lineup.hasTimetable);
+  if (planDataState !== "timetable") {
+    navigate("/lineup", { replace: true });
+    return <LoadingState />;
   }
 
   const title = day ? `${day.weekdayLong} ${dayOfMonth(day.startMs, tz)}` : t("plan.title");
