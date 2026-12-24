@@ -139,10 +139,10 @@ describe("fitting candidate filters", () => {
   it("fittingAddsInWindow restricts candidates to those overlapping the time window (F01/DEC-109)", () => {
     // Plan: A 0–60, B 70–130, C 200–260 (all in minutes converted to ms via set() helper).
     // Window: 130–200 min (the gap between B and C).
-    // Candidates: d at 140–180 (inside window), e at 10–50 (outside — morning), f at 160–220 (overlaps C so setFits rejects).
+    // Candidates: d at 140–180 (inside window), e at 10–50 (outside — morning), f at 160–220 (starts in window, extends past C — DEC-115 relaxed).
     const cands = [set("d", 140, 180), set("e", 10, 50), set("f", 160, 220)];
     const ok = fittingAddsInWindow(plan, cands, 130 * MIN, 200 * MIN);
-    expect(ok.map((s) => s.id)).toEqual(["d"]); // e is outside window; f overlaps slot C
+    expect(ok.map((s) => s.id)).toEqual(["d", "f"]); // e is outside window; f overlaps C but DEC-115 relaxed matching allows it
   });
 
   it("fittingAddsInWindow with infinite window behaves like fittingAdds", () => {

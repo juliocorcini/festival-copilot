@@ -31,7 +31,6 @@ import { useMeetingPoints } from "../data/meetingPoints";
 import { useSquadNextUp } from "../data/squadPlan";
 import type { GroupDto } from "../data/types";
 import { SafetyBannerLive, SquadNextUpCard, WhereEveryoneCard, SquadAgendaCard } from "./squad/squadHomeCards";
-import { ApkBanner } from "../ui/ApkBanner";
 
 const ms = (iso: string | null): number => (iso ? Date.parse(iso) : NaN);
 
@@ -199,7 +198,6 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
         <PullToRefresh onRefresh={reload} />
         <div className="screen">
           {topSlot}
-          <ApkBanner />
           <NowEmpty
             favCount={favorites.count}
             hasTimetable={lineup.hasTimetable}
@@ -224,7 +222,6 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
       <PullToRefresh onRefresh={reload} />
       <div className="screen">
         {topSlot}
-        <ApkBanner />
         <NowHero
           vm={vm}
           tz={tz}
