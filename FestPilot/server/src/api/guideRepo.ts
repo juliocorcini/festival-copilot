@@ -118,16 +118,24 @@ export interface PublicGuideCatalog {
 export interface PublicArticle {
   slug: string;
   categoryId: string;
+  /** Alias for categoryId — used by admin screen */
+  category?: string;
   title: { en: string; pt: string };
   summary: { en: string; pt: string };
+  summaryKind?: string;
+  status?: string;
   keywords: string;
   related: string | null;
   next: string | null;
   actionId: string;
+  /** Alias for actionId — used by admin screen */
+  action?: string;
   sourcePage: number;
+  revision?: number;
+  validUntil?: string | null;
   aliases: string[];
   blocks: { heading?: { en: string; pt: string }; text: { en: string; pt: string } }[];
-  callout: { title: { en: string; pt: string }; text: { en: string; pt: string } } | null;
+  callout: { kind?: string; title: { en: string; pt: string }; text: { en: string; pt: string } } | null;
   pageContent: { en: string[]; pt: string[] } | null;
   sourceIds: string[];
 }
@@ -643,7 +651,7 @@ export async function buildPublicCatalog(
     }));
 
     const callout = a.calloutTextEn && a.calloutTextPt
-      ? { title: { en: a.calloutTitleEn ?? "", pt: a.calloutTitlePt ?? "" }, text: { en: a.calloutTextEn, pt: a.calloutTextPt } }
+      ? { kind: a.calloutKind ?? "tip", title: { en: a.calloutTitleEn ?? "", pt: a.calloutTitlePt ?? "" }, text: { en: a.calloutTextEn, pt: a.calloutTextPt } }
       : null;
 
     const pageContent = a.pageContentEn && a.pageContentPt
@@ -653,13 +661,19 @@ export async function buildPublicCatalog(
     publicArticles.push({
       slug: a.slug,
       categoryId: a.categoryId,
+      category: a.categoryId,
       title: { en: a.titleEn, pt: a.titlePt },
       summary: { en: a.summaryEn, pt: a.summaryPt },
+      summaryKind: a.summaryKind,
+      status: a.summaryStatus,
       keywords: a.keywords ?? "",
       related: a.relatedSlug,
       next: a.nextSlug,
       actionId: a.actionId,
+      action: a.actionId,
       sourcePage: a.sourcePage,
+      revision: a.revision,
+      validUntil: a.validUntil,
       aliases: JSON.parse(a.aliasesJson || "[]"),
       blocks,
       callout,

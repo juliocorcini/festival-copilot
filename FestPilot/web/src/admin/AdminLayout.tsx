@@ -12,6 +12,7 @@ interface NavSection {
 // Only sections with a real screen are listed — no dead nav affordances (orchestrator §3).
 const NAV: NavSection[] = [
   { to: "/admin", end: true, icon: "dashboard", label: "Festivals" },
+  { to: "/admin/guide", icon: "menu_book", label: "Guide" },
   { to: "/admin/lineup", icon: "queue_music", label: "Lineup & timetable" },
   { to: "/admin/data-sources", icon: "database", label: "Data sources" },
   { to: "/admin/metrics", icon: "speed", label: "Metrics & runway" },
