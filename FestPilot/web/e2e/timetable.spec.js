@@ -86,9 +86,11 @@ test.describe("Phase 2 — timetable grid", () => {
     await page.locator(".nav .navitem", { hasText: "Lineup" }).click();
     await page.locator(".view-switch .vs-seg", { hasText: "Timetable" }).click();
     await expect(page).toHaveURL(/\/timetable/);
-    await expect(page.locator(".tt-lk.planned")).toContainText("Edit plan", { timeout: 20_000 });
+    const editBtn = page.locator(".tt-lk.planned");
+    await expect(editBtn).toContainText("Edit plan", { timeout: 20_000 });
+    await editBtn.waitFor({ state: "visible", timeout: 5_000 });
     await page.screenshot({ path: "e2e/screenshots/g7-lockin-planned.png" });
-    await page.locator(".tt-lk.planned").click();
+    await editBtn.click();
     await expect(page).toHaveURL(/\/plan/);
     await expect(page.locator(".plan-tl")).toBeVisible({ timeout: 20_000 });
   });

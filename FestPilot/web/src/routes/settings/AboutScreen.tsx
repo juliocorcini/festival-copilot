@@ -29,7 +29,7 @@ export function AboutScreen(): JSX.Element {
 
   return (
     <>
-      <StackHeader title="About" backTo="/settings" />
+      <StackHeader title={t("settings.aboutTitle")} backTo="/settings" />
       <div className="screen">
         <section className="about-hero glass">
           <div className="about-orb">

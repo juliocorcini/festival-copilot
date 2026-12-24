@@ -57,6 +57,7 @@ const EN = {
   "settings.autoShare": "Auto-share plan when I join a squad",
   "settings.autoShareSub": "Offer to share your plan + favorites when you join",
   "settings.about": "About & what's new",
+  "settings.aboutTitle": "About",
   "settings.aboutSub": "Version, the story, and the update history",
   "settings.festival": "Festival & weekend",
   "settings.festivalSub": "Change the weekend and days you're attending",
@@ -402,6 +403,8 @@ const EN = {
   "squad.imLostSub": "Get back to the squad — calmly",
   "squad.members": "Members",
   "squad.invite": "Invite",
+  "squad.signInTitle": "Sign in",
+  "squad.yourProfile": "Your profile",
   "squad.createdSquad": "Created the squad",
   "squad.memberRole": "Member",
   "squad.owner": "Owner",
@@ -669,6 +672,8 @@ const EN = {
   "time.nowShort": "now",
 
   // ── Leva 2 G5 — location truth: exact pin + join consent + group-by-stage (E16/E09/E10) ──
+  "where.locationPrivacy": "Location & privacy",
+  "where.howYouAppear": "How you appear",
   "where.title": "Where's the squad",
   "where.personOne": "{count} person",
   "where.personMany": "{count} people",
@@ -678,7 +683,6 @@ const EN = {
   "where.invisibleSub": "Turn on location to appear on the map",
   "where.sharePrecise": "Share a precise pin",
   "where.managePrecise": "Manage precise pin",
-  "where.howYouAppear": "How you appear",
   "where.navigate": "Navigate",
   "where.countHere": "{count} here",
   "where.ping": "Ping",
@@ -779,6 +783,8 @@ const EN = {
   "safety.globalAlert": "{name} is lost and needs help!",
   "safety.alsoHelpOthers": "Someone else needs help too — you can go to them above.",
   // ── Leva 2 G7 — meeting-point photo lightbox (E19) ──
+  "meet.meetingPoint": "Meeting point",
+  "meet.setMeetingPoint": "Set a meeting point",
   "meet.zoomPhoto": "Tap to zoom",
   "meet.photoOf": "Photo of {title}",
 
@@ -1279,6 +1285,7 @@ const PT: Partial<Record<MessageKey, string>> = {
   "settings.autoShare": "Compartilhar plano ao entrar num grupo",
   "settings.autoShareSub": "Oferece compartilhar seu plano + favoritos ao entrar",
   "settings.about": "Sobre e novidades",
+  "settings.aboutTitle": "Sobre",
   "settings.aboutSub": "Versão, a história e o histórico de novidades",
   "settings.festival": "Festival e fim de semana",
   "settings.festivalSub": "Troque o fim de semana e os dias que você vai",
@@ -1608,6 +1615,8 @@ const PT: Partial<Record<MessageKey, string>> = {
   "squad.imLostSub": "Volte para o grupo — com calma",
   "squad.members": "Membros",
   "squad.invite": "Convidar",
+  "squad.signInTitle": "Entrar",
+  "squad.yourProfile": "Seu perfil",
   "squad.createdSquad": "Criou o grupo",
   "squad.memberRole": "Membro",
   "squad.owner": "Dono",
@@ -1863,6 +1872,8 @@ const PT: Partial<Record<MessageKey, string>> = {
   "time.nowShort": "agora",
 
   // ── Leva 2 G5 — verdade de localização: ponto exato + consentimento no join + por palco ──
+  "where.locationPrivacy": "Localização e privacidade",
+  "where.howYouAppear": "Como você aparece",
   "where.title": "Onde está o grupo",
   "where.personOne": "{count} pessoa",
   "where.personMany": "{count} pessoas",
@@ -1872,7 +1883,6 @@ const PT: Partial<Record<MessageKey, string>> = {
   "where.invisibleSub": "Ative a localização para aparecer no mapa",
   "where.sharePrecise": "Compartilhar ponto exato",
   "where.managePrecise": "Gerenciar ponto exato",
-  "where.howYouAppear": "Como você aparece",
   "where.navigate": "Navegar",
   "where.countHere": "{count} aqui",
   "where.ping": "Cutucar",
@@ -1971,6 +1981,8 @@ const PT: Partial<Record<MessageKey, string>> = {
   "safety.globalAlert": "{name} está perdido e precisa de ajuda!",
   "safety.alsoHelpOthers": "Outra pessoa também precisa de ajuda — você pode ir até ela acima.",
   // ── Leva 2 G7 — lightbox da foto do ponto de encontro (E19) ──
+  "meet.meetingPoint": "Ponto de encontro",
+  "meet.setMeetingPoint": "Definir ponto de encontro",
   "meet.zoomPhoto": "Toque para ampliar",
   "meet.photoOf": "Foto de {title}",
 

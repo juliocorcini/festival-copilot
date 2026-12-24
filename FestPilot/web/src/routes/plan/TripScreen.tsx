@@ -5,10 +5,12 @@
 import { AppHeader } from "../../app/AppHeader";
 import { useLineupLegacy as useLineup } from "../../data/useLineup";
 import { useActiveEdition } from "../../data/companionStore";
+import { useT } from "../../i18n";
 import { LoadingState } from "../../ui/states";
 import { TripSection } from "./TripSection";
 
 export function TripScreen(): JSX.Element {
+  const t = useT();
   const { activeEditionKey } = useActiveEdition();
   const { lineup, status } = useLineup();
 
@@ -16,7 +18,7 @@ export function TripScreen(): JSX.Element {
 
   return (
     <>
-      <AppHeader title="Trip" />
+      <AppHeader title={t("trip.title")} />
       {activeEditionKey && (
         <TripSection
           editionKey={activeEditionKey}

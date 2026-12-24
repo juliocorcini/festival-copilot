@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { StackHeader } from "../../app/StackHeader";
 import { api } from "../../data/api";
 import { useOnboarding } from "../../data/localStore";
+import { useT } from "../../i18n";
 
 const EMOJI_CHOICES = ["🔥", "🎉", "🫶", "🌈", "⚡", "🎶", "💃", "🚀"] as const;
 
@@ -25,6 +26,7 @@ function firstEmoji(value: string): string {
 }
 
 export function CreateSquadScreen(): JSX.Element {
+  const t = useT();
   const navigate = useNavigate();
   const { onboarding } = useOnboarding();
   const [festivalName, setFestivalName] = useState<string>("Your festival");
@@ -70,7 +72,7 @@ export function CreateSquadScreen(): JSX.Element {
 
   return (
     <>
-      <StackHeader title="Create squad" backTo="/squad" />
+      <StackHeader title={t("squad.createSquad")} backTo="/squad" />
       <div className="screen">
         <div style={{ padding: "2px 2px 4px" }}>
           <h1 className="poster" style={{ fontSize: 30, lineHeight: 1.05, margin: 0 }}>

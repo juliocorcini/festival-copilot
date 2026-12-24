@@ -9,6 +9,7 @@ import type React from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { StackHeader } from "../../app/StackHeader";
 import { useAppearance } from "../../app/settings";
+import { useT } from "../../i18n";
 import { coarseLabel, geoToSvg, svgToGeo, type MapTransform } from "../../map/transform";
 import { mapBaseUrl } from "../../map/mapBase";
 import { usePanZoom } from "../../map/usePanZoom";
@@ -28,6 +29,7 @@ export interface PickedSpot {
 type Source = "pin" | "gps" | "stage";
 
 export function MeetSpotScreen(): JSX.Element {
+  const tr = useT();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { palette } = useAppearance();
@@ -155,7 +157,7 @@ export function MeetSpotScreen(): JSX.Element {
 
   return (
     <>
-      <StackHeader title="Set a meeting point" backTo={`/squad`} />
+      <StackHeader title={tr("meet.setMeetingPoint")} backTo={`/squad`} />
       <div className="meet-spot-body">
         {mapError ? (
           <div className="meet-map-fallback glass">
