@@ -17,6 +17,7 @@ import {
 } from "../../data/useCompanion";
 import type { EditionKey } from "../../domain/edition";
 import { PearlsCalculator } from "../../components/PearlsCalculator";
+import { useT, type MessageKey } from "../../i18n";
 
 interface TripSectionProps {
   editionKey: EditionKey;
@@ -24,34 +25,40 @@ interface TripSectionProps {
   festivalName?: string;
 }
 
-const PASS_OPTIONS: { id: PassType; labelEn: string; labelPt: string }[] = [
-  { id: "dreamville", labelEn: "DreamVille", labelPt: "DreamVille" },
-  { id: "daypass", labelEn: "Day Pass", labelPt: "Day Pass" },
-  { id: "fullmadness", labelEn: "Full Madness", labelPt: "Full Madness" },
-  { id: "other", labelEn: "Other", labelPt: "Outro" },
-  { id: "unknown", labelEn: "Not sure yet", labelPt: "Ainda não sei" },
+const PASS_OPTIONS: { id: PassType; labelKey: MessageKey }[] = [
+  { id: "dreamville", labelKey: "trip.pass.dreamville" },
+  { id: "daypass", labelKey: "trip.pass.daypass" },
+  { id: "fullmadness", labelKey: "trip.pass.fullmadness" },
+  { id: "other", labelKey: "trip.pass.other" },
+  { id: "unknown", labelKey: "trip.pass.unknown" },
 ];
 
-const STAY_OPTIONS: { id: StayType; labelEn: string; labelPt: string }[] = [
-  { id: "camping", labelEn: "Camping", labelPt: "Camping" },
-  { id: "hotel", labelEn: "Hotel", labelPt: "Hotel" },
-  { id: "other", labelEn: "Other", labelPt: "Outro" },
-  { id: "unknown", labelEn: "Not decided", labelPt: "Não decidi" },
+const STAY_OPTIONS: { id: StayType; labelKey: MessageKey }[] = [
+  { id: "camping", labelKey: "trip.stay.camping" },
+  { id: "hotel", labelKey: "trip.stay.hotel" },
+  { id: "other", labelKey: "trip.stay.other" },
+  { id: "unknown", labelKey: "trip.stay.unknown" },
 ];
 
-const DAY_OF_FIELDS: { field: keyof DayOfPlan; labelEn: string; labelPt: string; placeholder: string }[] = [
-  { field: "hotelOrTentRef", labelEn: "Hotel or tent landmark", labelPt: "Hotel ou referência da barraca", placeholder: "e.g. DreamVille Zone 2, row C" },
-  { field: "departureAddressTime", labelEn: "Departure • address and time", labelPt: "Ida • endereço e horário", placeholder: "e.g. Hotel Ibis, 08:00" },
-  { field: "meetingPointRef", labelEn: "Meeting point • landmark and time", labelPt: "Encontro • referência e horário", placeholder: "e.g. MainStage entrance, 15:00" },
-  { field: "backupSpot", labelEn: "Backup spot if the group splits", labelPt: "Ponto alternativo se a turma separar", placeholder: "e.g. Food court near Freedom stage" },
-  { field: "returnPointLastBus", labelEn: "Return • meeting point and last bus", labelPt: "Volta • ponto e último ônibus", placeholder: "e.g. Gate A shuttle, last at 02:00" },
-  { field: "lastStopToBed", labelEn: "From the last stop to my bed", labelPt: "Da última parada até a hospedagem", placeholder: "e.g. 10 min walk to DreamVille" },
-  { field: "priorityShow", labelEn: "A show I want to see • stage and time", labelPt: "Show que quero ver • palco e horário", placeholder: "e.g. MainStage, 23:00" },
+const DAY_OF_FIELDS: { field: keyof DayOfPlan; labelKey: MessageKey; placeholderKey: MessageKey }[] = [
+  { field: "hotelOrTentRef", labelKey: "trip.dayof.hotelOrTentRef", placeholderKey: "trip.dayof.hotelOrTentRef.placeholder" },
+  { field: "departureAddressTime", labelKey: "trip.dayof.departureAddressTime", placeholderKey: "trip.dayof.departureAddressTime.placeholder" },
+  { field: "meetingPointRef", labelKey: "trip.dayof.meetingPointRef", placeholderKey: "trip.dayof.meetingPointRef.placeholder" },
+  { field: "backupSpot", labelKey: "trip.dayof.backupSpot", placeholderKey: "trip.dayof.backupSpot.placeholder" },
+  { field: "returnPointLastBus", labelKey: "trip.dayof.returnPointLastBus", placeholderKey: "trip.dayof.returnPointLastBus.placeholder" },
+  { field: "lastStopToBed", labelKey: "trip.dayof.lastStopToBed", placeholderKey: "trip.dayof.lastStopToBed.placeholder" },
+  { field: "priorityShow", labelKey: "trip.dayof.priorityShow", placeholderKey: "trip.dayof.priorityShow.placeholder" },
+];
+
+const CHECKLIST_GROUPS: { group: ChecklistItem["group"]; titleKey: MessageKey }[] = [
+  { group: "before-flight", titleKey: "trip.checklist.beforeFlight" },
+  { group: "before-itu", titleKey: "trip.checklist.beforeItu" },
+  { group: "after-weekend", titleKey: "trip.checklist.afterWeekend" },
 ];
 
 export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX.Element {
   const navigate = useNavigate();
-  const { language: lang } = useLanguage();
+  const t = useT();
   const { trip, setTrip, setChecklistItem, setDayOfPlanField, setBudget } = useTrip(editionKey);
   const { done, total, percent } = checklistProgress(trip.checklist);
 
@@ -111,9 +118,9 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
       )}
 
       <section className="glass" style={{ padding: 16, marginBottom: 16 }} data-testid="trip-travel-details">
-        <h3 style={{ marginTop: 0 }}>{lang === "pt" ? "Detalhes da viagem" : "Travel details"}</h3>
+        <h3 style={{ marginTop: 0 }}>{t("trip.travelDetails")}</h3>
         <div className="block-field">
-          <label className="block-label">{lang === "pt" ? "Data de ida" : "Departure date"}</label>
+          <label className="block-label">{t("trip.departureDate")}</label>
           <input
             className="block-input"
             type="date"
@@ -123,7 +130,7 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
           />
         </div>
         <div className="block-field">
-          <label className="block-label">{lang === "pt" ? "Data de volta" : "Return date"}</label>
+          <label className="block-label">{t("trip.returnDate")}</label>
           <input
             className="block-input"
             type="date"
@@ -133,18 +140,18 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
           />
         </div>
         <div className="block-field">
-          <label className="block-label">{lang === "pt" ? "Voo / transporte" : "Flight / transport"}</label>
+          <label className="block-label">{t("trip.flightTransport")}</label>
           <input
             className="block-input"
             type="text"
             value={trip.flightInfo ?? ""}
             onChange={(e) => setTrip({ flightInfo: e.target.value })}
-            placeholder={lang === "pt" ? "Ex.: GRU → BRU, TAM 1234" : "e.g. GRU → BRU, flight AA123"}
+            placeholder={t("trip.flightPlaceholder")}
             data-testid="trip-flight-info"
           />
         </div>
         <div className="block-field">
-          <label className="block-label">{lang === "pt" ? "Aeroporto" : "Airport"}</label>
+          <label className="block-label">{t("trip.airport")}</label>
           <input
             className="block-input"
             type="text"
@@ -156,8 +163,8 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
       </section>
 
       <section className="glass" style={{ padding: 16, marginBottom: 16 }} data-testid="trip-profile">
-        <h3 style={{ marginTop: 0 }}>{lang === "pt" ? "Ingresso e hospedagem" : "Pass & stay"}</h3>
-        <p className="row-sub" style={{ marginBottom: 8 }}>{lang === "pt" ? "Meu ingresso" : "My pass"}</p>
+        <h3 style={{ marginTop: 0 }}>{t("trip.passAndStay")}</h3>
+        <p className="row-sub" style={{ marginBottom: 8 }}>{t("trip.myPass")}</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
           {PASS_OPTIONS.map((opt) => (
             <button
@@ -167,11 +174,11 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
               onClick={() => handlePass(opt.id)}
               data-testid={`pass-${opt.id}`}
             >
-              {lang === "pt" ? opt.labelPt : opt.labelEn}
+              {t(opt.labelKey)}
             </button>
           ))}
         </div>
-        <p className="row-sub" style={{ marginBottom: 8 }}>{lang === "pt" ? "Hospedagem" : "Stay"}</p>
+        <p className="row-sub" style={{ marginBottom: 8 }}>{t("trip.stay")}</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {STAY_OPTIONS.map((opt) => (
             <button
@@ -181,19 +188,21 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
               onClick={() => handleStay(opt.id)}
               data-testid={`stay-${opt.id}`}
             >
-              {lang === "pt" ? opt.labelPt : opt.labelEn}
+              {t(opt.labelKey)}
             </button>
           ))}
         </div>
       </section>
 
       <section className="glass" style={{ padding: 16, marginBottom: 16 }} data-testid="trip-budget">
-        <h3 style={{ marginTop: 0 }}>{lang === "pt" ? "Orçamento da viagem" : "Trip budget"}</h3>
+        <h3 style={{ marginTop: 0 }}>{t("trip.budgetTitle")}</h3>
         <div className="block-field">
-          <label className="block-label">{lang === "pt" ? "Total planejado" : "Planned total"} ({currency})</label>
+          <label className="block-label">
+            {t("trip.plannedTotal")} ({currency})
+          </label>
           <input className="block-input" type="number" min={0} inputMode="decimal" value={budgetTotal || ""} onChange={onBudgetTotal} data-testid="trip-budget-total" />
         </div>
-        <BudgetSummary lang={lang} spent={budgetSpent} remaining={budgetRemaining} currency={currency} />
+        <BudgetSummary spent={budgetSpent} remaining={budgetRemaining} currency={currency} />
         {(trip.budget?.items ?? []).map((line, index) => (
           <div key={index} style={{ display: "flex", gap: 8, marginTop: 8 }} data-testid={`trip-budget-line-${index}`}>
             <input
@@ -201,7 +210,7 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
               style={{ flex: 2 }}
               type="text"
               value={line.label}
-              placeholder={lang === "pt" ? "Descrição" : "Label"}
+              placeholder={t("trip.budgetLabel")}
               onChange={(e) => onBudgetItemChange(index, "label", e.target.value)}
             />
             <input
@@ -216,16 +225,14 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
           </div>
         ))}
         <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={addBudgetLine} data-testid="trip-budget-add">
-          + {lang === "pt" ? "Linha de gasto" : "Expense line"}
+          + {t("trip.expenseLine")}
         </button>
       </section>
 
       <section className="glass" style={{ padding: 16, marginBottom: 16 }} data-testid="trip-dayof">
-        <h3 style={{ marginTop: 0 }}>{lang === "pt" ? "Meu plano no festival" : "My day-of plan"}</h3>
+        <h3 style={{ marginTop: 0 }}>{t("trip.dayOfTitle")}</h3>
         <p className="row-sub" style={{ fontSize: "0.85rem", marginBottom: 12 }}>
-          {lang === "pt"
-            ? "Preencha e salve no celular. Deixe senhas e códigos de fora."
-            : "Fill in and save on your phone. Leave out booking codes and passwords."}
+          {t("trip.dayOfPrivacyNote")}
         </p>
         {DAY_OF_FIELDS.map((f) => (
           <DayOfField
@@ -233,24 +240,28 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
             field={f.field}
             value={trip.dayOfPlan[f.field] ?? ""}
             onChangeField={setDayOfPlanField}
-            labelEn={f.labelEn}
-            labelPt={f.labelPt}
-            placeholder={f.placeholder}
-            lang={lang}
+            labelKey={f.labelKey}
+            placeholderKey={f.placeholderKey}
           />
         ))}
       </section>
 
       <section className="glass" style={{ padding: 16, marginBottom: 16 }} data-testid="trip-checklist">
         <h3 style={{ marginTop: 0 }}>
-          {lang === "pt" ? "Tudo pronto?" : "Ready to go?"}{" "}
+          {t("trip.readyToGo")}{" "}
           <span style={{ fontSize: "0.9rem", color: "var(--muted)" }} data-testid="trip-checklist-progress">
             {done}/{total} ({percent}%)
           </span>
         </h3>
-        <ChecklistGroup items={trip.checklist} group="before-flight" titleEn="Before the flight" titlePt="Antes do voo" lang={lang} onToggle={setChecklistItem} />
-        <ChecklistGroup items={trip.checklist} group="before-itu" titleEn="Before leaving for Itu" titlePt="Antes de sair para Itu" lang={lang} onToggle={setChecklistItem} />
-        <ChecklistGroup items={trip.checklist} group="after-weekend" titleEn="After the weekend" titlePt="Depois do festival" lang={lang} onToggle={setChecklistItem} />
+        {CHECKLIST_GROUPS.map((g) => (
+          <ChecklistGroup
+            key={g.group}
+            items={trip.checklist}
+            group={g.group}
+            titleKey={g.titleKey}
+            onToggle={setChecklistItem}
+          />
+        ))}
       </section>
 
       <section className="glass" style={{ padding: 16, marginBottom: 16 }}>
@@ -259,10 +270,10 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
 
       <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
         <button type="button" className="btn btn-primary" onClick={() => navigate("/onboarding/music")} data-testid="trip-switch-music">
-          <span className="ms">music_note</span> {lang === "pt" ? "Montar meu lineup" : "Build my lineup"}
+          <span className="ms">music_note</span> {t("trip.switchToMusic")}
         </button>
         <button type="button" className="btn btn-ghost" onClick={() => navigate("/")} data-testid="trip-back-home">
-          {lang === "pt" ? "Ir para Agora" : "Go to Now & Next"}
+          {t("trip.backToHome")}
         </button>
       </div>
     </div>
@@ -270,26 +281,25 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
 }
 
 function BudgetSummary({
-  lang,
   spent,
   remaining,
   currency,
 }: {
-  lang: string;
   spent: number;
   remaining: number;
   currency: string;
 }): JSX.Element {
+  const t = useT();
   return (
     <div
       style={{ display: "flex", justifyContent: "space-between", marginTop: 12, fontSize: 14 }}
       data-testid="trip-budget-summary"
     >
       <span>
-        {lang === "pt" ? "Gasto" : "Spent"}: <strong>{spent}</strong> {currency}
+        {t("trip.budgetSpent")}: <strong>{spent}</strong> {currency}
       </span>
       <span>
-        {lang === "pt" ? "Restante" : "Remaining"}: <strong>{remaining}</strong> {currency}
+        {t("trip.budgetRemaining")}: <strong>{remaining}</strong> {currency}
       </span>
     </div>
   );
@@ -299,19 +309,16 @@ function DayOfField({
   field,
   value,
   onChangeField,
-  labelEn,
-  labelPt,
-  placeholder,
-  lang,
+  labelKey,
+  placeholderKey,
 }: {
   field: keyof DayOfPlan;
   value: string;
   onChangeField: (field: keyof DayOfPlan, value: string) => void;
-  labelEn: string;
-  labelPt: string;
-  placeholder: string;
-  lang: string;
+  labelKey: MessageKey;
+  placeholderKey: MessageKey;
 }): JSX.Element {
+  const t = useT();
   const handleChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => onChangeField(field, e.target.value),
     [onChangeField, field],
@@ -319,8 +326,8 @@ function DayOfField({
 
   return (
     <div className="block-field" data-testid={`dayof-${field}`}>
-      <label className="block-label">{lang === "pt" ? labelPt : labelEn}</label>
-      <input className="block-input" type="text" value={value} onChange={handleChange} placeholder={placeholder} />
+      <label className="block-label">{t(labelKey)}</label>
+      <input className="block-input" type="text" value={value} onChange={handleChange} placeholder={t(placeholderKey)} />
     </div>
   );
 }
@@ -328,25 +335,22 @@ function DayOfField({
 function ChecklistGroup({
   items,
   group,
-  titleEn,
-  titlePt,
-  lang,
+  titleKey,
   onToggle,
 }: {
   items: ChecklistItem[];
   group: ChecklistItem["group"];
-  titleEn: string;
-  titlePt: string;
-  lang: string;
+  titleKey: MessageKey;
   onToggle: (itemId: string, status: ChecklistStatus) => void;
 }): JSX.Element {
+  const t = useT();
   const filtered = items.filter((i) => i.group === group);
 
   return (
     <div style={{ marginTop: 16 }} data-testid={`checklist-${group}`}>
-      <h4 style={{ marginBottom: 8 }}>{lang === "pt" ? titlePt : titleEn}</h4>
+      <h4 style={{ marginBottom: 8 }}>{t(titleKey)}</h4>
       {filtered.map((item) => (
-        <ChecklistRow key={item.id} item={item} lang={lang} onToggle={onToggle} />
+        <ChecklistRow key={item.id} item={item} onToggle={onToggle} />
       ))}
     </div>
   );
@@ -354,13 +358,12 @@ function ChecklistGroup({
 
 function ChecklistRow({
   item,
-  lang,
   onToggle,
 }: {
   item: ChecklistItem;
-  lang: string;
   onToggle: (itemId: string, status: ChecklistStatus) => void;
 }): JSX.Element {
+  const { language: lang } = useLanguage();
   const toggleDone = useCallback(() => {
     onToggle(item.id, item.status === "done" ? "pending" : "done");
   }, [item.id, item.status, onToggle]);

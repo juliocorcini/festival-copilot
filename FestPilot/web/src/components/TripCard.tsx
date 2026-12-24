@@ -6,7 +6,6 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import type { EditionKey } from "../domain/edition";
-import { useLanguage } from "../app/settings";
 import {
   checklistProgress,
   daysUntilDate,
@@ -14,6 +13,7 @@ import {
   hasTripSummary,
   useTrip,
 } from "../data/useCompanion";
+import { useT } from "../i18n";
 
 export interface TripCardProps {
   editionKey: EditionKey;
@@ -43,7 +43,7 @@ export function TripCard({
   tripRoute = "/trip",
 }: TripCardProps): JSX.Element | null {
   const navigate = useNavigate();
-  const { language: lang } = useLanguage();
+  const t = useT();
   const { trip, tripPersisted } = useTrip(editionKey);
 
   const show = hasTripSummary(trip, tripPersisted);
@@ -57,20 +57,13 @@ export function TripCard({
 
   if (!show) return null;
 
-  const title = lang === "pt" ? "Sua viagem" : "Your trip";
   const countdown =
     daysUntil !== null
       ? daysUntil > 0
-        ? lang === "pt"
-          ? `${daysUntil} dia(s) até a ida`
-          : `${daysUntil} day(s) until departure`
+        ? t("trip.card.daysUntil", { n: daysUntil })
         : daysUntil === 0
-          ? lang === "pt"
-            ? "Ida hoje"
-            : "Leaving today"
-          : lang === "pt"
-            ? "Viagem em andamento"
-            : "Trip in progress"
+          ? t("trip.card.leavingToday")
+          : t("trip.card.inProgress")
       : null;
 
   return (
@@ -94,7 +87,7 @@ export function TripCard({
         </span>
         <div style={{ flex: 1 }}>
           <span className="row-title" style={{ display: "block" }}>
-            {title}
+            {t("trip.card.title")}
           </span>
           {countdown && (
             <span className="row-sub" data-testid="trip-card-countdown">
@@ -103,8 +96,7 @@ export function TripCard({
           )}
           {total > 0 && (
             <span className="row-sub" style={{ display: "block" }} data-testid="trip-card-checklist">
-              {lang === "pt" ? "Checklist" : "Checklist"}: {done}/{total}{" "}
-              {lang === "pt" ? "itens" : "packed"}
+              {t("trip.card.checklistProgress", { done, total })}
             </span>
           )}
         </div>

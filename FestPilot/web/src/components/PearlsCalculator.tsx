@@ -3,10 +3,11 @@
  * Rates and per-day choices persist in companion trip.pearls per edition.
  */
 
-import { useCallback, useMemo, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { useLanguage } from "../app/settings";
 import type { EditionKey } from "../domain/edition";
 import { useTrip } from "../data/useCompanion";
+import { useT, type MessageKey, type TranslateFn } from "../i18n";
 import { LastShowConflictPanel } from "./TransportConflict";
 
 export const QUICK_PRESETS = [40, 50, 60] as const;
@@ -18,27 +19,21 @@ export interface DayBudget {
   amount: number | null;
 }
 
-const DAY_LABELS_EN: Record<DayOption, string[]> = {
-  1: ["Saturday"],
-  3: ["Friday", "Saturday", "Sunday"],
-  4: ["Thursday", "Friday", "Saturday", "Sunday"],
+const DAY_LABEL_KEYS: Record<DayOption, MessageKey[]> = {
+  1: ["trip.pearls.weekday.saturday"],
+  3: ["trip.pearls.weekday.friday", "trip.pearls.weekday.saturday", "trip.pearls.weekday.sunday"],
+  4: ["trip.pearls.weekday.thursday", "trip.pearls.weekday.friday", "trip.pearls.weekday.saturday", "trip.pearls.weekday.sunday"],
 };
 
-const DAY_LABELS_PT: Record<DayOption, string[]> = {
-  1: ["Sábado"],
-  3: ["Sexta", "Sábado", "Domingo"],
-  4: ["Quinta", "Sexta", "Sábado", "Domingo"],
-};
+const COMMON_ITEMS: { id: string; pearls: number; labelKey: MessageKey }[] = [
+  { id: "beer", pearls: 4, labelKey: "trip.pearls.item.beer" },
+  { id: "water", pearls: 2, labelKey: "trip.pearls.item.water" },
+  { id: "meal", pearls: 14, labelKey: "trip.pearls.item.meal" },
+];
 
-const COMMON_ITEMS = [
-  { id: "beer", pearls: 4, labelEn: "Beer", labelPt: "Cerveja" },
-  { id: "water", pearls: 2, labelEn: "Water", labelPt: "Água" },
-  { id: "meal", pearls: 14, labelEn: "Meal", labelPt: "Refeição" },
-] as const;
-
-function initDayBudgets(dayOption: DayOption, lang: "en" | "pt", perDay: number | null): DayBudget[] {
-  const labels = lang === "pt" ? DAY_LABELS_PT[dayOption] : DAY_LABELS_EN[dayOption];
-  return labels.map((label) => ({ label, amount: perDay }));
+function initDayBudgets(dayOption: DayOption, t: TranslateFn, perDay: number | null): DayBudget[] {
+  const keys = DAY_LABEL_KEYS[dayOption];
+  return keys.map((key) => ({ label: t(key), amount: perDay }));
 }
 
 function presetTotal(perDay: number, days: number): number {
@@ -57,17 +52,23 @@ interface PearlsCalculatorProps {
 }
 
 export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Element {
-  const { language: lang } = useLanguage();
+  const t = useT();
+  const { language } = useLanguage();
   const { trip, setPearls } = useTrip(editionKey);
   const pearls = trip.pearls!;
   const [dayOption, setDayOption] = useState<DayOption>(
     pearls.consumptionDays === 1 ? 1 : pearls.consumptionDays === 4 ? 4 : 3,
   );
-  const [days, setDays] = useState<DayBudget[]>(() =>
-    initDayBudgets(dayOption, lang === "pt" ? "pt" : "en", pearls.perDayPearls),
-  );
+  const [days, setDays] = useState<DayBudget[]>(() => initDayBudgets(dayOption, t, pearls.perDayPearls));
   const [convMode, setConvMode] = useState<"pearls-to-money" | "money-to-pearls">("pearls-to-money");
   const [convInput, setConvInput] = useState("");
+
+  useEffect(() => {
+    setDays((prev) => {
+      const labels = initDayBudgets(dayOption, t, null);
+      return prev.map((d, i) => ({ ...d, label: labels[i]?.label ?? d.label }));
+    });
+  }, [language, dayOption, t]);
 
   const grandTotal = useMemo(() => {
     let sum = 0;
@@ -94,11 +95,11 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
   const handleDayOption = useCallback(
     (opt: DayOption) => {
       setDayOption(opt);
-      const nextDays = initDayBudgets(opt, lang === "pt" ? "pt" : "en", pearls.perDayPearls);
+      const nextDays = initDayBudgets(opt, t, pearls.perDayPearls);
       setDays(nextDays);
       persistPearls(pearls.perDayPearls, opt);
     },
-    [lang, pearls.perDayPearls, persistPearls],
+    [t, pearls.perDayPearls, persistPearls],
   );
 
   const handlePreset = useCallback(
@@ -136,7 +137,7 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
 
   return (
     <div data-testid="pearls-calculator">
-      <h3 style={{ marginTop: 0 }}>{lang === "pt" ? "Calculadora de Pearls" : "Pearls calculator"}</h3>
+      <h3 style={{ marginTop: 0 }}>{t("trip.pearls.title")}</h3>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
         {DAY_OPTIONS.map((opt) => (
@@ -147,8 +148,8 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
             onClick={() => handleDayOption(opt)}
             data-testid={`pearls-days-${opt}`}
           >
-            {opt} {opt === 1 ? (lang === "pt" ? "dia" : "day") : lang === "pt" ? "dias" : "days"}
-            {opt === 4 ? " + Gathering" : ""}
+            {opt} {opt === 1 ? t("trip.pearls.day") : t("trip.pearls.days")}
+            {opt === 4 ? t("trip.pearls.gatheringSuffix") : ""}
           </button>
         ))}
       </div>
@@ -156,7 +157,7 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
         {QUICK_PRESETS.map((preset) => (
           <button key={preset} type="button" className="chip" onClick={() => handlePreset(preset)} data-testid={`pearls-preset-${preset}`}>
-            {preset} Pearls/{lang === "pt" ? "dia" : "day"}
+            {t("trip.pearls.perDayPreset", { n: preset })}
           </button>
         ))}
       </div>
@@ -183,12 +184,12 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
 
       <details style={{ marginTop: 12 }}>
         <summary style={{ cursor: "pointer", color: "var(--accent)" }}>
-          {lang === "pt" ? "Tabela de referência" : "Reference table"}
+          {t("trip.pearls.referenceTable")}
         </summary>
         <table style={{ width: "100%", marginTop: 8, fontSize: 13 }} data-testid="pearls-table">
           <thead>
             <tr>
-              <th style={{ textAlign: "left" }}>{lang === "pt" ? "Por pessoa/dia" : "Per person/day"}</th>
+              <th style={{ textAlign: "left" }}>{t("trip.pearls.perPersonDay")}</th>
               {DAY_OPTIONS.map((d) => (
                 <th key={d} style={{ textAlign: "right" }}>
                   {d}d
@@ -212,17 +213,17 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
       </details>
 
       <div className="glass" style={{ marginTop: 16, padding: 12, display: "flex", justifyContent: "space-between" }} data-testid="pearls-total">
-        <span style={{ fontWeight: 700 }}>Total</span>
+        <span style={{ fontWeight: 700 }}>{t("trip.pearls.total")}</span>
         <span style={{ fontWeight: 700 }} data-testid="pearls-grand-total">
           {grandTotal} Pearls
         </span>
       </div>
 
       <section style={{ marginTop: 24 }} data-testid="pearls-converter">
-        <h4>{lang === "pt" ? "Converter moeda" : "Currency converter"}</h4>
+        <h4>{t("trip.pearls.converterTitle")}</h4>
         <div className="block-field">
           <label className="block-label">
-            {lang === "pt" ? "Taxa (moeda por Pearl)" : "Rate (currency per Pearl)"} — {pearls.currency}
+            {t("trip.pearls.rateLabel")} — {pearls.currency}
           </label>
           <input className="block-input" type="number" min={0.01} step="0.01" value={pearls.pearlRate} onChange={onRateChange} data-testid="pearls-rate" />
         </div>
@@ -249,7 +250,7 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
           inputMode="decimal"
           value={convInput}
           onChange={(e) => setConvInput(e.target.value)}
-          placeholder={lang === "pt" ? "Valor" : "Amount"}
+          placeholder={t("trip.pearls.amountPlaceholder")}
           data-testid="pearls-conv-input"
         />
         {converted !== null && convInput !== "" && (
@@ -260,11 +261,11 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
       </section>
 
       <section style={{ marginTop: 20 }} data-testid="pearls-common-prices">
-        <h4>{lang === "pt" ? "Preços comuns (referência)" : "Common prices (reference)"}</h4>
+        <h4>{t("trip.pearls.commonPrices")}</h4>
         <ul style={{ paddingLeft: 18, margin: 0 }}>
           {COMMON_ITEMS.map((item) => (
             <li key={item.id} style={{ marginBottom: 4 }}>
-              {lang === "pt" ? item.labelPt : item.labelEn}: {item.pearls} Pearls
+              {t(item.labelKey)}: {item.pearls} Pearls
               <span className="row-sub">
                 {" "}
                 (~{Math.round(item.pearls * pearls.pearlRate * 100) / 100} {pearls.currency})

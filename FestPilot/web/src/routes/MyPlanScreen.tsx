@@ -47,6 +47,11 @@ import { stageColor, timeInZone } from "../lib/format";
 import { toast } from "../lib/toast";
 import { useT, useLocale, type TranslateFn, type MessageKey } from "../i18n";
 import { useTravelMatrix } from "../data/useTravelMatrix";
+import { useLanguage } from "../app/settings";
+import {
+  detectPlanTransportConflicts,
+  PlanTransportConflictBanner,
+} from "../components/TransportConflict";
 import { ErrorState, LoadingState } from "../ui/states";
 import { ArtistPhoto } from "../ui/ArtistPhoto";
 import { Sheet } from "../ui/Sheet";
@@ -97,6 +102,7 @@ export function MyPlanScreen(): JSX.Element {
   const navigate = useNavigate();
   const t = useT();
   const locale = useLocale();
+  const { language } = useLanguage();
   const [params, setParams] = useSearchParams();
   const { onboarding } = useOnboarding();
 
@@ -136,6 +142,11 @@ export function MyPlanScreen(): JSX.Element {
   const timeline = useMemo(
     () => buildPlanTimeline(slots, blocks, travel, now, travelPref),
     [slots, blocks, travel, now, travelPref]
+  );
+
+  const planTransportConflicts = useMemo(
+    () => detectPlanTransportConflicts(slots, travel),
+    [slots, travel],
   );
 
   const photoByKey = useMemo(() => imageByActKey(lineup?.performances ?? []), [lineup]);
@@ -421,6 +432,9 @@ export function MyPlanScreen(): JSX.Element {
         </div>
       ) : (
         <div className="plan-scroll">
+          {planTransportConflicts.length > 0 && (
+            <PlanTransportConflictBanner slots={slots} travel={travel} lang={language} />
+          )}
           <div className="plan-tl">
             <div className="plan-tl-line" />
             {timelineNodes}
