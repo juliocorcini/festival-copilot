@@ -19,7 +19,9 @@ test.describe("Phase 0 — map bring-up", () => {
     await page.goto("/map");
     const base = page.locator("img.base");
     await expect(base).toBeVisible();
-    await expect.poll(async () => base.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    // The webp image (~500KB) can take a moment to decode, especially under gate load (CI=1,
+    // no retries). Poll with a generous timeout so the base raster has time to fully load.
+    await expect.poll(async () => base.evaluate((img) => img.naturalWidth), { timeout: 20_000 }).toBeGreaterThan(0);
 
     await expect(page.locator(".topbar .title strong")).toHaveText("De Schorre");
     await expect(page.locator(".topbar .title span")).toContainText("stages");
