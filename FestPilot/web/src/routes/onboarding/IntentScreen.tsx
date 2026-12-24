@@ -29,8 +29,11 @@ export function IntentScreen(): JSX.Element {
   const festivalId = resolvePersistedFestivalId();
   const { activeEditionKey } = useActiveEdition();
   const editionKey = activeEditionKey ?? festivalId;
+
+  // Resolve festival slug: prefer lineup (accurate), fall back to persisted slug from onboarding.
   const { lineup } = useLineup();
-  const festivalSlug = lineup?.festival.slug ?? "";
+  const persistedSlug = (() => { try { return localStorage.getItem("fp.festival.slug") ?? ""; } catch { return ""; } })();
+  const festivalSlug = lineup?.festival.slug || persistedSlug;
   const { setIntent } = useEditionProgress(editionKey);
 
   // If no festival selected, go back to festival selection.

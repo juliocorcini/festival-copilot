@@ -191,7 +191,9 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
     };
   }
 
-  const guideSlug = lineup?.festival.slug ?? "";
+  // Resolve festival slug: prefer lineup, fall back to persisted slug.
+  const persistedSlug = (() => { try { return localStorage.getItem("fp.festival.slug") ?? ""; } catch { return ""; } })();
+  const guideSlug = lineup?.festival.slug || persistedSlug;
 
   if (!vm) {
     return (

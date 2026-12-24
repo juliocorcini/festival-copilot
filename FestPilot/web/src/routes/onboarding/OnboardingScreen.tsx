@@ -70,6 +70,12 @@ export function OnboardingScreen(): JSX.Element {
     const nextStore = switchEdition(store, selectedId);
     saveCompanionStore(nextStore);
 
+    // Persist the slug for immediate guide navigation (before lineup API loads).
+    const selectedFestival = festivals.find((f) => f.id === selectedId);
+    if (selectedFestival?.slug) {
+      try { localStorage.setItem("fp.festival.slug", selectedFestival.slug); } catch { /* storage disabled */ }
+    }
+
     // Set a minimal V1 onboarding so RequireOnboarding knows a festival was chosen.
     // completed=false signals we still need the intent step.
     saveOnboarding({
