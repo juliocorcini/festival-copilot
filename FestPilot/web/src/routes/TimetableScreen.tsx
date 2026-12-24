@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { useFavorites, useOnboarding, usePlan } from "../data/localStore";
-import { useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup } from "../data/useLineup";
 import { buildTimetable } from "../domain/timetable";
 import { festivalDataState } from "../domain/dataState";
 import { imageByActKey } from "../domain/lineup";

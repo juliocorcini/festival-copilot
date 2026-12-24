@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { StackHeader } from "../../app/StackHeader";
-import { useLineup } from "../../data/useLineup";
+import { useLineupLegacy as useLineup } from "../../data/useLineup";
 import { useInstallPrompt } from "../../app/pwaInstall";
 import { useUpdateCheck, type UpdateCheckState } from "../../app/useUpdateCheck";
 import { useT, type TranslateFn } from "../../i18n";

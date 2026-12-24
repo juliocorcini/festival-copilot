@@ -13,13 +13,14 @@ import { useGroup } from "../../data/groups";
 import { useOnboarding } from "../../data/localStore";
 import { daysForWeekends } from "../../lib/festival";
 import { useGroupEvents } from "../../data/groupEvents";
-import { useLineup } from "../../data/useLineup";
+import { useLineupLegacy as useLineup } from "../../data/useLineup";
 import { stageColor, timeInZone } from "../../lib/format";
 import { haptic } from "../../lib/haptics";
 import { ErrorState, LoadingState } from "../../ui/states";
 import type { GroupEventDto } from "../../data/types";
 import { CreateEventSheet } from "./CreateEventSheet";
 import { eventBadge, eventCountdown, eventLifecycleFromIso } from "./eventsUi";
+import { useT } from "../../i18n";
 
 function toLocalStr(ms: number): string {
   const d = new Date(ms);
@@ -28,6 +29,7 @@ function toLocalStr(ms: number): string {
 }
 
 export function SquadEventsScreen(): JSX.Element {
+  const t = useT();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { group } = useGroup(id);
@@ -50,8 +52,8 @@ export function SquadEventsScreen(): JSX.Element {
   const [creating, setCreating] = useState(false);
 
   const count = group?.memberCount ?? 0;
-  const groupLabel = group ? `${group.emoji ? `${group.emoji} ` : ""}${group.name} · ${count} ${count === 1 ? "person" : "people"}` : "Squad";
-  const header = <StackHeader title="Squad agenda" />;
+  const groupLabel = group ? `${group.emoji ? `${group.emoji} ` : ""}${group.name} · ${count} ${count === 1 ? t("events.person") : t("events.people")}` : t("events.title");
+  const header = <StackHeader title={t("events.title")} />;
 
   if (status === "loading") {
     return (
@@ -65,7 +67,7 @@ export function SquadEventsScreen(): JSX.Element {
     return (
       <>
         {header}
-        <ErrorState message="Could not load the squad agenda." onRetry={reload} />
+        <ErrorState message={t("events.loadError")} onRetry={reload} />
       </>
     );
   }
@@ -75,13 +77,13 @@ export function SquadEventsScreen(): JSX.Element {
       {header}
       <div className="screen squad-events">
         <div className="eyebrow">{groupLabel}</div>
-        <p className="squad-plan-hint">Fixed-time moments the whole squad commits to · separate from the set plan</p>
+        <p className="squad-plan-hint">{t("events.hint")}</p>
 
         {events.length === 0 ? (
           <div className="squad-plan-empty glass">
             <span className="ms">event</span>
-            <div className="squad-plan-empty-title">No squad moments yet</div>
-            <p>Pin a time the whole squad shows up — a photo, a meal, catching the headliner together.</p>
+            <div className="squad-plan-empty-title">{t("events.emptyTitle")}</div>
+            <p>{t("events.emptySub")}</p>
           </div>
         ) : (
           <div className="event-list">
@@ -93,7 +95,7 @@ export function SquadEventsScreen(): JSX.Element {
 
         <button className="btn btn-primary squad-events-add" onClick={() => setCreating(true)}>
           <span className="ms">add</span>
-          New squad moment
+          {t("events.newMoment")}
         </button>
       </div>
 
@@ -130,11 +132,12 @@ function EventRow({
   onChanged: () => void;
   navigate: (to: string) => void;
 }): JSX.Element {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const lifecycle = eventLifecycleFromIso(event.startsAtUtc, event.endsAtUtc, nowMs);
   const badge = eventBadge(lifecycle);
   const countdown = eventCountdown(event.startsAtUtc, event.endsAtUtc, nowMs);
-  const owner = event.isMine ? "you" : event.createdByName ?? "a squadmate";
+  const owner = event.isMine ? t("events.you") : event.createdByName ?? t("events.aSquadmate");
 
   const toggleSeen = async (): Promise<void> => {
     if (busy || event.mySeen) return;
@@ -179,7 +182,7 @@ function EventRow({
             </span>
           )}
           <span>· {countdown}</span>
-          <span>· by {owner}</span>
+          <span>· {t("events.by", { name: owner })}</span>
         </div>
         {event.note && <div className="event-card-note">"{event.note}"</div>}
         <div className="event-card-actions">
@@ -190,13 +193,13 @@ function EventRow({
             aria-pressed={event.mySeen}
           >
             <span className="ms" aria-hidden="true">{event.mySeen ? "check_circle" : "check_circle_outline"}</span>
-            {event.mySeen ? "Seen" : "Got it"}
+            {event.mySeen ? t("events.seen") : t("events.gotIt")}
             {event.seenCount > 0 && <span className="event-seen-count"> · {event.seenCount}/{event.memberCount}</span>}
           </button>
           {event.stageName && (
             <button className="event-map-link" onClick={() => navigate("/map")}>
               <span className="ms" aria-hidden="true">map</span>
-              On the map
+              {t("events.onTheMap")}
             </button>
           )}
           {event.canDelete && (

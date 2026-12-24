@@ -11,7 +11,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { AppHeader } from "../app/AppHeader";
 import { useFavorites, useOnboarding, usePlan } from "../data/localStore";
 import { useTravelPref } from "../app/settings";
-import { useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup } from "../data/useLineup";
 import {
   buildPlanTimeline,
   FILLABLE_THRESHOLD_MIN,

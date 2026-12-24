@@ -1,16 +1,22 @@
 /**
- * Loads the active festival + its lineup, served from the shared in-memory cache (R3) so every
- * screen reads the same data without refetching on each mount — tab switches are instant. V1 is
- * single-festival (DEC-038); consumers ask for the full lineup, so they all share one cache entry.
- * Returns the same small state machine the screens already render against.
+ * Loads the lineup for a resolved festival, served from the shared in-memory cache (R3)
+ * so every screen reads the same data without refetching on each mount.
+ *
+ * Step 01: now takes an explicit `festivalId`. Without one, returns a stable "idle" state
+ * with no network call. The legacy single-festival behavior is preserved via the
+ * `useLineupLegacy` export (deprecated — screens will migrate to explicit edition).
  */
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import type { LineupQuery } from "./api";
 import {
   ensureLineup,
+  ensureLineupLegacy,
   getLineupSnapshot,
+  getLineupSnapshotLegacy,
   reloadLineup,
+  reloadLineupLegacy,
   subscribeLineup,
+  subscribeLineupLegacy,
+  type LineupCacheQuery,
   type LineupStatus,
 } from "./lineupCache";
 import type { LineupDto } from "./types";
@@ -24,19 +30,54 @@ export interface LineupState {
   reload: () => void;
 }
 
-export function useLineup(query: LineupQuery = {}): LineupState {
+/**
+ * Edition-aware lineup hook. Pass the resolved `festivalId` from the edition catalog.
+ * When `festivalId` is null/undefined, returns a stable idle state with no network call.
+ */
+export function useLineup(festivalId: string | null | undefined, query: { weekend?: string; day?: string } = {}): LineupState {
+  const fid = festivalId ?? null;
   const weekend = query.weekend;
   const day = query.day;
 
-  const subscribe = useCallback((cb: () => void) => subscribeLineup({ weekend, day }, cb), [weekend, day]);
-  const snapshot = useSyncExternalStore(subscribe, () => getLineupSnapshot({ weekend, day }));
+  const cacheQuery: LineupCacheQuery = { festivalId: fid, weekend, day };
 
-  // Kick the fetch (or a background revalidation) once per mount/query — deduped inside the cache.
+  const subscribe = useCallback(
+    (cb: () => void) => subscribeLineup({ festivalId: fid, weekend, day }, cb),
+    [fid, weekend, day],
+  );
+  const snapshot = useSyncExternalStore(subscribe, () => getLineupSnapshot(cacheQuery));
+
   useEffect(() => {
-    ensureLineup({ weekend, day });
+    ensureLineup({ festivalId: fid, weekend, day });
+  }, [fid, weekend, day]);
+
+  const reload = useCallback(
+    () => reloadLineup({ festivalId: fid, weekend, day }),
+    [fid, weekend, day],
+  );
+
+  return { status: snapshot.status, lineup: snapshot.lineup, error: snapshot.error, reload };
+}
+
+/**
+ * Legacy hook: auto-resolves the first festival from the API (V1 behavior).
+ * @deprecated Use `useLineup(festivalId)` with an explicit edition key.
+ */
+export function useLineupLegacy(query: { weekend?: string; day?: string } = {}): LineupState {
+  const weekend = query.weekend;
+  const day = query.day;
+
+  const subscribe = useCallback(
+    (cb: () => void) => subscribeLineupLegacy({ weekend, day }, cb),
+    [weekend, day],
+  );
+  const snapshot = useSyncExternalStore(subscribe, () => getLineupSnapshotLegacy({ weekend, day }));
+
+  useEffect(() => {
+    ensureLineupLegacy({ weekend, day });
   }, [weekend, day]);
 
-  const reload = useCallback(() => reloadLineup({ weekend, day }), [weekend, day]);
+  const reload = useCallback(() => reloadLineupLegacy({ weekend, day }), [weekend, day]);
 
   return { status: snapshot.status, lineup: snapshot.lineup, error: snapshot.error, reload };
 }

@@ -5,7 +5,7 @@
  */
 import { useMemo, useState, type CSSProperties } from "react";
 import { useFavorites, useOnboarding } from "../data/localStore";
-import { useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup } from "../data/useLineup";
 import { festivalDataState } from "../domain/dataState";
 import { festivalDayIdByPerformanceId } from "../domain/festivalDay";
 import { performancesForWeekends, uniqueActs, type Act } from "../domain/lineup";

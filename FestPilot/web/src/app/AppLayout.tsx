@@ -4,7 +4,7 @@ import { BottomNav } from "./BottomNav";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { RouteFallback } from "./RouteFallback";
 import { prefetchPrimaryTabs } from "./prefetchRoutes";
-import { useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup } from "../data/useLineup";
 import { useFavorites } from "../data/localStore";
 import { imageByActKey } from "../domain/lineup";
 import { useKeepFavoritePhotos } from "../lib/usePhotoPrefetch";

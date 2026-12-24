@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from "react";
 import { StackHeader } from "../../app/StackHeader";
-import { useLineup } from "../../data/useLineup";
+import { useLineupLegacy as useLineup } from "../../data/useLineup";
 import { useOnboarding } from "../../data/localStore";
 import { daysForWeekends, weekendDates, type DayInfo } from "../../lib/festival";
 import { useT } from "../../i18n";

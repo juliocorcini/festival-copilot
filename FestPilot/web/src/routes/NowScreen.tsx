@@ -12,7 +12,7 @@ import { AppHeader } from "../app/AppHeader";
 import { FitText } from "../app/FitText";
 import { EmptyState, ErrorState, LoadingState } from "../ui/states";
 import { PullToRefresh } from "../ui/PullToRefresh";
-import { useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup } from "../data/useLineup";
 import { loadStore, planKey, useFavorites, useOnboarding, usePlan } from "../data/localStore";
 import { useTravelMatrix } from "../data/useTravelMatrix";
 import { buildNowNext, chronoNowNext, type HomeSet } from "../domain/nowNext";
@@ -31,6 +31,7 @@ import { useMeetingPoints } from "../data/meetingPoints";
 import { useSquadNextUp } from "../data/squadPlan";
 import type { GroupDto } from "../data/types";
 import { SafetyBannerLive, SquadNextUpCard, WhereEveryoneCard, SquadAgendaCard } from "./squad/squadHomeCards";
+import { ApkBanner } from "../ui/ApkBanner";
 
 const ms = (iso: string | null): number => (iso ? Date.parse(iso) : NaN);
 
@@ -198,6 +199,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
         <PullToRefresh onRefresh={reload} />
         <div className="screen">
           {topSlot}
+          <ApkBanner />
           <NowEmpty
             favCount={favorites.count}
             hasTimetable={lineup.hasTimetable}
@@ -222,6 +224,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
       <PullToRefresh onRefresh={reload} />
       <div className="screen">
         {topSlot}
+        <ApkBanner />
         <NowHero
           vm={vm}
           tz={tz}

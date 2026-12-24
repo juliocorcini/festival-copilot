@@ -10,7 +10,7 @@ import { useGroup } from "../../data/groups";
 import { useGroupEvents } from "../../data/groupEvents";
 import { useOnboarding } from "../../data/localStore";
 import { useBulkPlanSync, useLivePlanSync, useSquadPlan, useSquadPlanNotice, type SquadPlanNotice } from "../../data/squadPlan";
-import { useLineup } from "../../data/useLineup";
+import { useLineupLegacy as useLineup } from "../../data/useLineup";
 import type { SquadBlock } from "../../domain/squadPlan";
 import { eventClashLabel, eventsForDay, mergeSquadTimeline, type TimelineEvent } from "../../domain/squadTimeline";
 import { daysForWeekends } from "../../lib/festival";

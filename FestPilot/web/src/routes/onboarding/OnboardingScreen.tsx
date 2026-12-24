@@ -8,7 +8,7 @@ import type { PerformanceDto } from "../../data/types";
 import { api } from "../../data/api";
 import { useFavorites, useOnboarding, useProfile } from "../../data/localStore";
 import { useIdentity } from "../../data/identity";
-import { useLineup } from "../../data/useLineup";
+import { useLineupLegacy as useLineup } from "../../data/useLineup";
 import { isValidEmail } from "../../lib/validate";
 import { cardDragStyle, swipeRelease, type SwipeOutcome } from "../../domain/swipe";
 import { haptic } from "../../lib/haptics";
@@ -23,10 +23,12 @@ import { dayProgressAt, groupActsByDay, type DayProgress } from "../../domain/on
 import { daysForWeekends, weekendDates, type DayInfo } from "../../lib/festival";
 import { stageColor } from "../../lib/format";
 import { ErrorState, LoadingState } from "../../ui/states";
+import { useT } from "../../i18n";
 
 const TOTAL_STEPS = 4;
 
 export function OnboardingScreen(): JSX.Element {
+  const t = useT();
   const { status, lineup, error, reload } = useLineup();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -110,7 +112,7 @@ export function OnboardingScreen(): JSX.Element {
   if (!profile?.name) {
     return (
       <div className="ob">
-        <StepIdentity onDone={saveIdentity} />
+        <StepIdentity t={t} onDone={saveIdentity} />
       </div>
     );
   }
@@ -148,7 +150,7 @@ export function OnboardingScreen(): JSX.Element {
         className={`pt-seg${pickMode === "swipe" ? " on" : ""}`}
         onClick={() => setPickMode("swipe")}
       >
-        <span className="ms">style</span> Swipe
+        <span className="ms">style</span> {t("ob.swipe")}
       </button>
       <button
         type="button"
@@ -157,7 +159,7 @@ export function OnboardingScreen(): JSX.Element {
         className={`pt-seg${pickMode === "grid" ? " on" : ""}`}
         onClick={() => setPickMode("grid")}
       >
-        <span className="ms">grid_view</span> Grid
+        <span className="ms">grid_view</span> {t("ob.grid")}
       </button>
     </div>
   );
@@ -207,13 +209,14 @@ export function OnboardingScreen(): JSX.Element {
           ))}
         </div>
         <button className="ob-skip" onClick={finish}>
-          {step === TOTAL_STEPS ? "Done" : "Skip"}
+          {step === TOTAL_STEPS ? t("ob.done") : t("ob.skip")}
         </button>
       </div>
 
-      {step === 1 && <StepFestival name={lineup.festival.name} onNext={next} />}
+      {step === 1 && <StepFestival t={t} name={lineup.festival.name} onNext={next} />}
       {step === 2 && (
         <StepWeekend
+          t={t}
           weekends={weekends}
           choice={effectiveWeekend}
           onChoose={(id) => {
@@ -224,11 +227,12 @@ export function OnboardingScreen(): JSX.Element {
         />
       )}
       {step === 3 && (
-        <StepDays days={days} isSelected={(k) => activeDayKeys.has(k)} onToggle={toggleDay} onNext={next} />
+        <StepDays t={t} days={days} isSelected={(k) => activeDayKeys.has(k)} onToggle={toggleDay} onNext={next} />
       )}
       {step === 4 &&
         (pickMode === "grid" ? (
           <StepGrid
+            t={t}
             sections={gridSections}
             favoritesCount={favorites.count}
             isFavorite={favorites.isFavorite}
@@ -239,11 +243,12 @@ export function OnboardingScreen(): JSX.Element {
           />
         ) : (
           <StepSwipe
+            t={t}
             act={currentAct}
             total={orderedActs.length}
             favoritesCount={favorites.count}
             stageName={currentAct ? stageNameFor(lineup, currentAct) : ""}
-            dayTag={currentAct ? dayTag(currentAct, days) : ""}
+            dayTag={currentAct ? dayTag(currentAct, days, t) : ""}
             dayProgress={dayProgress}
             dayLabel={dayLabel}
             canUndo={swipeHistory.length > 0}
@@ -262,14 +267,14 @@ function stageNameFor(lineup: ReturnType<typeof useLineup>["lineup"], act: Act):
   return lineup?.stages.find((s) => s.id === id)?.name ?? "";
 }
 
-function dayTag(act: Act, days: DayInfo[]): string {
+function dayTag(act: Act, days: DayInfo[], t: ReturnType<typeof useT>): string {
   const labels = act.days.map((key) => days.find((d) => d.key === key)?.weekdayShort ?? key);
   if (labels.length === 0) return "";
   if (labels.length === 1) return labels[0]!;
-  return `plays ${labels.join(" + ")}`;
+  return t("ob.plays", { days: labels.join(" + ") });
 }
 
-function StepIdentity({ onDone }: { onDone: (name: string, email: string) => void }): JSX.Element {
+function StepIdentity({ t, onDone }: { t: ReturnType<typeof useT>; onDone: (name: string, email: string) => void }): JSX.Element {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const emailOk = email.trim() === "" || isValidEmail(email);
@@ -283,18 +288,18 @@ function StepIdentity({ onDone }: { onDone: (name: string, email: string) => voi
     <>
       <div className="ob-body">
         <div className="ob-head ob-id-head">
-          <div className="label">Welcome to FestPilot</div>
-          <h1>What should we call you?</h1>
-          <p>Your name is how your squad sees you — on the plan and the map. Change it anytime.</p>
+          <div className="label">{t("ob.welcome")}</div>
+          <h1>{t("ob.whatName")}</h1>
+          <p>{t("ob.nameSub")}</p>
         </div>
 
-        <label className="label" htmlFor="ob-name">Your name</label>
+        <label className="label" htmlFor="ob-name">{t("ob.nameLabel")}</label>
         <input
           id="ob-name"
           className="field"
           value={name}
           maxLength={40}
-          placeholder="e.g. Julio"
+          placeholder={t("ob.namePlaceholder")}
           autoComplete="given-name"
           autoFocus
           onChange={(e) => setName(e.target.value)}
@@ -302,7 +307,7 @@ function StepIdentity({ onDone }: { onDone: (name: string, email: string) => voi
         />
 
         <label className="label ob-id-emaillabel" htmlFor="ob-email">
-          Email <span className="ob-id-opt">optional</span>
+          {t("ob.emailLabel")} <span className="ob-id-opt">{t("ob.emailOptional")}</span>
         </label>
         <input
           id="ob-email"
@@ -316,20 +321,17 @@ function StepIdentity({ onDone }: { onDone: (name: string, email: string) => voi
           onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()}
         />
-        {!emailOk && <div className="ob-suggest-err">That email doesn't look right.</div>}
-        <p className="ob-id-note">
-          Add it to save your plan across devices and get lineup alerts. No password needed — skip it
-          if you'd rather not.
-        </p>
+        {!emailOk && <div className="ob-suggest-err">{t("ob.emailError")}</div>}
+        <p className="ob-id-note">{t("ob.emailNote")}</p>
       </div>
       <div className="ob-foot">
-        <button className="btn btn-primary" onClick={submit} disabled={!canStart}>Let's go</button>
+        <button className="btn btn-primary" onClick={submit} disabled={!canStart}>{t("ob.letsGo")}</button>
       </div>
     </>
   );
 }
 
-function StepFestival({ name, onNext }: { name: string; onNext: () => void }): JSX.Element {
+function StepFestival({ t, name, onNext }: { t: ReturnType<typeof useT>; name: string; onNext: () => void }): JSX.Element {
   const [suggesting, setSuggesting] = useState(false);
   const [value, setValue] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -348,35 +350,34 @@ function StepFestival({ name, onNext }: { name: string; onNext: () => void }): J
     <>
       <div className="ob-body">
         <div className="ob-head">
-          <div className="label">Step 1 of 4</div>
-          <h1>Which festival are you going to?</h1>
+          <div className="label">{t("ob.stepN", { n: 1, total: TOTAL_STEPS })}</div>
+          <h1>{t("ob.whichFestival")}</h1>
         </div>
         <div className="ob-options">
           <button className="opt sel">
-            <span className="opt-ico" style={{ background: "linear-gradient(135deg,var(--accent),var(--accent2))", color: "var(--bg)" }}>
+            <span className="opt-ico ob-fest-ico">
               <span className="ms">festival</span>
             </span>
             <span className="opt-main">
               <span className="opt-title">{name}</span>
-              <span className="opt-sub">Boom, Belgium · Jul 2026</span>
             </span>
             <span className="ms check">check_circle</span>
           </button>
 
           {!suggesting ? (
             <button className="opt" onClick={() => setSuggesting(true)}>
-              <span className="opt-ico" style={{ background: "rgba(255,255,255,.05)" }}>
-                <span className="ms" style={{ color: "var(--muted)" }}>add</span>
+              <span className="opt-ico ob-suggest-ico">
+                <span className="ms ob-suggest-ico-ms">add</span>
               </span>
               <span className="opt-main">
-                <span className="opt-title" style={{ fontSize: 15 }}>Suggest a festival</span>
-                <span className="opt-sub">Tell us which one to add next</span>
+                <span className="opt-title ob-suggest-title">{t("ob.suggestFestival")}</span>
+                <span className="opt-sub">{t("ob.suggestSub")}</span>
               </span>
             </button>
           ) : state === "sent" ? (
             <div className="ob-suggest-done">
               <span className="ms">check_circle</span>
-              <span>Thanks! We'll look into <b>{value.trim()}</b>.</span>
+              <span>{t("ob.suggestThanks", { name: value.trim() })}</span>
             </div>
           ) : (
             <div className="ob-suggest">
@@ -388,8 +389,8 @@ function StepFestival({ name, onNext }: { name: string; onNext: () => void }): J
                   if (state === "error") setState("idle");
                 }}
                 onKeyDown={(e) => e.key === "Enter" && submit()}
-                placeholder="Festival name…"
-                aria-label="Festival name"
+                placeholder={t("ob.suggestPlaceholder")}
+                aria-label={t("ob.suggestPlaceholder")}
                 maxLength={80}
                 autoFocus
               />
@@ -399,26 +400,28 @@ function StepFestival({ name, onNext }: { name: string; onNext: () => void }): J
                 disabled={value.trim().length < 2 || state === "sending"}
                 onClick={submit}
               >
-                {state === "sending" ? "Sending…" : "Send"}
+                {state === "sending" ? t("ob.suggestSending") : t("ob.suggestSend")}
               </button>
-              {state === "error" && <div className="ob-suggest-err">Couldn't send — try again.</div>}
+              {state === "error" && <div className="ob-suggest-err">{t("ob.suggestError")}</div>}
             </div>
           )}
         </div>
       </div>
       <div className="ob-foot">
-        <button className="btn btn-primary" onClick={onNext}>Continue</button>
+        <button className="btn btn-primary" onClick={onNext}>{t("ob.continue")}</button>
       </div>
     </>
   );
 }
 
 function StepWeekend({
+  t,
   weekends,
   choice,
   onChoose,
   onNext,
 }: {
+  t: ReturnType<typeof useT>;
   weekends: { id: string; name: string; startDate: string | null; endDate: string | null }[];
   choice: string | "both" | null;
   onChoose: (id: string | "both") => void;
@@ -428,16 +431,16 @@ function StepWeekend({
     <>
       <div className="ob-body">
         <div className="ob-head">
-          <div className="label">Step 2 of 4</div>
-          <h1>Which weekend?</h1>
-          <p>Tomorrowland runs two weekends with <b>different lineups</b>. Pick yours so we only show artists you can actually see.</p>
+          <div className="label">{t("ob.stepN", { n: 2, total: TOTAL_STEPS })}</div>
+          <h1>{t("ob.whichWeekend")}</h1>
+          <p>{t("ob.weekendSub")}</p>
         </div>
         <div className="ob-options">
           {weekends.map((w) => (
             <button key={w.id} className={`opt${choice === w.id ? " sel" : ""}`} onClick={() => onChoose(w.id)}>
               <span className="opt-main">
                 <span className="opt-title">{w.name}</span>
-                <span className="opt-sub">{weekendDates(w) || "Dates TBA"}</span>
+                <span className="opt-sub">{weekendDates(w) || t("ob.datesTba")}</span>
               </span>
               <span className="ms check">check_circle</span>
             </button>
@@ -445,8 +448,8 @@ function StepWeekend({
           {weekends.length > 1 && (
             <button className={`opt${choice === "both" ? " sel" : ""}`} onClick={() => onChoose("both")}>
               <span className="opt-main">
-                <span className="opt-title">Both weekends</span>
-                <span className="opt-sub">The full Tomorrowland</span>
+                <span className="opt-title">{t("ob.bothWeekends")}</span>
+                <span className="opt-sub">{t("ob.bothSub")}</span>
               </span>
               <span className="ms check">check_circle</span>
             </button>
@@ -454,18 +457,20 @@ function StepWeekend({
         </div>
       </div>
       <div className="ob-foot">
-        <button className="btn btn-primary" onClick={onNext}>Continue</button>
+        <button className="btn btn-primary" onClick={onNext}>{t("ob.continue")}</button>
       </div>
     </>
   );
 }
 
 function StepDays({
+  t,
   days,
   isSelected,
   onToggle,
   onNext,
 }: {
+  t: ReturnType<typeof useT>;
   days: DayInfo[];
   isSelected: (key: string) => boolean;
   onToggle: (key: string) => void;
@@ -475,9 +480,9 @@ function StepDays({
     <>
       <div className="ob-body">
         <div className="ob-head">
-          <div className="label">Step 3 of 4</div>
-          <h1>Which days?</h1>
-          <p>Pick all the days you'll be there.</p>
+          <div className="label">{t("ob.stepN", { n: 3, total: TOTAL_STEPS })}</div>
+          <h1>{t("ob.whichDays")}</h1>
+          <p>{t("ob.daysSub")}</p>
         </div>
         <div className="ob-options">
           {days.map((d) => (
@@ -492,13 +497,14 @@ function StepDays({
         </div>
       </div>
       <div className="ob-foot">
-        <button className="btn btn-primary" onClick={onNext}>Start picking artists</button>
+        <button className="btn btn-primary" onClick={onNext}>{t("ob.startPicking")}</button>
       </div>
     </>
   );
 }
 
 function StepSwipe({
+  t,
   act,
   total,
   favoritesCount,
@@ -512,6 +518,7 @@ function StepSwipe({
   onFinish,
   modeToggle,
 }: {
+  t: ReturnType<typeof useT>;
   act: Act | undefined;
   total: number;
   favoritesCount: number;
@@ -587,17 +594,17 @@ function StepSwipe({
           {modeToggle}
           <div className="state" style={{ margin: "auto 0" }}>
             <span className="ms">celebration</span>
-            <h2>That's everyone!</h2>
-            <p>{favoritesCount} favorite{favoritesCount === 1 ? "" : "s"} saved. You can always add more from the Lineup.</p>
+            <h2>{t("ob.thatsEveryone")}</h2>
+            <p>{favoritesCount === 1 ? t("ob.favsSavedOne", { count: favoritesCount }) : t("ob.favsSavedMany", { count: favoritesCount })}</p>
             {canUndo && (
               <button className="swipe-undo" onClick={onUndo}>
-                <span className="ms" style={{ fontSize: 16 }}>undo</span> Back to last artist
+                <span className="ms" style={{ fontSize: 16 }}>undo</span> {t("ob.backToLast")}
               </button>
             )}
           </div>
         </div>
         <div className="ob-foot">
-          <button className="btn btn-primary" onClick={onFinish}>See my plan</button>
+          <button className="btn btn-primary" onClick={onFinish}>{t("ob.seeMyPlan")}</button>
         </div>
       </>
     );
@@ -614,8 +621,8 @@ function StepSwipe({
           <div className="swipe-head-top">
             <div className="count">
               {dayProgress
-                ? `Day ${dayProgress.ordinal} of ${dayProgress.totalDays} · ${dayProgress.pct}%`
-                : `${total} acts`}
+                ? t("ob.dayProgress", { ordinal: dayProgress.ordinal, total: dayProgress.totalDays, pct: dayProgress.pct })
+                : t("ob.actsCount", { count: total })}
             </div>
             <button
               className="swipe-undo sm"
@@ -623,7 +630,7 @@ function StepSwipe({
               disabled={!canUndo}
               aria-label="Undo last swipe"
             >
-              <span className="ms" style={{ fontSize: 15 }}>undo</span> Undo
+              <span className="ms" style={{ fontSize: 15 }}>undo</span> {t("ob.undo")}
             </button>
           </div>
           <div className="swipe-bar"><div style={{ width: `${progress}%` }} /></div>
@@ -635,8 +642,8 @@ function StepSwipe({
           )}
         </div>
         <div className="swipe-q">
-          <div className="q">Would you see this set?</div>
-          <div className="hint">You're building favorites, not the final plan — we use these to solve clashes later.</div>
+          <div className="q">{t("ob.wouldYouSee")}</div>
+          <div className="hint">{t("ob.pickHint")}</div>
         </div>
         <div className="swipe-stage">
           <div
@@ -650,8 +657,8 @@ function StepSwipe({
             <ArtistPhoto src={act.imageUrl} name={act.label} width={PHOTO_WIDTH.card} className="art-card-photo" />
             <div className="art-glow" />
             <div className="art-card-scrim" />
-            <span className="swipe-stamp keep" style={{ opacity: drag.keepOpacity }} aria-hidden="true">Keep</span>
-            <span className="swipe-stamp skip" style={{ opacity: drag.skipOpacity }} aria-hidden="true">Skip</span>
+            <span className="swipe-stamp keep" style={{ opacity: drag.keepOpacity }} aria-hidden="true">{t("ob.keep")}</span>
+            <span className="swipe-stamp skip" style={{ opacity: drag.skipOpacity }} aria-hidden="true">{t("ob.skipCard")}</span>
             <div className="art-inner">
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <span className="art-stage">
@@ -662,27 +669,28 @@ function StepSwipe({
               <div>
                 <div className="art-name">{act.label}</div>
                 {act.days.length > 1 && (
-                  <div className="art-note">Shown once even though they play {act.days.length} days.</div>
+                  <div className="art-note">{t("ob.shownOnce", { count: act.days.length })}</div>
                 )}
               </div>
             </div>
           </div>
           {!hasDragged && (
             <div className="swipe-cue" aria-hidden="true">
-              <span className="ms">swipe</span> Swipe right to keep · left to skip
+              <span className="ms">swipe</span> {t("ob.swipeCue")}
             </div>
           )}
         </div>
       </div>
       <div className="swipe-actions">
-        <button className="nah" data-haptic="warning" onClick={() => onSwipe(false)}>Nah</button>
-        <button className="yes" data-haptic="success" onClick={() => onSwipe(true)}>I'd see this!</button>
+        <button className="nah" data-haptic="warning" onClick={() => onSwipe(false)}>{t("ob.nah")}</button>
+        <button className="yes" data-haptic="success" onClick={() => onSwipe(true)}>{t("ob.idSeeThis")}</button>
       </div>
     </>
   );
 }
 
 function StepGrid({
+  t,
   sections,
   favoritesCount,
   isFavorite,
@@ -691,6 +699,7 @@ function StepGrid({
   onFinish,
   modeToggle,
 }: {
+  t: ReturnType<typeof useT>;
   sections: { label: string; dateLabel: string; acts: Act[] }[];
   favoritesCount: number;
   isFavorite: (actKey: string) => boolean;
@@ -705,10 +714,10 @@ function StepGrid({
       <div className="ob-body ob-grid-body">
         {modeToggle}
         <div className="swipe-q">
-          <div className="q">Tap everyone you'd want to see</div>
+          <div className="q">{t("ob.tapEveryone")}</div>
           <div className="hint">
-            You're building favorites, not the final plan — we use these to solve clashes later.
-            {favoritesCount > 0 ? ` · ${favoritesCount} saved` : ""}
+            {t("ob.pickHint")}
+            {favoritesCount > 0 ? ` ${t("ob.gridSaved", { count: favoritesCount })}` : ""}
           </div>
         </div>
         {sections.map((section, si) => (
@@ -749,12 +758,12 @@ function StepGrid({
         {total === 0 && (
           <div className="state">
             <span className="ms">search_off</span>
-            <p>No artists match these days yet.</p>
+            <p>{t("ob.noArtists")}</p>
           </div>
         )}
       </div>
       <div className="ob-foot">
-        <button className="btn btn-primary" onClick={onFinish}>See my plan</button>
+        <button className="btn btn-primary" onClick={onFinish}>{t("ob.seeMyPlan")}</button>
       </div>
     </>
   );

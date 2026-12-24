@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAppearance } from "../app/settings";
 import { api } from "../data/api";
-import { useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup } from "../data/useLineup";
 import { useOnboarding, usePlan } from "../data/localStore";
 import { useTravelMatrix } from "../data/useTravelMatrix";
 import type { FestivalMapDto } from "../data/types";
@@ -21,6 +21,7 @@ import { usePanZoom } from "../map/usePanZoom";
 import { daysForWeekends } from "../lib/festival";
 import { stageColor, timeInZone } from "../lib/format";
 import { EmptyState, LoadingState } from "../ui/states";
+import { useT } from "../i18n";
 
 function normalizeName(name: string): string {
   return name.trim().toUpperCase();
@@ -29,6 +30,7 @@ function normalizeName(name: string): string {
 const hhmm = (ms: number, tz: string): string => timeInZone(new Date(ms).toISOString(), tz);
 
 export function RouteScreen(): JSX.Element {
+  const t = useT();
   const { status, lineup } = useLineup();
   const { onboarding } = useOnboarding();
   const travel = useTravelMatrix(lineup);
@@ -121,7 +123,7 @@ export function RouteScreen(): JSX.Element {
     return (
       <div className="route">
         <RouteBar onBack={() => navigate(-1)} />
-        <EmptyState icon="map" title="Map unavailable" message="Could not load the venue map. Try again from the Map tab." />
+        <EmptyState icon="map" title={t("route.mapUnavailable")} message={t("route.mapUnavailableSub")} />
       </div>
     );
   }
@@ -129,7 +131,7 @@ export function RouteScreen(): JSX.Element {
     return (
       <div className="route">
         <RouteBar onBack={() => navigate(-1)} />
-        <EmptyState icon="route" title="Routing soon" message="Stage positions for this festival aren't published yet." />
+        <EmptyState icon="route" title={t("route.routingSoon")} message={t("route.routingSoonSub")} />
       </div>
     );
   }
@@ -145,7 +147,7 @@ export function RouteScreen(): JSX.Element {
       {!walking && (
         <div className="route-picker glass">
           <label className="route-leg-row">
-            <span className="ms" style={{ color: "var(--accent)", fontSize: 18 }}>trip_origin</span>
+            <span className="ms s18 c-accent">trip_origin</span>
             <select aria-label="From stage" value={fromId ?? ""} onChange={(e) => setOverride((o) => ({ ...o, from: e.target.value }))}>
               {stages.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
@@ -157,7 +159,7 @@ export function RouteScreen(): JSX.Element {
             aria-label="Swap origin and destination"
             onClick={() => setOverride({ from: toId ?? undefined, to: fromId ?? undefined })}
           >
-            <span className="ms" style={{ fontSize: 18 }}>swap_vert</span>
+            <span className="ms s18">swap_vert</span>
           </button>
           <label className="route-leg-row">
             <span className="ms" style={{ color: stageColor(leg.to.stageName), fontSize: 18 }}>place</span>
@@ -203,15 +205,15 @@ export function RouteScreen(): JSX.Element {
 
       {walking ? (
         <div className="route-guidance glass">
-          <span className="ms" style={{ fontSize: 34, color: "var(--accent)" }}>navigation</span>
+          <span className="ms s34 c-accent">navigation</span>
           <div className="route-guidance-main">
-            <div className="poster route-head">Head to {leg.to.stageName}</div>
+            <div className="poster route-head">{t("route.headTo", { stage: leg.to.stageName })}</div>
             <div className="route-sub">
-              {leg.minutes} min{leg.meters != null ? ` · ${leg.meters}m left` : ""}
+              {leg.meters != null ? t("route.minLeft", { min: leg.minutes, meters: leg.meters }) : `${leg.minutes} min`}
             </div>
           </div>
           <button className="route-end" aria-label="End walking" onClick={() => setWalking(false)}>
-            <span className="ms" style={{ fontSize: 18 }}>close</span> End
+            <span className="ms s18">close</span> {t("route.endWalking")}
           </button>
         </div>
       ) : (
@@ -220,23 +222,23 @@ export function RouteScreen(): JSX.Element {
             <div>
               <div className="poster route-mins">{leg.minutes} min</div>
               <div className="route-sub">
-                {leg.meters != null ? `${leg.meters}m · ` : ""}walk to {leg.to.stageName}
+                {leg.meters != null ? `${leg.meters}m · ` : ""}{t("route.walkTo", { stage: leg.to.stageName })}
               </div>
             </div>
             {leg.leaveByMs != null && (
               <div className="route-leaveby">
                 <span className="pill route-leaveby-pill">
-                  <span className="ms" style={{ fontSize: 12 }}>schedule</span>
-                  Leave by {hhmm(leg.leaveByMs, tz)}
+                  <span className="ms s12">schedule</span>
+                  {t("route.leaveBy", { time: hhmm(leg.leaveByMs, tz) })}
                 </span>
                 {destLabel && leg.arriveByMs != null && (
-                  <div className="route-starts">{destLabel} starts {hhmm(leg.arriveByMs, tz)}</div>
+                  <div className="route-starts">{t("route.starts", { name: destLabel!, time: hhmm(leg.arriveByMs, tz) })}</div>
                 )}
               </div>
             )}
           </div>
           <button className="btn btn-primary" onClick={() => setWalking(true)}>
-            <span className="ms" style={{ fontSize: 18 }}>directions_walk</span> Start walking
+            <span className="ms s18">directions_walk</span> {t("route.startWalking")}
           </button>
         </div>
       )}
@@ -245,12 +247,13 @@ export function RouteScreen(): JSX.Element {
 }
 
 function RouteBar({ onBack }: { onBack: () => void }): JSX.Element {
+  const t = useT();
   return (
     <div className="route-bar">
       <button className="route-back" aria-label="Back" onClick={onBack}>
-        <span className="ms" style={{ fontSize: 20 }}>arrow_back</span>
+        <span className="ms s20">arrow_back</span>
       </button>
-      <span className="route-bar-title poster">Walk</span>
+      <span className="route-bar-title poster">{t("route.walk")}</span>
     </div>
   );
 }

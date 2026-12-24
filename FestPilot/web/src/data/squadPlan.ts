@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, slotToShareInput } from "./api";
 import { useGroupLive } from "./groups";
 import { loadStore, useFavorites, useOnboarding, usePlan } from "./localStore";
-import { useLineup } from "./useLineup";
+import { useLineupLegacy as useLineup } from "./useLineup";
 import { daysForWeekends } from "../lib/festival";
 import { useLocale } from "../i18n";
 import { toPlannableSets } from "../domain/lineup";
