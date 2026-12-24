@@ -27,8 +27,11 @@ test.describe("Phase 1 — app shell", () => {
     await expect(page.locator(".state .btn-primary", { hasText: "Browse the lineup" })).toBeVisible();
     await page.screenshot({ path: "e2e/screenshots/phase1-now.png", fullPage: false });
 
-    // Tab navigation + live data path: the Timetable grid (Gate 2.2) renders its header and real stages.
-    await page.locator(".nav .navitem", { hasText: "Timetable" }).click();
+    // Tab navigation + live data path: Lineup tab → ViewSwitch "Timetable" → Timetable grid.
+    // SA2 made Lineup a permanent tab; Timetable is reached via the ViewSwitch inside Lineup.
+    await page.locator(".nav .navitem", { hasText: "Lineup" }).click();
+    await expect(page.locator(".view-switch")).toBeVisible({ timeout: 20_000 });
+    await page.locator(".view-switch .vs-seg", { hasText: "Timetable" }).click();
     // The Timetable header is an eyebrow (festival name + "TIMETABLE" view tag), not an <h1>.
     await expect(page.locator(".tt-top .view")).toHaveText("TIMETABLE");
     await expect(page.locator(".tt-content .stage").first()).toBeVisible({ timeout: 20_000 });

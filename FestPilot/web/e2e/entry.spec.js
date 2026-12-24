@@ -61,9 +61,9 @@ test.describe("[FP03-ENTRY] entry flow and independent paths", () => {
   test("[FP03-ENTRY] first open → festival → intent → music flow completes to Now & Next", async ({ page }) => {
     await reachIntent(page);
 
-    // Verify all three CTA options exist.
+    // Verify all four CTA options exist (music, trip, squad, guide).
     const opts = page.locator("[data-testid='intent-options'] button");
-    await expect(opts).toHaveCount(3);
+    await expect(opts).toHaveCount(4);
     await expect(page.locator("[data-intent='music']")).toBeVisible();
     await expect(page.locator("[data-intent='trip']")).toBeVisible();
     await expect(page.locator("[data-intent='squad']")).toBeVisible();
@@ -79,21 +79,20 @@ test.describe("[FP03-ENTRY] entry flow and independent paths", () => {
     await expect(page.locator(".appbar h1")).toHaveText("Now & Next", { timeout: 10_000 });
   });
 
-  test("[FP03-ENTRY] trip CTA lands on /plan?section=trip with trip shell visible", async ({ page }) => {
+  test("[FP03-ENTRY] trip CTA redirects to /trip with trip section visible", async ({ page }) => {
     await reachIntent(page);
 
     // Choose trip.
     await page.locator("[data-intent='trip']").click();
 
-    // STRICT: must land on /plan?section=trip — not "/" or any other URL.
-    await expect(page).toHaveURL(/\/plan\?section=trip/, { timeout: 20_000 });
+    // Trip intent navigates to /plan?section=trip which redirects to /trip.
+    await expect(page).toHaveURL(/\/trip/, { timeout: 20_000 });
 
-    // Trip shell must show the trip section with identifiable content.
+    // Trip section must render with identifiable content.
     await expect(page.locator("[data-testid='trip-section']")).toBeVisible({ timeout: 10_000 });
-    await expect(page.locator("[data-testid='trip-section'] h2")).toContainText("Plan my trip");
 
-    // "Build my lineup" CTA must be present.
-    await expect(page.locator("[data-testid='trip-section'] .btn-primary")).toContainText("Build my lineup");
+    // "Build my lineup" CTA must be present (switch to music flow).
+    await expect(page.locator("[data-testid='trip-switch-music']")).toBeVisible();
   });
 
   test("[FP03-ENTRY] squad CTA lands on /squad/join with squad UI", async ({ page }) => {

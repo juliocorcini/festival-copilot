@@ -52,24 +52,30 @@ test.describe("R6 — now & next is sourced, never arbitrary", () => {
     await expect(page.locator(".src")).toContainText("From your favorites");
 
     // The hero act MUST be one the user favorited — never an arbitrary lineup act.
+    // Multi-artist performances (e.g. "5NAPBACK b2b Karakals") may render only the first artist
+    // in the hero, so we split by "b2b" and check constituent matches.
     const heroTitle = (await page.locator(".now-title").textContent())?.trim() ?? "";
-    expect(favNames.map((n) => n.trim())).toContain(heroTitle);
+    const heroMatch = favNames.some((fn) => {
+      const f = fn.trim();
+      if (f === heroTitle) return true;
+      const parts = f.split(/\s+b2b\s+/i).map((a) => a.trim());
+      return parts.length > 1 && parts.includes(heroTitle);
+    });
+    expect(heroMatch, `hero "${heroTitle}" should come from favorites`).toBe(true);
 
     // Every act surfaced in the "up next" list is also one of the user's favorites.
-    // Multi-artist performances (e.g. "5NAPBACK b2b Karakals") are stored under the full name
-    // in the favorites grid, but the Now view renders each constituent artist individually.
-    // We split by the "b2b" separator and check for an exact constituent match — no ambiguous
-    // prefix matching. Single-artist names must match exactly.
+    // The same artist may play in different b2b combinations across sets (e.g. favorites grid
+    // stores "Alycia Bezgo b2b Portex" but Now shows "Alycia Bezgo b2b Biianco" for a later set).
+    // We split BOTH names into constituents and check if any artist name overlaps.
     const laterNames = await page.locator(".list-card .lineup-row .n").allTextContents();
+    const splitB2b = (name) => name.trim().split(/\s+b2b\s+/i).map((a) => a.trim());
     for (const name of laterNames) {
-      const trimmed = name.trim();
+      const nowParts = splitB2b(name);
       const match = favNames.some((fn) => {
-        const f = fn.trim();
-        if (f === trimmed) return true;
-        const parts = f.split(/\s+b2b\s+/i).map((a) => a.trim());
-        return parts.length > 1 && parts.includes(trimmed);
+        const favParts = splitB2b(fn);
+        return nowParts.some((np) => favParts.includes(np));
       });
-      expect(match, `up-next act "${trimmed}" should come from favorites`).toBe(true);
+      expect(match, `up-next act "${name.trim()}" should come from favorites`).toBe(true);
     }
 
     await page.screenshot({ path: "e2e/screenshots/r6-now-favorites.png" });

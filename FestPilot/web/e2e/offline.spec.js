@@ -14,17 +14,16 @@ test.describe("Phase 3 — offline & data", () => {
     }, ids);
   });
 
-  test("lists cacheable data and saves it for offline", async ({ page }) => {
+  test("shows offline data status and connectivity", async ({ page }) => {
     await page.goto("/settings/offline");
     await expect(page.locator(".appbar h1")).toHaveText("Offline & data", { timeout: 20_000 });
-    await expect(page.getByText("Lineup", { exact: true })).toBeVisible();
-    await expect(page.getByText("Venue map", { exact: true })).toBeVisible();
-    await expect(page.getByText("Map artwork", { exact: true })).toBeVisible();
 
-    const prime = page.getByRole("button", { name: /Make available offline|Refresh offline data/ });
-    await expect(prime).toBeEnabled({ timeout: 20_000 });
-    await prime.click();
-    await expect(page.getByText("Saved for offline")).toBeVisible({ timeout: 20_000 });
+    // SA4: offline download is deferred — the page shows an honest "unavailable" message
+    // rather than individual data items. Plans and favorites are still saved locally.
+    await expect(page.getByText(/offline data download/i)).toBeVisible({ timeout: 10_000 });
+
+    // Connectivity indicator should still render (use specific selector to avoid strict mode).
+    await expect(page.locator(".row-sub", { hasText: /^Online$|^Offline$/ })).toBeVisible();
     await page.screenshot({ path: "e2e/screenshots/phase3-offline.png" });
   });
 });

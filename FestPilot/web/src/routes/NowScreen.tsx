@@ -162,6 +162,9 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
   }, [lineup, favorites.keys, stageNameById, t]);
   const favChrono = useMemo(() => chronoNowNext(favSets, now), [favSets, now]);
 
+  // Hooks must be called unconditionally (before any early return) — React rule of hooks.
+  const { activeEditionKey } = useActiveEdition();
+
   if (status === "loading") return <LoadingState />;
   if (status === "error" || !lineup) {
     return (
@@ -196,7 +199,6 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
   // Resolve festival slug: prefer lineup, fall back to persisted slug.
   const persistedSlug = (() => { try { return localStorage.getItem("fp.festival.slug") ?? ""; } catch { return ""; } })();
   const guideSlug = lineup?.festival.slug || persistedSlug;
-  const { activeEditionKey } = useActiveEdition();
 
   if (!vm) {
     return (

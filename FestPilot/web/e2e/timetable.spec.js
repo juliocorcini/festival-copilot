@@ -82,8 +82,9 @@ test.describe("Phase 2 — timetable grid", () => {
     await expect(page.locator(".plan-tl")).toBeVisible({ timeout: 20_000 });
 
     // Navigate client-side back to the timetable (a full reload re-runs the seed init-script and would
-    // wipe the just-built plan). The same day now reads "Edit plan" and routes to My Plan (D14).
-    await page.locator(".nav .navitem", { hasText: "Timetable" }).click();
+    // wipe the just-built plan). SA2: Lineup tab is permanent; Timetable via ViewSwitch.
+    await page.locator(".nav .navitem", { hasText: "Lineup" }).click();
+    await page.locator(".view-switch .vs-seg", { hasText: "Timetable" }).click();
     await expect(page).toHaveURL(/\/timetable/);
     await expect(page.locator(".tt-lk.planned")).toContainText("Edit plan", { timeout: 20_000 });
     await page.screenshot({ path: "e2e/screenshots/g7-lockin-planned.png" });
@@ -93,24 +94,25 @@ test.describe("Phase 2 — timetable grid", () => {
   });
 
   // G7 / D16: the "Your Favorites" section header collapses and re-opens its grid.
+  // SA2 day grouping creates one .grid per day section, so we count relative changes.
   test("collapses the Your Favorites section in the lineup", async ({ page }) => {
     await page.goto("/lineup");
     await expect(page.locator(".gc").first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator(".grid")).toHaveCount(1); // all-artists only
+    const baseGrids = await page.locator(".grid").count(); // day-grouped grids (no favorites yet)
 
     await page.locator(".gc-heart").first().click();
     const toggle = page.locator(".sec-toggle");
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator(".grid")).toHaveCount(2); // favorites + all-artists
+    await expect(page.locator(".grid")).toHaveCount(baseGrids + 1); // favorites grid added
 
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(page.locator(".grid")).toHaveCount(1); // favorites grid collapsed
+    await expect(page.locator(".grid")).toHaveCount(baseGrids); // favorites grid collapsed
     await page.screenshot({ path: "e2e/screenshots/g7-favorites-collapsed.png" });
 
     await toggle.click(); // re-open
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator(".grid")).toHaveCount(2);
+    await expect(page.locator(".grid")).toHaveCount(baseGrids + 1);
   });
 });

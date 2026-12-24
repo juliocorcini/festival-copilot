@@ -75,8 +75,8 @@ test.describe("P1 — lineup_only mode (no timetable)", () => {
     const lineupNote = page.locator(".lineup-note");
     await expect(lineupNote).toBeVisible({ timeout: 10000 });
 
-    // Artist grid should be present.
-    const grid = page.locator(".grid");
+    // Artist grid should be present (day grouping creates one .grid per day section).
+    const grid = page.locator(".grid").first();
     await expect(grid).toBeVisible({ timeout: 10000 });
 
     // Cards should NOT contain day-label "stage" names like "FRIDAY", "SATURDAY", "SUNDAY"

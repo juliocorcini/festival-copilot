@@ -68,8 +68,8 @@ export function IntentScreen(): JSX.Element {
 
       case "trip":
         markCompleted();
-        // If there's a deep link (e.g. invite), resume it; otherwise go to trip section.
-        navigate(deepLink ? withAutoJoin(deepLink) : "/plan?section=trip", { replace: true });
+        // If there's a deep link (e.g. invite), resume it; otherwise go to standalone trip screen.
+        navigate(deepLink ? withAutoJoin(deepLink) : "/trip", { replace: true });
         break;
 
       case "squad":
