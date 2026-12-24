@@ -66,12 +66,17 @@ test.describe("P0 — Guide opens from onboarding and home", () => {
     await page.evaluate(() => {
       localStorage.setItem("fp.festival.slug", "tomorrowland-brasil-2027");
       localStorage.setItem(
-        "fp.onboarding.v1",
+        "fp.store.v1",
         JSON.stringify({
-          festivalId: "01MAMGJMZ5WQ6G10TEMY83VCVQ",
-          weekendIds: [],
-          dayKeys: [],
-          completed: true,
+          v: 1,
+          onboarding: {
+            festivalId: "01MAMGJMZ5WQ6G10TEMY83VCVQ",
+            weekendIds: [],
+            dayKeys: [],
+            completed: true,
+          },
+          favorites: {},
+          plans: {},
         }),
       );
       localStorage.setItem(
