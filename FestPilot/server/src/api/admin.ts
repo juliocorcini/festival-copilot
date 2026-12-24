@@ -205,10 +205,12 @@ admin.post("/ingest", async (c) => {
 });
 
 // Admin guide preview — returns ALL articles including drafts (for Julio's review).
+// Cache-Control: no-store ensures no browser/CDN/SW caching of draft content.
 admin.get("/guides/:editionSlug", async (c) => {
   const editionSlug = c.req.param("editionSlug");
   const catalog = await buildPublicCatalog(c.env.DB, editionSlug, { includeAll: true });
   if (!catalog) return c.json({ error: "guide edition not found" }, 404);
+  c.header("Cache-Control", "no-store, no-cache, must-revalidate");
   return c.json(catalog);
 });
 

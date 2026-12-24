@@ -369,6 +369,16 @@ export type ArticleWriteResult =
   | { ok: true; article: GuideArticle }
   | { ok: false; reason: "not_found" | "conflict" | "invalid_transition" };
 
+// Content fields whose edit demotes an approved article back to "review".
+const CONTENT_FIELDS: ReadonlySet<keyof ArticleRevisionPatch> = new Set([
+  "titleEn", "titlePt", "summaryEn", "summaryPt",
+  "calloutTitleEn", "calloutTitlePt", "calloutTextEn", "calloutTextPt",
+  "pageContentEn", "pageContentPt",
+]);
+
+const VALID_FACT_KINDS: ReadonlySet<string> = new Set(["official", "julio", "community", "historical", "practical"]);
+
+/** Atomic CAS write — single UPDATE WHERE revision = expectedRevision. */
 export async function updateArticleRevision(
   db: D1Database,
   editionSlug: string,
@@ -377,18 +387,62 @@ export async function updateArticleRevision(
   expectedRevision: number,
   nowIso: string,
 ): Promise<ArticleWriteResult> {
-  const existing = await getArticle(db, editionSlug, articleSlug);
-  if (!existing) return { ok: false, reason: "not_found" };
-  if (existing.revision !== expectedRevision) return { ok: false, reason: "conflict" };
+  // Validate enum fields before touching the DB.
+  if (data.summaryKind !== undefined && !VALID_FACT_KINDS.has(data.summaryKind)) {
+    return { ok: false, reason: "invalid_transition" };
+  }
+  if (data.calloutKind !== undefined && data.calloutKind !== null && !VALID_FACT_KINDS.has(data.calloutKind)) {
+    return { ok: false, reason: "invalid_transition" };
+  }
+  if (data.sourceIdsJson !== undefined) {
+    try { JSON.parse(data.sourceIdsJson); } catch { return { ok: false, reason: "invalid_transition" }; }
+  }
+  if (data.aliasesJson !== undefined) {
+    try { JSON.parse(data.aliasesJson); } catch { return { ok: false, reason: "invalid_transition" }; }
+  }
 
-  const updated: GuideArticle = {
-    ...existing,
-    ...data,
-    revision: expectedRevision + 1,
-    updatedAtUtc: nowIso,
+  // Build atomic UPDATE with SET clause from patch fields.
+  const FIELD_MAP: Record<string, string> = {
+    categoryId: "category_id", titleEn: "title_en", titlePt: "title_pt",
+    summaryEn: "summary_en", summaryPt: "summary_pt", summaryKind: "summary_kind",
+    keywords: "keywords", relatedSlug: "related_slug", nextSlug: "next_slug",
+    actionId: "action_id", aliasesJson: "aliases_json", sourceIdsJson: "source_ids_json",
+    calloutKind: "callout_kind", calloutTitleEn: "callout_title_en", calloutTitlePt: "callout_title_pt",
+    calloutTextEn: "callout_text_en", calloutTextPt: "callout_text_pt",
+    pageContentEn: "page_content_en", pageContentPt: "page_content_pt",
   };
-  await upsertArticle(db, updated);
-  return { ok: true, article: updated };
+
+  const sets = ["revision = revision + 1", "updated_at_utc = ?"];
+  const binds: unknown[] = [nowIso];
+
+  // If any CONTENT field is being edited, demote approved articles back to review.
+  const touchesContent = Object.keys(data).some((k) => CONTENT_FIELDS.has(k as keyof ArticleRevisionPatch));
+  if (touchesContent) {
+    sets.push("summary_status = CASE WHEN summary_status = 'approved' THEN 'review' ELSE summary_status END");
+  }
+
+  for (const [tsKey, col] of Object.entries(FIELD_MAP)) {
+    if (tsKey in data) {
+      sets.push(`${col} = ?`);
+      binds.push((data as Record<string, unknown>)[tsKey] ?? null);
+    }
+  }
+
+  // WHERE clause enforces CAS: row must still be at expectedRevision.
+  binds.push(editionSlug, articleSlug, expectedRevision);
+
+  const result = await db.prepare(
+    `UPDATE guide_article SET ${sets.join(", ")} WHERE edition_slug = ? AND slug = ? AND revision = ?`,
+  ).bind(...binds).run();
+
+  if (!result.meta.changes || result.meta.changes === 0) {
+    const existing = await getArticle(db, editionSlug, articleSlug);
+    if (!existing) return { ok: false, reason: "not_found" };
+    return { ok: false, reason: "conflict" };
+  }
+
+  const updated = await getArticle(db, editionSlug, articleSlug);
+  return { ok: true, article: updated! };
 }
 
 const STATUS_TRANSITIONS: Record<
@@ -400,6 +454,7 @@ const STATUS_TRANSITIONS: Record<
   restore: { from: ["retired"], to: "draft" },
 };
 
+/** Atomic status transition — single UPDATE with WHERE revision + status guards. */
 export async function setArticleStatus(
   db: D1Database,
   editionSlug: string,
@@ -408,23 +463,26 @@ export async function setArticleStatus(
   expectedRevision: number,
   nowIso: string,
 ): Promise<ArticleWriteResult> {
-  const existing = await getArticle(db, editionSlug, articleSlug);
-  if (!existing) return { ok: false, reason: "not_found" };
-  if (existing.revision !== expectedRevision) return { ok: false, reason: "conflict" };
-
   const rule = STATUS_TRANSITIONS[operation];
-  if (!rule.from.includes(existing.summaryStatus)) {
+  const fromPlaceholders = rule.from.map(() => "?").join(",");
+
+  // Atomic: WHERE checks revision AND current status in one statement.
+  const result = await db.prepare(
+    `UPDATE guide_article
+     SET summary_status = ?, revision = revision + 1, updated_at_utc = ?
+     WHERE edition_slug = ? AND slug = ? AND revision = ?
+       AND summary_status IN (${fromPlaceholders})`,
+  ).bind(rule.to, nowIso, editionSlug, articleSlug, expectedRevision, ...rule.from).run();
+
+  if (!result.meta.changes || result.meta.changes === 0) {
+    const existing = await getArticle(db, editionSlug, articleSlug);
+    if (!existing) return { ok: false, reason: "not_found" };
+    if (existing.revision !== expectedRevision) return { ok: false, reason: "conflict" };
     return { ok: false, reason: "invalid_transition" };
   }
 
-  const updated: GuideArticle = {
-    ...existing,
-    summaryStatus: rule.to,
-    revision: expectedRevision + 1,
-    updatedAtUtc: nowIso,
-  };
-  await upsertArticle(db, updated);
-  return { ok: true, article: updated };
+  const updated = await getArticle(db, editionSlug, articleSlug);
+  return { ok: true, article: updated! };
 }
 
 function mapArticleRow(r: ArticleRow): GuideArticle {

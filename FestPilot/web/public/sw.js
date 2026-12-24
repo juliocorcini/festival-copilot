@@ -1,8 +1,8 @@
 /* FestPilot service worker — release candidate 00-05.
- * STRICT MINIMAL: caches only the app shell, known static assets (same-origin,
- * static extensions, no query/auth), and artist photos (from known CDN hosts).
- * NO API caching, NO staged prime, NO offline data reads.
- * Online-first, honest offline state.
+ * STRICT ALLOWLIST: caches only the app shell, same-origin /assets|/icons|/maps,
+ * and artist photos from known CDN hosts.
+ * NO API caching, NO staged prime, NO cross-origin responses besides photos.
+ * Online-first; offline shell fallback for navigations.
  *
  * VERSION from ?v= registration query so each release gets fresh caches.
  */
@@ -14,11 +14,12 @@ var PHOTO_CACHE = VERSION + "-photos";
 var PHOTO_KEEP_CACHE = VERSION + "-photos-keep";
 var MAX_PHOTOS = 300;
 
-// Only known, trusted photo CDN hosts (exact match, https only).
-var PHOTO_HOSTS = new Set(["artist-lineup-cdn.tomorrowland.com"]);
-
-// Known static file extensions eligible for caching.
-var STATIC_EXT = /\.(js|css|woff2?|ttf|otf|svg|png|jpe?g|webp|avif|ico|json|webmanifest)$/i;
+// Known, trusted photo CDN hosts (https only, exact hostname).
+var PHOTO_HOSTS = new Set([
+  "artist-lineup-cdn.tomorrowland.com",
+  "images.tomorrowland.com",
+  "media.resources.festicket.com",
+]);
 
 var SHELL = [
   "/",
@@ -32,10 +33,10 @@ var SHELL = [
   "/maps/tomorrowland-deschorre-transform.json",
 ];
 
-// Deny-list: URLs that MUST NEVER be cached.
+// Deny-list: URLs that MUST NEVER be cached (privacy, admin preview, auth).
 var DENY_CACHE_PATTERNS = [
-  /\/api\//,
   /\/admin\//,
+  /\/guides\//,
   /\/auth\//,
   /token/i,
   /invite/i,
@@ -51,28 +52,83 @@ var DENY_CACHE_PATTERNS = [
   /secret/i,
 ];
 
+// Serialize cache.put / delete to avoid concurrent corruption.
+var _cacheLock = Promise.resolve();
+
+function withCacheLock(fn) {
+  var run = _cacheLock.then(fn);
+  _cacheLock = run.catch(function () {});
+  return run;
+}
+
 function isDenied(url) {
   var full = url.pathname + url.search;
   return DENY_CACHE_PATTERNS.some(function (p) { return p.test(full); });
 }
 
-// Returns true only for cacheable static asset requests (same-origin, known extension, no query, no auth).
-function isCacheableAsset(req, url) {
+function hasAuth(req) {
+  return Boolean(req.headers && req.headers.get("authorization"));
+}
+
+function isPrivateResponse(res) {
+  var cc = res.headers.get("cache-control") || "";
+  return /private|no-store/i.test(cc);
+}
+
+/** True only for allowlisted same-origin static paths (no query string). */
+function isAllowlistedSameOrigin(url) {
   if (url.origin !== self.location.origin) return false;
   if (url.search) return false;
+  var p = url.pathname;
+  if (p === "/" || p === "/index.html" || p === "/manifest.webmanifest") return true;
+  if (p.indexOf("/assets/") === 0) return true;
+  if (p.indexOf("/icons/") === 0) return true;
+  if (p.indexOf("/maps/") === 0) return true;
+  return false;
+}
+
+function isCacheablePhotoUrl(url) {
+  return url.protocol === "https:" && PHOTO_HOSTS.has(url.hostname);
+}
+
+function isCacheablePhoto(req, url) {
+  if (!isCacheablePhotoUrl(url)) return false;
+  if (url.search) return false;
   if (isDenied(url)) return false;
-  if (req.headers.get("authorization")) return false;
-  if (!STATIC_EXT.test(url.pathname) && !url.pathname.startsWith("/assets/")) return false;
+  if (hasAuth(req)) return false;
   return true;
 }
 
-// Returns true only for cacheable photo requests (exact known host, https, no query, no auth).
-function isCacheablePhoto(req, url) {
-  if (url.protocol !== "https:") return false;
-  if (!PHOTO_HOSTS.has(url.hostname)) return false;
+function isCacheableAsset(req, url) {
+  if (!isAllowlistedSameOrigin(url)) return false;
   if (isDenied(url)) return false;
-  if (req.headers.get("authorization")) return false;
+  if (hasAuth(req)) return false;
   return true;
+}
+
+/**
+ * All checks required before cache.put — allowlist, method, status, headers.
+ * Cross-origin API and unknown hosts are never cacheable here.
+ */
+function canCacheResponse(req, res, url) {
+  if (req.method !== "GET") return false;
+  if (hasAuth(req)) return false;
+  if (!res || res.status !== 200) return false;
+  if (res.redirected) return false;
+  if (isPrivateResponse(res)) return false;
+  if (isDenied(url)) return false;
+
+  if (isCacheablePhoto(req, url)) return true;
+  if (url.origin === self.location.origin && isAllowlistedSameOrigin(url)) return true;
+  return false;
+}
+
+function safeCachePut(cache, req, res) {
+  var url = new URL(req.url);
+  if (!canCacheResponse(req, res, url)) return Promise.resolve();
+  return withCacheLock(function () {
+    return cache.put(req, res.clone());
+  });
 }
 
 self.addEventListener("install", function (event) {
@@ -85,7 +141,6 @@ self.addEventListener("activate", function (event) {
       .then(function (keys) {
         return Promise.all(
           keys.filter(function (k) {
-            // Only delete caches that belong to this SW (start with "festpilot-").
             return k.startsWith("festpilot-") && !k.startsWith(VERSION);
           }).map(function (k) { return caches.delete(k); })
         );
@@ -102,8 +157,22 @@ self.addEventListener("message", function (event) {
   }
   if (event.data.type === "KEEP_PHOTOS" && Array.isArray(event.data.urls)) {
     event.waitUntil(keepPhotos(event.data.urls));
+    return;
+  }
+  if (event.data.type === "CLEAR_OFFLINE_CACHES") {
+    event.waitUntil(clearFestpilotCaches());
+    return;
   }
 });
+
+async function clearFestpilotCaches() {
+  var keys = await caches.keys();
+  await Promise.all(
+    keys.filter(function (k) { return k.startsWith("festpilot-"); }).map(function (k) {
+      return withCacheLock(function () { return caches.delete(k); });
+    })
+  );
+}
 
 async function keepPhotos(urls) {
   var cache = await caches.open(PHOTO_KEEP_CACHE);
@@ -117,17 +186,11 @@ async function keepPhotos(urls) {
       try {
         var res = await fetch(url, { mode: "no-cors", credentials: "omit", redirect: "error" });
         if (res && (res.ok || res.type === "opaque") && !isPrivateResponse(res)) {
-          await cache.put(url, res.clone());
+          await safeCachePut(cache, new Request(url), res);
         }
       } catch (e) { /* offline or redirect — do not cache */ }
     })
   );
-}
-
-// Never cache responses with private/no-store directives.
-function isPrivateResponse(res) {
-  var cc = res.headers.get("cache-control") || "";
-  return /private|no-store/i.test(cc);
 }
 
 self.addEventListener("notificationclick", function (event) {
@@ -151,37 +214,31 @@ self.addEventListener("fetch", function (event) {
   if (req.method !== "GET") return;
   var url = new URL(req.url);
 
-  // Never intercept denied routes.
   if (isDenied(url)) return;
-  // Never cache requests with auth headers.
-  if (req.headers.get("authorization")) return;
+  if (hasAuth(req)) return;
 
-  // Navigation: online-first, shell fallback. Never cache the response (it may be dynamic/private).
   if (req.mode === "navigate") {
     event.respondWith(networkFirstNav(req));
     return;
   }
 
-  // Photos from known CDN hosts only.
   if (isCacheablePhoto(req, url)) {
     event.respondWith(cacheFirstPhoto(req));
     return;
   }
 
-  // Same-origin known static assets only: stale-while-revalidate.
   if (isCacheableAsset(req, url)) {
     event.respondWith(cacheFirstAsset(req));
     return;
   }
 
-  // Everything else (API, cross-origin, unknown): pass through, no caching.
+  // Cross-origin API, unknown hosts, /guides, etc. — network only, no cache.
 });
 
 async function networkFirstNav(req) {
   var cache = await caches.open(SHELL_CACHE);
   try {
     var res = await fetch(req);
-    // Only cache shell responses, never dynamic/private navigation responses.
     return res;
   } catch (err) {
     var cached = await cache.match(req);
@@ -193,21 +250,26 @@ async function networkFirstNav(req) {
 }
 
 async function cacheFirstAsset(req) {
+  var url = new URL(req.url);
+  if (!isCacheableAsset(req, url)) return fetch(req);
+
   var cache = await caches.open(ASSET_CACHE);
   var cached = await cache.match(req);
   if (cached) {
-    // Background refresh (stale-while-revalidate).
     fetch(req).then(function (res) {
-      if (res && res.ok && !isPrivateResponse(res)) cache.put(req, res.clone());
+      if (canCacheResponse(req, res, url)) safeCachePut(cache, req, res);
     }).catch(function () {});
     return cached;
   }
   var res = await fetch(req);
-  if (res && res.ok && !isPrivateResponse(res)) cache.put(req, res.clone());
+  if (canCacheResponse(req, res, url)) await safeCachePut(cache, req, res);
   return res;
 }
 
 async function cacheFirstPhoto(req) {
+  var url = new URL(req.url);
+  if (!isCacheablePhoto(req, url)) return fetch(req);
+
   var kept = await caches.open(PHOTO_KEEP_CACHE).then(function (c) { return c.match(req); });
   if (kept) return kept;
   var cache = await caches.open(PHOTO_CACHE);
@@ -215,13 +277,12 @@ async function cacheFirstPhoto(req) {
   if (cached) return cached;
   try {
     var res = await fetch(req, { credentials: "omit", redirect: "error" });
-    if (res && (res.ok || res.type === "opaque") && !isPrivateResponse(res)) {
-      await cache.put(req, res.clone());
-      await enforcePhotoCap(cache);
+    if (res && res.ok && canCacheResponse(req, res, url)) {
+      await safeCachePut(cache, req, res);
+      await withCacheLock(function () { return enforcePhotoCap(cache); });
     }
     return res;
   } catch (err) {
-    // redirect:error throws on redirect — do not cache, return network error.
     throw err;
   }
 }
