@@ -102,9 +102,12 @@ export function PrepareOfflineSection({
           <div className="row-sub" style={{ fontSize: "0.85rem" }}>
             <div><strong>Edition:</strong> {manifest.editionKey}</div>
             {manifest.editionKey !== editionKey && (
-              <div className="row-sub" style={{ color: "var(--warn, #e8a020)", fontSize: "0.8rem" }}>
-                ⚠ This offline data is for a different edition ({manifest.editionKey}).
-                Tap &quot;Refresh&quot; to update for the current edition.
+              <div
+                className="row-sub"
+                style={{ color: "var(--warn, #e8a020)", fontSize: "0.8rem", marginTop: 4 }}
+                data-testid="offline-stale-edition"
+              >
+                ⚠ {t("offline.staleEdition")}
               </div>
             )}
             <div><strong>Language:</strong> {manifest.lang}</div>

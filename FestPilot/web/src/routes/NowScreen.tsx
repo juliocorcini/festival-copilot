@@ -18,6 +18,7 @@ import { useTravelMatrix } from "../data/useTravelMatrix";
 import { buildNowNext, chronoNowNext, type HomeSet } from "../domain/nowNext";
 import { actKey, actLabel, imageByActKey } from "../domain/lineup";
 import { daysForWeekends, pickActiveDay } from "../lib/festival";
+import { prefetchGuide, cancelPrefetchGuide } from "../data/useGuide";
 import { dayLabel, daysUntil, stageColor, timeInZone } from "../lib/format";
 import { useT, useLocale } from "../i18n";
 import { ArtistPhoto } from "../ui/ArtistPhoto";
@@ -528,9 +529,17 @@ function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;
 }
 
-/** Persistent Guide entry card shown on the home screen. */
+/** Persistent Guide entry card shown on the home screen.
+ *  Triggers a background prefetch of the guide catalog on mount to absorb
+ *  the ~4.5s cold-start latency while the user reads the home screen. */
 function GuideEntryCard({ slug }: { slug: string }): JSX.Element {
   const t = useT();
+
+  useEffect(() => {
+    prefetchGuide(slug);
+    return () => cancelPrefetchGuide(slug);
+  }, [slug]);
+
   return (
     <Link
       to={`/f/${slug}/guide`}

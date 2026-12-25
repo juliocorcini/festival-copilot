@@ -108,6 +108,7 @@ const EN = {
   "offline.makeAvailable": "Make available offline",
   "offline.dataUnavailable": "Offline data download is temporarily unavailable. Your plans and favorites are still saved locally and work offline.",
   "offline.guideSkipped": "Guide articles could not be saved. They will not be available offline.",
+  "offline.staleEdition": "This offline data is for a different festival. Tap \"Refresh\" to update.",
   "offline.blurb": "FestPilot caches the app, the venue map and the lineup so the essentials work on a packed field with no signal.",
 
   "guide.offlineBanner": "Offline — saved copy",
@@ -1345,6 +1346,7 @@ const PT: Partial<Record<MessageKey, string>> = {
   "offline.makeAvailable": "Salvar para uso offline",
   "offline.dataUnavailable": "O download de dados offline está temporariamente indisponível. Seus planos e favoritos continuam salvos localmente e funcionam offline.",
   "offline.guideSkipped": "Os artigos do guia não puderam ser salvos. Eles não estarão disponíveis offline.",
+  "offline.staleEdition": "Estes dados offline são de outro festival. Toque em \"Atualizar\" para baixar os novos.",
   "offline.blurb": "O FestPilot salva o app, o mapa do local e o line-up para o essencial funcionar num campo lotado e sem sinal.",
 
   "guide.offlineBanner": "Offline — cópia salva",

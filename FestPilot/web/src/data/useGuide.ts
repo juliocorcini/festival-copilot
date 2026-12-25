@@ -417,11 +417,17 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
         clearTimeout(timeout);
         if (gen !== generationRef.current) return;
 
-        // Helper: attempt IDB fallback and commit if successful
+        // Helper: attempt IDB fallback and commit if successful.
+        // F-04: re-check gen AFTER async IDB read to prevent stale data commit.
+        // F-05: re-check abort signal AFTER async IDB read.
         const tryIDBFallback = async (): Promise<boolean> => {
           if (!editionSlug) return false;
           const offline = await readGuideFromIDB(editionSlug);
           if (!offline) return false;
+          // F-04: edition/token may have changed during async IDB read
+          if (gen !== generationRef.current) return false;
+          // F-05: cleanup may have fired during IDB read
+          if (controller.signal.aborted && !timedOut) return false;
           committedIdRef.current = { edition: editionSlug, mode: "public", tokenFp: "public" };
           setCatalog(offline.catalog);
           setSearchIndex(buildSearchIndex(offline.catalog.articles));
@@ -495,4 +501,69 @@ export function clearGuideCacheForEdition(edition: string): void {
 
 export function __resetGuideCache(): void {
   cache.clear();
+}
+
+// ---------------------------------------------------------------------------
+// Prefetch — fire-and-forget for perceived performance
+// ---------------------------------------------------------------------------
+
+const prefetchControllers = new Map<string, AbortController>();
+
+/**
+ * Fire-and-forget prefetch for a guide edition catalog.
+ * Populates the in-memory cache so useGuide() can render immediately.
+ *
+ * Safe to call multiple times — deduplicates by edition slug.
+ * Respects Save-Data and slow connections.
+ */
+export function prefetchGuide(editionSlug: string): void {
+  if (!editionSlug || typeof window === "undefined") return;
+
+  // Respect Save-Data / 2g
+  const conn = (navigator as unknown as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (conn?.saveData || /(^|-)2g$/.test(conn?.effectiveType ?? "")) return;
+
+  // Already cached and fresh? Skip.
+  const key = cacheKey(editionSlug, "public", "");
+  const existing = cache.get(key);
+  if (existing && !isCacheStale(existing)) return;
+
+  // Already fetching this edition? Skip.
+  if (prefetchControllers.has(editionSlug)) return;
+
+  const controller = new AbortController();
+  prefetchControllers.set(editionSlug, controller);
+
+  const url = `${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`;
+
+  fetch(url, { signal: controller.signal, cache: "no-store" })
+    .then(async (res) => {
+      if (!res.ok) return;
+      const data = await res.json() as GuideCatalog;
+
+      const entry: CacheEntry = {
+        catalog: data,
+        index: buildSearchIndex(data.articles),
+        edition: editionSlug,
+        mode: "public",
+        tokenFp: "public",
+        createdAt: Date.now(),
+      };
+      cache.set(key, entry);
+    })
+    .catch(() => {
+      // Silently ignore — prefetch is best-effort
+    })
+    .finally(() => {
+      prefetchControllers.delete(editionSlug);
+    });
+}
+
+/** Cancel an in-flight prefetch (e.g., when the component unmounts). */
+export function cancelPrefetchGuide(editionSlug: string): void {
+  const controller = prefetchControllers.get(editionSlug);
+  if (controller) {
+    controller.abort();
+    prefetchControllers.delete(editionSlug);
+  }
 }

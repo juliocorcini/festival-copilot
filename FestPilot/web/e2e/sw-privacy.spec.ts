@@ -254,31 +254,73 @@ test.describe("SW offline — shell fallback", () => {
   // TEST 7: Reconnection after offline — guide loads again
   // =========================================================================
   test("guide loads successfully after network reconnection", async ({ page }) => {
-    // Block guide API
-    await page.route("**/api/guides/**", (route) => route.abort("internetdisconnected"));
+    test.setTimeout(60_000);
+
+    // Fixture: 3 published articles with bilingual content — proves real recovery
+    const FIXTURE_CATALOG = {
+      edition: BRASIL_SLUG,
+      categories: [
+        { id: "arrival-entry", nameEn: "Arrival & Entry", namePt: "Chegada e Entrada", sortOrder: 0 },
+      ],
+      sources: {},
+      articles: [
+        {
+          slug: "weather", categoryId: "arrival-entry",
+          title: { en: "Weather forecast", pt: "Previsão do tempo" },
+          summary: { en: "Expect warm days.", pt: "Espere dias quentes." },
+          keywords: "weather clima", related: null, next: null,
+          actionId: "check", sourcePage: 1, aliases: [], blocks: [],
+          callout: null, pageContent: { en: ["Warm days ahead."], pt: ["Dias quentes."] },
+          sourceIds: [],
+        },
+        {
+          slug: "visa", categoryId: "arrival-entry",
+          title: { en: "Do I need a visa?", pt: "Preciso de visto?" },
+          summary: { en: "Check visa requirements.", pt: "Verifique requisitos de visto." },
+          keywords: "visa visto", related: null, next: null,
+          actionId: "checklist", sourcePage: 2, aliases: [], blocks: [],
+          callout: null, pageContent: { en: ["Check requirements."], pt: ["Verifique."] },
+          sourceIds: [],
+        },
+        {
+          slug: "passes", categoryId: "arrival-entry",
+          title: { en: "Passes & tickets", pt: "Passes e ingressos" },
+          summary: { en: "Full-madness or day pass.", pt: "Full-madness ou diária." },
+          keywords: "passes tickets ingressos", related: null, next: null,
+          actionId: "check", sourcePage: 3, aliases: [], blocks: [],
+          callout: null, pageContent: { en: ["Full-madness or day pass."], pt: ["Full-madness ou diária."] },
+          sourceIds: [],
+        },
+      ],
+    };
+
+    let blocked = true;
+    await page.route("**/api/guides/**", (route) => {
+      if (blocked) return route.abort("internetdisconnected");
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(FIXTURE_CATALOG),
+      });
+    });
 
     await page.goto(`/f/${BRASIL_SLUG}/guide`);
+    await page.waitForTimeout(3_000);
 
-    // Wait for error state
-    await page.waitForTimeout(5_000);
+    // Simulate reconnection — now serve the fixture instead of aborting
+    blocked = false;
 
-    // Unblock (simulate reconnection)
-    await page.unroute("**/api/guides/**");
-
-    // Navigate away and back (triggers new fetch)
-    await page.goto("/");
-    await page.waitForTimeout(500);
+    // Full page reload triggers fresh React mount + fresh useGuide fetch
     await page.goto(`/f/${BRASIL_SLUG}/guide`);
-    await page.waitForLoadState("networkidle");
 
-    // Guide should work now — either articles or coming-soon
-    const guideContent = page
-      .locator('[data-testid="guide-search"]')
-      .or(page.locator("text=Coming soon"))
-      .or(page.locator("text=Em breve"))
-      .or(page.locator('[data-testid="guide-setup-banner"]'));
+    // Assert: search bar visible (proves guide loaded with content)
+    await expect(page.locator('[data-testid="guide-search"]')).toBeVisible({ timeout: 15_000 });
 
-    await expect(guideContent.first()).toBeVisible({ timeout: 20_000 });
+    // Assert: all 3 fixture articles rendered (use .first() — articles appear in both
+    // All view and phase sections, so multiple elements match the same testid)
+    await expect(page.locator('[data-testid="guide-article-weather"]').first()).toBeVisible();
+    await expect(page.locator('[data-testid="guide-article-visa"]').first()).toBeVisible();
+    await expect(page.locator('[data-testid="guide-article-passes"]').first()).toBeVisible();
   });
 });
 

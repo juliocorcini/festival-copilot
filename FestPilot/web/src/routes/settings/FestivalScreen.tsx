@@ -125,10 +125,9 @@ export function FestivalScreen(): JSX.Element {
     // 4. Both stores persisted — update React state and reload lineup.
     switchTo(targetFestival.id);
 
-    // Clear offline data for the previous edition — it's now stale.
-    import("../../offline/offlineStore").then(({ clearAllOfflineData }) => {
-      void clearAllOfflineData();
-    });
+    // IDB offline data for the previous edition is NOT deleted: the read path
+    // validates catalog.edition === slug, so stale data is never served. If the
+    // user switches back, old data can still be served. Superseded on re-prepare.
 
     // Reset local UI state for the new festival's weekends/days.
     setChoice(targetWeekendIds.length === 1 ? targetWeekendIds[0]! : "both");
