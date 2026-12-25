@@ -1,6 +1,6 @@
 # FestPilot — Project Status
 
-> Last updated: 2026-12-25 (**52 articles published, 6 drafts, 50/52 visual components, SHA `08c3c55`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **901 web unit + 363 server unit + 222 E2E = 1486 total, 0 failures, 0 effective skips**.)
+> Last updated: 2026-12-25 (**52 articles published, 6 drafts, 50/52 visual components (12 migrated to offline SVG), SHA `6433154`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **927 web unit + 363 server unit + 222 E2E = 1512 total, 0 failures, 0 effective skips**. Deploy guard: 3-layer protection with 26 regression tests + CI DRY_RUN.)
 
 ## Guide Visual Transformation (2026-12-25) — ✅ NEAR-COMPLETE (50/52)
 
@@ -48,9 +48,12 @@ Branch: `release-candidate-00-05` → merged to `master` (SHA `aa3633b`, updated
 - **Fragment metadata API**: kind + sourceIdsJson support in PATCH fragment endpoint
 
 ### Backlog (remaining)
-- **GUIDE-VISUAL**: 50/52 visual components live (camp-morning + rest text-only). Near-complete.
-- **Drafts**: 6 remaining draft articles (budget, gru-shuttle, lockers, tent-rental, lineup, metro-night)
-- **Travel tests**: QA-B 63 timezone/ride tests to be adapted to real module imports
+- **GUIDE-VISUAL**: 50/52 visual components live (camp-morning + rest text-only). 12 Wave 2 visuals migrated to offline inline SVG (GuideIcon). Near-complete.
+- **Drafts**: 6 remaining draft articles (budget, gru-shuttle, lockers, tent-rental, lineup, metro-night) — do NOT publish without authorization
+- **Deploy guard**: 3-layer protection fully integrated. CI uses `DRY_RUN=1 npm run deploy` (guard runs, wrangler never invoked). GUARD_DIST cleared in deploy-web.mjs (test-only override cannot bypass prod guard).
+- **Travel tests**: QA-B 53 real-import tests integrated (24 timezone + 29 ride). 17 helper-based tests pending extraction of `timezoneUtils.ts` from TransportConflict.tsx — QA-B preparing patch, do not duplicate.
+- **QA-B P1 coverage**: pearlsArithmetic 23 copied functions, defaultPearlRate, walkMin=0, consumptionDays=2 — B preparing real tests.
+- **Home/Lineup 404 BR2027**: API by ID works (118 performances), by slug returns 404 (server `getFestival` queries by ID only). Client uses `resolvePersistedFestivalId()` which returns the correct ULID from onboarding. QA-A investigating real onboarding flow.
 - **MAP-PHASE-2**: Map implementation — read docs first, don't start before guide closed
 - **ARTIST-IMAGES**: 41/118 Brasil artists missing images (source data limitation, not client bug)
 - **T2**: Squad "I'm lost" / location consent audit
