@@ -49,6 +49,18 @@ async function waitForServiceWorkerSettled(page) {
       { timeout: 15_000 }
     )
     .catch(() => {});
+
+  // Defense-in-depth: if the SW update banner appeared (legitimate detection from a
+  // parallel test mutating dist/sw.js, or a real update trigger), dismiss it as a
+  // real user would — click the dismiss button. This prevents the fixed-position
+  // banner from blocking click targets in unrelated tests.
+  const banner = page.locator(".update-banner");
+  const visible = await banner.isVisible().catch(() => false);
+  if (visible) {
+    const dismiss = page.locator(".update-banner-x, .update-banner [aria-label='Dismiss'], .update-banner button:not(.update-banner-btn)").first();
+    await dismiss.click().catch(() => {});
+    await banner.waitFor({ state: "hidden", timeout: 2_000 }).catch(() => {});
+  }
 }
 
 export const test = base.extend({

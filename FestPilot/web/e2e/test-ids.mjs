@@ -13,7 +13,7 @@ let ids;
 try {
   ids = JSON.parse(fs.readFileSync(IDS_FILE, "utf-8"));
 } catch {
-  ids = { festivalId: "x", w1: "", w2: "", festivalB: "", festivalBw1: "" };
+  ids = { festivalId: "x", w1: "", w2: "", festivalB: "", festivalBw1: "", festivalBrasil: "", festivalBrasilSlug: "", festivalBrasilW1: "" };
 }
 
 /** Festival A ID from the local test API seed (the real ingested festival). */
@@ -26,3 +26,9 @@ export const W2 = ids.w2;
 export const FESTIVAL_B = ids.festivalB;
 /** Weekend 1 ID from Festival B. */
 export const FESTIVAL_B_W1 = ids.festivalBw1;
+/** Festival Brasil ID (lineup-only mode, with_timetable=0). */
+export const FESTIVAL_BRASIL = ids.festivalBrasil || "e2e-fest-brasil";
+/** Festival Brasil slug. */
+export const FESTIVAL_BRASIL_SLUG = ids.festivalBrasilSlug || "e2e-brasil-2027";
+/** Weekend 1 ID from Festival Brasil. */
+export const FESTIVAL_BRASIL_W1 = ids.festivalBrasilW1 || "e2e-wkd-br1";
