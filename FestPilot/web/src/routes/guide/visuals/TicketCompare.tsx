@@ -20,7 +20,7 @@ export function TicketCompare({ lang }: Props): JSX.Element {
   return (
     <div className="guide-visual ticket-compare" data-testid="guide-visual-social">
       {/* Comparison cards */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
         {/* Social ticket */}
         <div
           className="glass"

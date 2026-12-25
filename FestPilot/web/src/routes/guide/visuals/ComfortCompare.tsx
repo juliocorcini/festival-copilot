@@ -13,7 +13,7 @@ interface Props {
 export function ComfortCompare({ lang }: Props): JSX.Element {
   return (
     <div className="guide-visual comfort-compare" data-testid="guide-visual-comfort">
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
         {/* Regular */}
         <div className="glass" style={{ borderRadius: 12, padding: 14, borderTop: "3px solid var(--muted)" }}>
           <span className="ms" style={{ fontSize: 24, color: "var(--muted)", display: "block", marginBottom: 6 }}>

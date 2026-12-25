@@ -101,6 +101,12 @@ beforeEach(async () => {
   await replaceCategories(db, EDITION, [
     { id: "cat-general", nameEn: "General", namePt: "Geral", sortOrder: 0 },
   ]);
+  // Insert known evidence sources for sourceIdsJson validation tests
+  await db.batch([
+    db.prepare("INSERT INTO guide_evidence (id, edition_slug, url) VALUES (?, ?, ?)").bind("s001", EDITION, "https://example.com/s001"),
+    db.prepare("INSERT INTO guide_evidence (id, edition_slug, url) VALUES (?, ?, ?)").bind("s002", EDITION, "https://example.com/s002"),
+    db.prepare("INSERT INTO guide_evidence (id, edition_slug, url) VALUES (?, ?, ?)").bind("s003", EDITION, "https://example.com/s003"),
+  ]);
   await upsertArticle(db, makeArticle(ARTICLE, 1, "draft"));
   await replaceFragments(db, EDITION, ARTICLE, [
     makeFragment(0, "draft"),
@@ -497,7 +503,7 @@ describe("[FP09-META] patchFragment — metadata-only preserves approved status"
     }
   });
 
-  it("accepts valid sourceIdsJson array", async () => {
+  it("accepts valid sourceIdsJson with known IDs", async () => {
     const art = await getArticle(db, EDITION, ARTICLE);
     const result = await patchFragment(
       db, EDITION, ARTICLE, 0,
@@ -505,5 +511,54 @@ describe("[FP09-META] patchFragment — metadata-only preserves approved status"
       art!.revision, NOW,
     );
     expect(result.ok).toBe(true);
+  });
+
+  it("accepts empty sourceIdsJson array", async () => {
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { sourceIdsJson: '[]' },
+      1, NOW,
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects sourceIdsJson with unknown source ID", async () => {
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { sourceIdsJson: '["s001", "s999"]' },
+      1, NOW,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("invalid_transition");
+  });
+
+  it("rejects sourceIdsJson with duplicate IDs", async () => {
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { sourceIdsJson: '["s001", "s001"]' },
+      1, NOW,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("invalid_transition");
+  });
+
+  it("rejects sourceIdsJson that is not an array", async () => {
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { sourceIdsJson: '"s001"' },
+      1, NOW,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("invalid_transition");
+  });
+
+  it("rejects sourceIdsJson with non-string elements", async () => {
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { sourceIdsJson: '[123, "s001"]' },
+      1, NOW,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("invalid_transition");
   });
 });

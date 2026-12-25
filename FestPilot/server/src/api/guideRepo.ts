@@ -414,6 +414,33 @@ const CONTENT_FIELDS: ReadonlySet<keyof ArticleRevisionPatch> = new Set([
 
 const VALID_FACT_KINDS: ReadonlySet<string> = new Set(["official", "julio", "community", "historical", "practical"]);
 
+/**
+ * Validate a sourceIdsJson string:
+ * - Must parse as JSON array of strings
+ * - No duplicates
+ * - Every ID must exist in guide_evidence for the given edition
+ * - Empty array is always valid (no sources required)
+ */
+async function validateSourceIdsJson(
+  db: D1Database,
+  editionSlug: string,
+  json: string,
+): Promise<{ ok: boolean }> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(json); } catch { return { ok: false }; }
+  if (!Array.isArray(parsed)) return { ok: false };
+  if (parsed.length === 0) return { ok: true };
+  if (!parsed.every((v): v is string => typeof v === "string")) return { ok: false };
+  // Reject duplicates
+  if (new Set(parsed).size !== parsed.length) return { ok: false };
+  // Verify all IDs exist in guide_evidence for this edition
+  const placeholders = parsed.map(() => "?").join(",");
+  const result = await db.prepare(
+    `SELECT COUNT(*) AS cnt FROM guide_evidence WHERE edition_slug = ? AND id IN (${placeholders})`,
+  ).bind(editionSlug, ...parsed).first<{ cnt: number }>();
+  return { ok: result !== null && result.cnt === parsed.length };
+}
+
 /** Atomic CAS write — single UPDATE WHERE revision = expectedRevision. */
 export async function updateArticleRevision(
   db: D1Database,
@@ -431,7 +458,8 @@ export async function updateArticleRevision(
     return { ok: false, reason: "invalid_transition" };
   }
   if (data.sourceIdsJson !== undefined) {
-    try { JSON.parse(data.sourceIdsJson); } catch { return { ok: false, reason: "invalid_transition" }; }
+    const sourceValidation = await validateSourceIdsJson(db, editionSlug, data.sourceIdsJson);
+    if (!sourceValidation.ok) return { ok: false, reason: "invalid_transition" };
   }
   if (data.aliasesJson !== undefined) {
     try { JSON.parse(data.aliasesJson); } catch { return { ok: false, reason: "invalid_transition" }; }
@@ -705,7 +733,8 @@ export async function patchFragment(
     return { ok: false, reason: "invalid_transition" };
   }
   if (patch.sourceIdsJson !== undefined) {
-    try { JSON.parse(patch.sourceIdsJson); } catch { return { ok: false, reason: "invalid_transition" }; }
+    const sourceValidation = await validateSourceIdsJson(db, editionSlug, patch.sourceIdsJson);
+    if (!sourceValidation.ok) return { ok: false, reason: "invalid_transition" };
   }
 
   // --- Build fragment SET clause ---
