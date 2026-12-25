@@ -74,6 +74,7 @@ export interface TripData {
   checklist: ChecklistItem[];
   budget?: TripBudget;
   pearls?: PearlsBudgetState;
+  ride?: RideState;
 }
 
 export const CHECKLIST_TEMPLATE: Omit<ChecklistItem, "status">[] = [
@@ -106,10 +107,12 @@ export function emptyTripData(editionKey?: EditionKey): TripData {
   return {
     passType: "unknown",
     stayType: "unknown",
+    timezone: editionTimezone(editionKey ?? ""),
     dayOfPlan: {},
     checklist: initChecklist(),
     budget: { total: 0, currency, items: [] },
     pearls: { perDayPearls: null, consumptionDays: 3, pearlRate: rate, currency },
+    ride: { ...DEFAULT_RIDE },
   };
 }
 
@@ -125,6 +128,54 @@ export function defaultPearlRate(editionKey: string): { rate: number | null; cur
     return { rate: null, currency: "BRL" };
   }
   return { rate: null, currency: "EUR" };
+}
+
+/**
+ * Resolve the IANA timezone for a known edition slug.
+ * Returns undefined for unknown editions — NEVER invents a timezone.
+ * IANA identifiers handle DST transitions automatically.
+ */
+export function editionTimezone(editionKey: string): string | undefined {
+  const k = editionKey.toLowerCase();
+  if (k.includes("brasil") || k.includes("brazil")) return "America/Sao_Paulo";
+  if (k.includes("belgium") || k.includes("belgi")) return "Europe/Brussels";
+  return undefined;
+}
+
+export interface RideState {
+  showStart: string;
+  showEnd: string;
+  deadline: string;
+  walkMin: string;
+  marginMin: string;
+  isPublished: boolean;
+}
+
+export const DEFAULT_RIDE: RideState = {
+  showStart: "23:45",
+  showEnd: "00:20",
+  deadline: "00:30",
+  walkMin: "20",
+  marginMin: "10",
+  isPublished: true,
+};
+
+/** Coerce persisted ride blob. Never crashes. Falls back to LEIA defaults. */
+export function coerceRide(raw: unknown): RideState {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_RIDE };
+  const r = raw as Record<string, unknown>;
+  const isTime = (v: unknown): v is string =>
+    typeof v === "string" && /^\d{1,2}:\d{2}$/.test(v);
+  const isDigits = (v: unknown): v is string =>
+    typeof v === "string" && /^\d+$/.test(v);
+  return {
+    showStart: isTime(r.showStart) ? r.showStart : DEFAULT_RIDE.showStart,
+    showEnd: isTime(r.showEnd) ? r.showEnd : DEFAULT_RIDE.showEnd,
+    deadline: isTime(r.deadline) ? r.deadline : DEFAULT_RIDE.deadline,
+    walkMin: isDigits(r.walkMin) ? r.walkMin : DEFAULT_RIDE.walkMin,
+    marginMin: isDigits(r.marginMin) ? r.marginMin : DEFAULT_RIDE.marginMin,
+    isPublished: typeof r.isPublished === "boolean" ? r.isPublished : DEFAULT_RIDE.isPublished,
+  };
 }
 
 function isChecklistItem(x: unknown): x is ChecklistItem {
@@ -195,11 +246,12 @@ export function normalizeTrip(raw: unknown, editionKey: EditionKey): TripData {
     arrivalDate: typeof o.arrivalDate === "string" ? o.arrivalDate : typeof o.departureDate === "string" ? o.departureDate : undefined,
     returnDate: typeof o.returnDate === "string" ? o.returnDate : undefined,
     flightInfo: typeof o.flightInfo === "string" ? o.flightInfo : undefined,
-    timezone: typeof o.timezone === "string" ? o.timezone : undefined,
+    timezone: typeof o.timezone === "string" ? o.timezone : editionTimezone(editionKey),
     dayOfPlan: (o.dayOfPlan as DayOfPlan) ?? base.dayOfPlan,
     checklist,
     budget,
     pearls,
+    ride: coerceRide(o.ride),
   };
 }
 
@@ -318,6 +370,11 @@ export function updatePearlsState(store: CompanionStore, key: EditionKey, pearls
   return writeTrip(store, key, { ...trip, pearls });
 }
 
+export function updateRideState(store: CompanionStore, key: EditionKey, ride: RideState): CompanionStore {
+  const trip = tripOf(store, key);
+  return writeTrip(store, key, { ...trip, ride });
+}
+
 // ---------------------------------------------------------------------------
 // React
 // ---------------------------------------------------------------------------
@@ -356,6 +413,7 @@ export function useTrip(editionKey: EditionKey | null): {
   setDayOfPlanField: (field: keyof DayOfPlan, value: string) => void;
   setBudget: (budget: TripBudget) => void;
   setPearls: (pearls: PearlsBudgetState) => void;
+  setRide: (ride: RideState) => void;
 } {
   const [state, update] = useCompanionUpdate();
   const trip = editionKey ? tripOf(state, editionKey) : emptyTripData(editionKey ?? "");
@@ -372,8 +430,9 @@ export function useTrip(editionKey: EditionKey | null): {
         editionKey && update((s) => updateDayOfPlanField(s, editionKey, field, value)),
       setBudget: (budget) => editionKey && update((s) => updateTripBudget(s, editionKey, budget)),
       setPearls: (pearls) => editionKey && update((s) => updatePearlsState(s, editionKey, pearls)),
+      setRide: (ride) => editionKey && update((s) => updateRideState(s, editionKey, ride)),
     }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editionKey, tripPersisted, trip.arrivalDate, trip.returnDate, trip.checklist, trip.budget, trip.pearls, trip.passType],
+    [editionKey, tripPersisted, trip.arrivalDate, trip.returnDate, trip.checklist, trip.budget, trip.pearls, trip.passType, trip.ride],
   );
 }

@@ -219,7 +219,7 @@ function formatMinutes(ms: number): string {
 
 export function LastShowConflictPanel({
   referenceDate,
-  festivalTz = DEFAULT_FESTIVAL_TZ,
+  festivalTz,
 }: {
   referenceDate?: string;
   festivalTz?: string;
@@ -227,6 +227,18 @@ export function LastShowConflictPanel({
   useLanguage(); // ensure re-render on language change
   const t = useT();
   const refDate = referenceDate ?? new Date().toISOString().split("T")[0]!;
+
+  // Unknown timezone: show prompt instead of silently using BRT
+  if (!festivalTz) {
+    return (
+      <section data-testid="transport-conflict-ride">
+        <h4 style={{ marginTop: 0 }}>{t("transport.ride.title")}</h4>
+        <p className="row-sub" data-testid="conflict-no-tz">
+          {t("transport.ride.noTimezone")}
+        </p>
+      </section>
+    );
+  }
 
   const [showStart, setShowStart] = useState("23:45");
   const [showEnd, setShowEnd] = useState("00:20");
