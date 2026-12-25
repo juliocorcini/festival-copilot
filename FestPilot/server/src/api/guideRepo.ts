@@ -607,6 +607,10 @@ export interface FragmentPatch {
   headingPt?: string;
   /** Change fragment review status (draft→approved, etc). */
   status?: ReviewStatus;
+  /** Metadata-only: fragment kind (official|julio|community|historical|practical). NOT a content field. */
+  kind?: string;
+  /** Metadata-only: JSON-encoded array of source IDs. NOT a content field. */
+  sourceIdsJson?: string;
 }
 
 // Fragment content fields — editing any of these on an approved fragment
@@ -656,7 +660,8 @@ export async function patchFragment(
   nowIso: string,
 ): Promise<FragmentPatchResult> {
   const touchesContent = Object.keys(patch).some(
-    (k) => FRAGMENT_CONTENT_FIELDS.has(k as keyof FragmentPatch),
+    (k) => FRAGMENT_CONTENT_FIELDS.has(k as keyof FragmentPatch) &&
+           (patch as Record<string, unknown>)[k] !== undefined,
   );
 
   // Guard: cannot approve a fragment in the same operation as a content edit.
@@ -698,6 +703,8 @@ export async function patchFragment(
   if (patch.textPt !== undefined) { sets.push("text_pt = ?"); binds.push(patch.textPt); }
   if (patch.headingEn !== undefined) { sets.push("heading_en = ?"); binds.push(patch.headingEn); }
   if (patch.headingPt !== undefined) { sets.push("heading_pt = ?"); binds.push(patch.headingPt); }
+  if (patch.kind !== undefined) { sets.push("kind = ?"); binds.push(patch.kind); }
+  if (patch.sourceIdsJson !== undefined) { sets.push("source_ids_json = ?"); binds.push(patch.sourceIdsJson); }
 
   // Auto-demote approved fragments when content changes (never auto-reapprove).
   if (touchesContent) {

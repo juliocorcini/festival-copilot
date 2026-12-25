@@ -331,6 +331,8 @@ admin.put("/guides/:editionSlug/articles/:articleSlug/fragments/:sortOrder", asy
       textEn: str("textEn"), textPt: str("textPt"),
       headingEn: str("headingEn"), headingPt: str("headingPt"),
       status: str("status") as import("./guideRepo").FragmentPatch["status"],
+      kind: str("kind"),
+      sourceIdsJson: str("sourceIdsJson"),
     },
     expectedRevision,
     new Date().toISOString(),
