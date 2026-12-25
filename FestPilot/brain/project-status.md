@@ -1,42 +1,31 @@
 # FestPilot — Project Status
 
-> Last updated: 2026-12-25 (**26 articles published, 56 blocks visible, 8 visual components live. SHA `6416b66`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **808 web unit + 348 server unit + 169 E2E = 1325 total, 0 failures, 0 effective skips**.)
+> Last updated: 2026-12-25 (**52 articles published, 6 drafts, 50/52 visual components, SHA `3f110b7`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **848 web unit + 363 server unit + 222 E2E = 1433 total, 0 failures, 0 effective skips**.)
 
-## Guide Visual Transformation (2026-12-25) — 🔄 ACTIVE P0
+## Guide Visual Transformation (2026-12-25) — ✅ NEAR-COMPLETE (50/52)
 
 Reference: 70-page PDF at `/mnt/c/Users/julio/FestPilot-guide-reference/Tomorrowland_Brasil_2027_EN_reference.pdf`
 
 **Goal**: Transform text-heavy guide articles into visually rich, interactive experiences inspired by the PDF. Not a static copy — interactive and adapted to mobile PWA. Use SVG/HTML/CSS native components, not PDF images.
 
-**Status (8/26 visual components live)**:
-- ✅ TemperatureTable (temperatures) — sortable 11yr×3day, color-coded, stat chips
-- ✅ BrazilSchematicMap (location) — SVG state grid + SP→Itu zoom + Open in Maps
-- ✅ MetroDiagram (gru-paulista, luz-transfer) — unified station registry, route highlights, official line colors
-- ✅ PhraseCards (phrases) — 9 tap-to-copy Portuguese phrase cards with icons
-- ✅ PackingChecklist (packing) — 21 items, 4 categories, localStorage persist, progress bar
-- ✅ PlugDiagram (plugs) — SVG plug illustrations (N/C/G/J), compatibility badges, voltage warning
-- ✅ OfflineChecklist (offline) — 10 items, 3 categories, localStorage persist, Julio's airplane mode tip
-- All verified against approved candidate JSONs. All ≥44px touch targets, PT/EN, responsive, accessible.
+**Status (50/52 visual components live, SHA `3f110b7`)**:
+- Wave 1 (11): TemperatureTable, BrazilSchematicMap, MetroDiagram×2, PhraseCards, PackingChecklist, PlugDiagram, OfflineChecklist, WeatherOverview, PaymentMethods, TicketCompare
+- Wave 2 (15): StepGuide×2, SafetyTips, ComfortCompare, EntryTimes, VisaCheck, PassCompare, EsimSetup, AtmGuide, TransportCompare, AreaCompare, TentCompare, CampingTips, NeighborhoodCards, GatheringHighlight
+- Wave 3 — QA-SW (13 articles): BeachCompare, RioCompare, FloripaPlanner, NortheastDestinations, ClubCards, LarocHighlight, MeetupCards, BarTabGuide, DayItinerary×2, RestaurantCards, FoodCards, ShoppingCards
+- Wave 4 — QA-A (11 articles): AirportCompare, CghRailDiagram, ShuttleCompare, StayCompare, DistanceCompare, ArrivalTimeline, GateChecklist, MealOptions, PearlsSteps, MeetupPlan, EmergencyCards
+- **Remaining 2 without visuals**: camp-morning, rest (text-only — no structured data to visualize per QA-A Tier 3 assessment)
 
-**Next**: Continue implementing visual matrix for remaining 18 published articles.
+**All**: .glass cards, Material Symbols, var(--ink/accent/muted), data-testid, PT/EN bilingual, no external images, offline-ready, ≥44px touch targets.
 
 **Constraints**: Don't alter approved editorial content. No invented data/prices. Schematic maps must clearly state they're not geographically exact. All responsive (320/390/430px), PT/EN, accessible (≥44px controls), offline-ready.
 
 ## Editorial Publication (2026-12-25) — ✅ COMPLETE
 
-**Wave2+Wave3 published** (Julio's explicit authorization at 07h16 BRT):
-- **18 articles approved via CAS** (expectedRevision): atm, cards, comfort, location, luz-safety, luz-transfer, metro-app, offline, packing, personalize, pitch, plugs, social, temperatures, weather, phrases, car, hotel-area
-- **37 fragment blocks approved** individually
-- **Fragment metadata corrected**: kind (julio/official) + sourceIds patched on 14 articles via new API endpoint
-- **Bugfix deployed** (SHA `9dc43a2`): `touchesContent` false positive when `Object.keys(patch)` included undefined content fields — metadata-only patches no longer demote approved fragments/articles
-
-### Production state (verified 2026-12-25 10h30 BRT)
-- **26 approved articles** (8 original + 18 newly published), **32 drafts remaining**
-- **56 blocks visible** (19 original + 37 new), **5 with pageContent** (last-entry, location, phrases, temperatures, weather)
-- **49 sources referenced**, **13 categories**, PT/EN bilingual 26/26 ✅
-- **18/18 EXACT MATCH** against candidate JSONs (content + metadata audited)
+**All editorial waves published** (Julio's explicit authorization):
+- **52 articles approved & public** (including help), **6 drafts remaining** (budget/gru-shuttle awaiting Julio; lockers/tent-rental/lineup/metro-night blocked)
+- **13 categories**, PT/EN bilingual 52/52 ✅
 - **Brasil withTimetable=False**, Belgium withTimetable=True
-- `help` article excluded until location consent flow verified
+- Keyword search verified with 6-word correction in app
 
 ## LEIA Parallel Integration (2026-12-25) — ✅ MERGED TO MASTER
 
@@ -59,8 +48,9 @@ Branch: `release-candidate-00-05` → merged to `master` (SHA `aa3633b`, updated
 - **Fragment metadata API**: kind + sourceIdsJson support in PATCH fragment endpoint
 
 ### Backlog (remaining)
-- **GUIDE-VISUAL**: Visual transformation of guide articles (ACTIVE P0)
-- **Wave4**: 32 remaining draft articles for future editorial approval
+- **GUIDE-VISUAL**: 50/52 visual components live (camp-morning + rest text-only). Near-complete.
+- **Drafts**: 6 remaining draft articles (budget, gru-shuttle, lockers, tent-rental, lineup, metro-night)
+- **Travel tests**: QA-B 63 timezone/ride tests to be adapted to real module imports
 - **MAP-PHASE-2**: Map implementation — read docs first, don't start before guide closed
 - **ARTIST-IMAGES**: 41/118 Brasil artists missing images (source data limitation, not client bug)
 - **T2**: Squad "I'm lost" / location consent audit
