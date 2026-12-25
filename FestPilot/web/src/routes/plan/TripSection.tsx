@@ -265,7 +265,7 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
       </section>
 
       <section className="glass" style={{ padding: 16, marginBottom: 16 }}>
-        <PearlsCalculator editionKey={editionKey} />
+        <PearlsCalculator key={editionKey} editionKey={editionKey} />
       </section>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>

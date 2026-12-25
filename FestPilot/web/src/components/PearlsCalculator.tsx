@@ -25,11 +25,9 @@ const DAY_LABEL_KEYS: Record<DayOption, MessageKey[]> = {
   4: ["trip.pearls.weekday.thursday", "trip.pearls.weekday.friday", "trip.pearls.weekday.saturday", "trip.pearls.weekday.sunday"],
 };
 
-const COMMON_ITEMS: { id: string; pearls: number; labelKey: MessageKey }[] = [
-  { id: "beer", pearls: 4, labelKey: "trip.pearls.item.beer" },
-  { id: "water", pearls: 2, labelKey: "trip.pearls.item.water" },
-  { id: "meal", pearls: 14, labelKey: "trip.pearls.item.meal" },
-];
+// No hardcoded Pearl prices — values depend on the edition and are not officially published.
+// The section below shows example categories without fixed amounts so the user understands
+// what Pearls cover, then enters their own estimates or checks the official menu on-site.
 
 function initDayBudgets(
   dayOption: DayOption,
@@ -289,19 +287,9 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
 
       <section style={{ marginTop: 20 }} data-testid="pearls-common-prices">
         <h4>{t("trip.pearls.commonPrices")}</h4>
-        <ul style={{ paddingLeft: 18, margin: 0 }}>
-          {COMMON_ITEMS.map((item) => (
-            <li key={item.id} style={{ marginBottom: 4 }}>
-              {t(item.labelKey)}: {item.pearls} Pearls
-              {hasRate && (
-                <span className="row-sub">
-                  {" "}
-                  (~{Math.round(item.pearls * pearls.pearlRate! * 100) / 100} {pearls.currency})
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+        <p style={{ fontSize: 13, color: "var(--muted)" }}>
+          {t("trip.pearls.commonPricesDisclaimer")}
+        </p>
       </section>
 
       <div style={{ marginTop: 24 }}>
