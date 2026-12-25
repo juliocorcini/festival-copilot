@@ -605,6 +605,8 @@ export interface FragmentPatch {
   textPt?: string;
   headingEn?: string;
   headingPt?: string;
+  /** Change fragment review status (draft→approved, etc). */
+  status?: ReviewStatus;
 }
 
 /**
@@ -628,18 +630,26 @@ export async function patchFragment(
   if (patch.textPt !== undefined) { sets.push("text_pt = ?"); binds.push(patch.textPt); }
   if (patch.headingEn !== undefined) { sets.push("heading_en = ?"); binds.push(patch.headingEn); }
   if (patch.headingPt !== undefined) { sets.push("heading_pt = ?"); binds.push(patch.headingPt); }
+  if (patch.status !== undefined) { sets.push("status = ?"); binds.push(patch.status); }
 
   if (sets.length === 0) return { ok: false, reason: "not_found" };
+
+  // Status-only patches (fragment approval) should NOT demote the parent article.
+  const isStatusOnly = patch.status !== undefined
+    && patch.textEn === undefined && patch.textPt === undefined
+    && patch.headingEn === undefined && patch.headingPt === undefined;
 
   const fragUpdate = db.prepare(
     `UPDATE guide_fragment SET ${sets.join(", ")} WHERE article_slug = ? AND edition_slug = ? AND sort_order = ?`
   ).bind(...binds, articleSlug, editionSlug, sortOrder);
 
-  const artBump = db.prepare(
-    `UPDATE guide_article SET revision = revision + 1, updated_at_utc = ?,
-     summary_status = CASE WHEN summary_status = 'approved' THEN 'review' ELSE summary_status END
-     WHERE slug = ? AND edition_slug = ? AND revision = ?`
-  ).bind(nowIso, articleSlug, editionSlug, expectedRevision);
+  const artBumpSql = isStatusOnly
+    ? `UPDATE guide_article SET revision = revision + 1, updated_at_utc = ?
+       WHERE slug = ? AND edition_slug = ? AND revision = ?`
+    : `UPDATE guide_article SET revision = revision + 1, updated_at_utc = ?,
+       summary_status = CASE WHEN summary_status = 'approved' THEN 'review' ELSE summary_status END
+       WHERE slug = ? AND edition_slug = ? AND revision = ?`;
+  const artBump = db.prepare(artBumpSql).bind(nowIso, articleSlug, editionSlug, expectedRevision);
 
   const [fragRes, artRes] = await db.batch([fragUpdate, artBump]);
   if (!artRes.meta.changes || artRes.meta.changes === 0) {

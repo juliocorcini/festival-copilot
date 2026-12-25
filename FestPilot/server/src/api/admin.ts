@@ -327,7 +327,11 @@ admin.put("/guides/:editionSlug/articles/:articleSlug/fragments/:sortOrder", asy
     c.req.param("editionSlug"),
     c.req.param("articleSlug"),
     sortOrder,
-    { textEn: str("textEn"), textPt: str("textPt"), headingEn: str("headingEn"), headingPt: str("headingPt") },
+    {
+      textEn: str("textEn"), textPt: str("textPt"),
+      headingEn: str("headingEn"), headingPt: str("headingPt"),
+      status: str("status") as import("./guideRepo").FragmentPatch["status"],
+    },
     expectedRevision,
     new Date().toISOString(),
   );
