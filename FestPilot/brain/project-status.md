@@ -1,33 +1,35 @@
 # FestPilot — Project Status
 
-> Last updated: 2026-12-24 (**LEIA parallel integration — SA1-SA5 complete**. Release candidate `release-candidate-00-05` branch, SHA `3563d43`. Production PWA: `festpilot.pages.dev` (deploy `806f3b42`). Tests: **702 unit + 23 E2E Playwright (16 new QA)**.)
+> Last updated: 2026-12-25 (**LEIA gates 00-10 GREEN — merged to master**. SHA `aa3633b`. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **808 web unit + 348 server unit + 169 E2E = 1325 total, 0 failures, 0 effective skips**.)
 
-## LEIA Parallel Integration (2026-12-24) — IN PROGRESS
+## LEIA Parallel Integration (2026-12-25) — ✅ MERGED TO MASTER
 
-Branch: `release-candidate-00-05` (commits `29cf870` → `3563d43` over `8dac54f`)
+Branch: `release-candidate-00-05` → merged to `master` (SHA `aa3633b`)
 
-### Delivered (SA1-SA5 integrated)
+### Delivered (SA1-SA5 integrated + hardening)
 - **SA1 Guide/Editorial/09**: Cache isolation by edition+mode+token fingerprint, clearGuideCache on token/edition change, isFetchAborted skips error UI on aborts, setup banner hidden when onboarding completed, admin CRUD routes (PUT/POST) with atomic CAS/409
 - **SA2 Nav/Lineup/Favorites**: Permanent Lineup tab, dynamic indicator via --tab-count CSS var, day grouping, "Pick more favorites" CTA, "Other artists" label, swipe queue audited (correct)
 - **SA3 LEIA 06/07**: TripSection (travel/checklist/budget/day-of), TripCard (now screen), PearlsCalculator (currency/presets), TransportConflict (stage conflict detection)
 - **SA4 LEIA 08 Offline/Privacy**: SW hardened (strict allowlist, deny /admin/ /guides/ auth/no-store), DESIGN.md (immutable manifests), offlineStore.ts (IDB schema/atomic snapshot/rollback)
-- **SA5 QA/Audit**: 3 E2E test files (api-smoke, guide-smoke, nav-regression), 16/16 PASS, security audit clean
+- **SA5 QA/Audit**: 3 E2E test files (api-smoke, guide-smoke, nav-regression), security audit clean
 - **CAS fix**: Atomic SQL WHERE revision=? with meta.changes (not read-then-write); approved edits demote to review; enum/JSON validation
-- **i18n**: nav.lineup, lineup.pickMoreFavorites/Sub, lineup.otherArtists (EN+PT)
+- **CAS HTTP tests**: 7 tests against real D1 (concurrent PATCH race, 404, 409, monotonicity, side-effect-free rejection)
+- **Pearls hardening**: Rate starts null (no fake prices), converter disabled until user enters rate, dayBudgets validated (finite, ≥0, ≤10k), key={editionKey} for clean remount, COMMON_ITEMS removed (unsourced prices), disclaimer added
+- **Golden T01-T12**: 12 golden path regression tests all passing
+- **Privacy**: 8 identity filter tests (cross-tab logout, stale token, SW cache, search draft hiding)
+- **Ride**: 3 transport conflict E2E tests
+- **i18n**: nav.lineup, lineup.pickMoreFavorites/Sub, lineup.otherArtists, pearls rate/converter labels (EN+PT)
 - **Cache-Control**: no-store header on admin GET /guides/:editionSlug
 
-### Backlog (registered)
-- **GUIDE-REVIEW**: 10 articles in `brain/documents/guide-review-batch-1.md` awaiting Julio's approval (none auto-approved)
-- **GUIDE-SEARCH-EMPTY**: Search UI only shows when hasContent; with 0 approved articles users can't search (SA5 finding)
-- **BELGIUM-NO-GUIDE**: Belgium gets 404 "Guide fetch failed:404"; treat as honest no-guide state
-- **P1-TRIP-CTA**: Trip accessible as standalone `/trip` route, needs CTA from home/guide for lineup-only editions
-- **TRIP-INTEGRATION**: Wire TripSection into MyPlanScreen, TripCard into NowScreen, /trip route in App.tsx
-- **TRANSPORT-INTEGRATION**: Wire TransportConflict into MyPlanScreen timeline (Belgium only)
-- **I18N-TRIP**: ~18 trip/pearls/transport i18n keys pending (SA3 report)
-- **MIGRATION-VALID-UNTIL**: guide_article.valid_until column needed (additive, non-destructive)
-- **OFFLINE-UI**: Offline download UI deferred until real proof without network
-- **WORKER-DEPLOY**: Server admin CRUD routes (CAS/409) ready but NOT yet deployed to worker
-- **SA5-FIXTURE**: Remove __fp_guide_test=1 fixture from production tests; use D1 isolated auth/real data
+### Production state (verified 2026-12-25)
+- **8 approved articles**: last-entry, visa, passes, esim, gru-paulista, sao-paulo, tent-package, gathering
+- **13 categories, 21 sources**
+- **Brasil withTimetable=False**, Belgium withTimetable=True
+- **No new articles published** (Wave2 awaiting editorial approval)
+
+### Backlog (remaining)
+- **GUIDE-REVIEW/Wave2**: Articles in `brain/documents/guide-review-batch-1.md` awaiting Julio's approval (none auto-approved)
+- **MAP-PHASE-2**: Map implementation — read docs first, don't start before guide is fully closed
 - **ARTIST-IMAGES**: 41/118 Brasil artists missing images (source data limitation, not client bug)
 
 ---
