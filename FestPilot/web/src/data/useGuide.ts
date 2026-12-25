@@ -80,6 +80,9 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
   const [error, setError] = useState<string | null>(null);
   const [isPreview, setIsPreview] = useState(cacheHit?.mode === "admin");
 
+  // Generation guard: only the latest effect writes state.
+  const generationRef = useRef(0);
+
   const prevTokenRef = useRef(adminToken);
   useEffect(() => {
     if (prevTokenRef.current !== adminToken) {
@@ -98,6 +101,8 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
   }, [editionSlug]);
 
   useEffect(() => {
+    const gen = ++generationRef.current;
+
     if (!editionSlug) {
       setLoading(false);
       return;
@@ -114,9 +119,13 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
     }
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    let timedOut = false;
+    const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, FETCH_TIMEOUT_MS);
     setLoading(true);
     setError(null);
+
+    // Snapshot the token at request time — only clear THIS token on 401, not a newer one.
+    const tokenAtRequest = adminToken;
 
     const headers: Record<string, string> = {};
     let url: string;
@@ -130,11 +139,16 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
 
     fetch(url, { signal: controller.signal, headers, cache: "no-store" })
       .then(async (res) => {
-        clearTimeout(timeout);
         if (!res.ok) {
           if (mode === "admin" && res.status === 401) {
-            // Admin token expired or invalid — clear stale token, try public.
-            try { localStorage.removeItem("fp.admin.token.v1"); } catch { /* noop */ }
+            // Admin token rejected — clear ONLY if it's still the same token.
+            try {
+              const current = localStorage.getItem("fp.admin.token.v1") ?? "";
+              if (current === tokenAtRequest) {
+                localStorage.removeItem("fp.admin.token.v1");
+              }
+            } catch { /* noop */ }
+            // Fallback to public endpoint (also under the same timeout/signal).
             const pubRes = await fetch(
               `${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`,
               { signal: controller.signal, cache: "no-store" },
@@ -150,7 +164,9 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
         return { data: await res.json() as GuideCatalog, actualMode: mode };
       })
       .then(({ data, actualMode }) => {
-        if (controller.signal.aborted) return;
+        clearTimeout(timeout);
+        // Generation guard: ignore stale responses.
+        if (gen !== generationRef.current || controller.signal.aborted) return;
         const fp = actualMode === "admin" ? adminTokenFingerprint(adminToken) : "public";
         const entry: CacheEntry = {
           catalog: data,
@@ -167,9 +183,11 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
       })
       .catch((err) => {
         clearTimeout(timeout);
+        // Generation guard: ignore stale errors.
+        if (gen !== generationRef.current) return;
         if (isFetchAborted(err) || controller.signal.aborted) {
-          // Timeout abort → show error. Cleanup abort → just clear loading.
-          if (err instanceof DOMException && err.name === "AbortError") {
+          // Timeout abort → show user-visible error. Cleanup abort → silent.
+          if (timedOut) {
             setError("Guide loading timed out — check your connection and try again.");
           }
           setLoading(false);
