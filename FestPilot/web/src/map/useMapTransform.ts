@@ -84,12 +84,52 @@ export function useMapTransform(): UseMapTransformResult {
       })
       .catch((err) => {
         if (ac.signal.aborted) return;
-        setError(String(err.message ?? err));
-        setLoading(false);
+        tryOfflineMapCache(festivalId!).then((cached) => {
+          if (ac.signal.aborted) return;
+          if (cached) {
+            setConfig(cached);
+            setLoading(false);
+          } else {
+            setError(String(err.message ?? err));
+            setLoading(false);
+          }
+        });
       });
 
     return () => ac.abort();
   }, [festivalId, retryKey]);
 
   return { config, loading, unavailable, error, retry };
+}
+
+/** Try to load map config from IDB offline cache when the API fetch fails. */
+async function tryOfflineMapCache(festivalId: string): Promise<MapConfig | null> {
+  if (typeof indexedDB === "undefined") return null;
+  try {
+    return new Promise((resolve) => {
+      const req = indexedDB.open("festpilot-offline", 1);
+      req.onsuccess = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("map_cache")) { db.close(); resolve(null); return; }
+        const tx = db.transaction("map_cache", "readonly");
+        const store = tx.objectStore("map_cache");
+        const all = store.getAll();
+        all.onsuccess = () => {
+          db.close();
+          const match = (all.result as Array<Record<string, unknown>>).find(
+            (r) => r.festivalId === festivalId
+          );
+          if (!match?.transform) { resolve(null); return; }
+          resolve({
+            transform: match.transform as MapTransform,
+            assetSlug: (match.assetSlug as string) ?? "",
+            baseNightUrl: (match.baseNightUrl as string) ?? "",
+            baseDayUrl: (match.baseDayUrl as string) ?? "",
+          });
+        };
+        all.onerror = () => { db.close(); resolve(null); };
+      };
+      req.onerror = () => resolve(null);
+    });
+  } catch { return null; }
 }

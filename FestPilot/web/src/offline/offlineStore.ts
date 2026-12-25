@@ -215,6 +215,10 @@ export async function saveSnapshotAtomic(manifestId: string, payload: SnapshotPa
       transform: payload.map.transform,
       mapJson: payload.map.mapJson,
       fetchedAt: now,
+      assetSlug: payload.map.assetSlug,
+      baseNightUrl: payload.map.baseNightUrl,
+      baseDayUrl: payload.map.baseDayUrl,
+      revision: payload.map.revision,
     });
     flags.map = true;
   }

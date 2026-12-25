@@ -53,6 +53,10 @@ export interface MapCacheRecord {
   transform: MapTransformDoc | null;
   mapJson: unknown;
   fetchedAt: number;
+  assetSlug?: string;
+  baseNightUrl?: string;
+  baseDayUrl?: string;
+  revision?: number;
 }
 
 /** Public UI strings copied at prepare time (not the full i18n module). */
@@ -98,6 +102,10 @@ export interface SnapshotPayload {
     festivalId: string;
     transform: MapTransformDoc | null;
     mapJson: unknown;
+    assetSlug?: string;
+    baseNightUrl?: string;
+    baseDayUrl?: string;
+    revision?: number;
   };
   translations?: Array<{
     lang: "en" | "pt";
