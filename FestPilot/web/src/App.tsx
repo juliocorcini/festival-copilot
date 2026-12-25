@@ -75,6 +75,8 @@ const AdminMetricsScreen = lazy(() => named(import("./admin/AdminMetricsScreen")
 const AdminTestConsoleScreen = lazy(() => named(import("./admin/AdminTestConsoleScreen"), "AdminTestConsoleScreen"));
 const AdminSuggestionsScreen = lazy(() => named(import("./admin/AdminSuggestionsScreen"), "AdminSuggestionsScreen"));
 const AdminMapEditorScreen = lazy(() => named(import("./admin/AdminMapEditorScreen"), "AdminMapEditorScreen"));
+const AdminPoiEditorScreen = lazy(() => named(import("./admin/AdminPoiEditorScreen"), "AdminPoiEditorScreen"));
+const AdminTravelTimeEditorScreen = lazy(() => named(import("./admin/AdminTravelTimeEditorScreen"), "AdminTravelTimeEditorScreen"));
 const AdminGuideScreen = lazy(() => named(import("./admin/AdminGuideScreen"), "AdminGuideScreen"));
 const AdminPrototypePreview = lazy(() => named(import("./admin/AdminPrototypePreview"), "AdminPrototypePreview"));
 
@@ -157,6 +159,8 @@ export function App(): JSX.Element {
             <Route path="guide" element={<AdminGuideScreen />} />
             <Route path="prototypes" element={<AdminPrototypePreview />} />
             <Route path="festivals/:id/map" element={<AdminMapEditorScreen />} />
+            <Route path="festivals/:id/pois" element={<AdminPoiEditorScreen />} />
+            <Route path="festivals/:id/travel-times" element={<AdminTravelTimeEditorScreen />} />
             <Route path="lineup" element={<AdminLineupScreen />} />
             <Route path="data-sources" element={<AdminDataSourceScreen />} />
             <Route path="metrics" element={<AdminMetricsScreen />} />
