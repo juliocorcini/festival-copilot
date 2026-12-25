@@ -211,6 +211,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                 placeholder={t("guide.searchPlaceholder")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); (e.target as HTMLInputElement).blur(); } }}
                 style={{
                   width: "100%", padding: "10px 12px 10px 40px", borderRadius: 12,
                   border: "1px solid var(--border)", background: "var(--surface)",
@@ -407,7 +408,7 @@ function ArticleList({ articles, slug, lang }: { articles: GuideArticle[]; slug:
           <Link
             key={a.slug}
             to={`/f/${slug}/guide/${a.slug}`}
-            style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--border)" }}
+            style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--border)", minHeight: 44 }}
             data-testid={`guide-article-${a.slug}`}
           >
             <span className="ms" style={{ fontSize: 20, color: "var(--accent)", flexShrink: 0 }}>
@@ -439,6 +440,13 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
   const lang = language === "pt" ? "pt" : "en";
   const { catalog, articleBySlug, loading, isPreview } = useGuide(slug);
   const { progress, saveArticle, removeArticle } = useEditionProgress(`guide:${slug}`);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+
+  // Focus management: scroll to top and focus title on article mount
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    titleRef.current?.focus({ preventScroll: true });
+  }, [articleSlug]);
 
   const article = articleBySlug(articleSlug);
   const isSaved = progress.savedArticleSlugs.includes(articleSlug);
@@ -500,8 +508,8 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
               ⚠️ {t("guide.previewBanner")}
             </div>
           )}
-          {/* Question */}
-          <h1 style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.2, marginBottom: 8 }}>
+          {/* Question — focused on mount for screen reader / keyboard navigation */}
+          <h1 ref={titleRef} tabIndex={-1} style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.2, marginBottom: 8, outline: "none" }}>
             {article.title[lang] || article.title.en}
           </h1>
 

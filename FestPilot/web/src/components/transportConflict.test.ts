@@ -12,7 +12,6 @@ import { describe, it, expect } from "vitest";
 import {
   calculateLastShowConflict,
   detectPlanTransportConflicts,
-  type PlanTransportConflict,
 } from "./TransportConflict";
 import type { PlanSlot } from "../domain/types";
 import type { TravelMatrix } from "../domain/types";
