@@ -2,12 +2,16 @@
  * Brazil location map for the "location" article.
  *
  * Two views:
- *   1. Brazil silhouette with SP state highlighted and festival marker
- *   2. SP zoom showing São Paulo → Itu → Parque Maeda
+ *   1. Brazil outline with SP state highlighted and festival marker
+ *   2. SP state outline zoomed with city positions
  *
- * Outline simplified from Natural Earth public domain data.
- * IBGE / Natural Earth data is public domain — no attribution required,
+ * All outlines are real geographic boundaries from Natural Earth 110m (country)
+ * and 10m (admin-1 / state) datasets, simplified with Douglas-Peucker.
+ * City positions are actual lat/lon projected to SVG coordinates.
+ * Natural Earth data is public domain — no attribution legally required,
  * but we keep the disclaimer for transparency.
+ *
+ * Source: https://www.naturalearthdata.com/ (public domain)
  */
 import { useState } from "react";
 
@@ -46,8 +50,8 @@ export function BrazilSchematicMap({ lang }: Props): JSX.Element {
 
       <p style={{ fontSize: 11, color: "var(--muted)", marginTop: 8, lineHeight: 1.4, textAlign: "center" }}>
         {lang === "pt"
-          ? "Contorno simplificado. Dados geográficos: domínio público (Natural Earth)."
-          : "Simplified outline. Geographic data: public domain (Natural Earth)."}
+          ? "Contorno geográfico real. Fonte: Natural Earth (domínio público)."
+          : "Real geographic outline. Source: Natural Earth (public domain)."}
       </p>
 
       <div style={{ display: "flex", gap: 8, marginTop: 12, justifyContent: "center", flexWrap: "wrap" }}>
@@ -68,52 +72,49 @@ export function BrazilSchematicMap({ lang }: Props): JSX.Element {
 }
 
 // ---------------------------------------------------------------------------
-// Brazil outline — simplified geographic silhouette
+// Brazil outline — Natural Earth 110m admin-0, Douglas-Peucker simplified
+// 87 control points, projected to 310×340 SVG viewBox
 // ---------------------------------------------------------------------------
-
-// Simplified Brazil outline path (public domain, Natural Earth).
-// Traced clockwise from the northern Amapá coast. ~40 control points.
 const BRAZIL_OUTLINE =
-  "M 170,12 " +
-  "C 185,8 205,5 220,12 " +   // Amapá → Pará coast
-  "C 235,18 248,28 260,38 " +  // Pará → Maranhão
-  "C 272,48 282,58 288,70 " +  // Ceará coast
-  "C 294,82 296,90 292,98 " +  // Northeast tip (Natal/PB)
-  "C 288,106 284,115 278,125 " + // Pernambuco
-  "C 272,138 265,150 260,162 " + // Alagoas/Sergipe/Bahia
-  "C 255,175 252,188 250,200 " + // Bahia south
-  "C 248,212 244,222 238,232 " + // Espírito Santo
-  "C 232,242 226,250 220,255 " + // Rio de Janeiro
-  "C 214,261 208,266 200,272 " + // São Paulo coast
-  "C 192,278 185,284 178,292 " + // Paraná/SC
-  "C 172,302 168,312 165,320 " + // RS coast
-  "C 162,326 158,328 154,326 " + // RS south → border
-  "C 150,322 148,315 150,306 " + // RS → PR west border
-  "C 152,296 148,282 142,270 " + // Foz do Iguaçu area
-  "C 134,255 125,242 118,228 " + // Paraguay border
-  "C 112,215 105,200 100,188 " + // MS/GO border
-  "C 92,172 78,160 65,150 " +    // Bolivia border (MT)
-  "C 50,140 35,130 22,118 " +    // Rondônia/Acre
-  "C 12,108 8,98 10,88 " +       // Acre tip
-  "C 14,78 22,68 32,60 " +       // Peru border
-  "C 42,52 55,44 65,38 " +       // Colombia border
-  "C 78,30 92,22 108,16 " +      // Venezuela border
-  "C 125,10 145,6 155,8 " +      // Guyana border
-  "C 160,10 165,11 170,12 Z";    // close path
+  "M 162.3,313.9 L 160.2,309.8 L 163.5,306.2 L 159.2,301.2 L 135.7,286.9 " +
+  "L 130.9,287.7 L 160.2,263.4 L 160.4,257.5 L 156.7,253.2 L 153.0,254.6 " +
+  "L 155.5,241.9 L 147.3,241.5 L 144.4,229.6 L 128.6,227.7 L 126.9,213.5 " +
+  "L 131.8,198.7 L 126.0,192.1 L 126.3,184.9 L 112.2,184.6 L 109.6,166.2 " +
+  "L 81.4,156.5 L 73.4,149.9 L 73.9,136.6 L 64.2,137.8 L 52.2,145.8 " +
+  "L 35.4,145.8 L 35.9,134.6 L 29.8,138.9 L 23.3,138.7 L 15.6,134.4 " +
+  "L 17.2,131.2 L 10.0,120.1 L 16.4,113.5 L 18.1,103.4 L 33.6,95.9 " +
+  "L 40.2,96.2 L 43.7,72.8 L 39.3,60.5 L 45.0,60.0 L 45.2,57.2 " +
+  "L 40.9,56.4 L 40.8,51.8 L 57.6,49.4 L 61.1,56.1 L 72.3,58.7 " +
+  "L 88.4,48.2 L 81.8,46.0 L 81.1,36.4 L 77.7,34.5 L 90.5,36.6 " +
+  "L 106.2,31.0 L 107.9,26.1 L 113.5,27.4 L 116.7,35.2 L 113.5,44.1 " +
+  "L 120.5,54.7 L 133.0,50.1 L 142.9,51.1 L 143.1,45.9 L 165.5,48.8 " +
+  "L 177.5,33.4 L 183.4,50.4 L 187.4,51.7 L 187.6,56.8 L 182.0,62.8 " +
+  "L 184.3,65.1 L 197.4,66.2 L 197.7,73.6 L 203.3,68.8 L 224.8,75.9 " +
+  "L 228.4,80.3 L 227.2,84.4 L 235.8,82.1 L 261.2,85.7 L 281.6,100.1 " +
+  "L 293.6,102.5 L 300.0,118.7 L 297.1,130.9 L 270.9,160.9 L 266.5,196.5 " +
+  "L 254.1,226.5 L 246.4,234.2 L 226.7,237.0 L 204.6,248.3 L 198.3,255.6 " +
+  "L 195.4,276.3 L 162.3,313.9 Z";
 
-// SP state region (approximate boundary within the country outline).
+// SP state within Brazil viewBox — Natural Earth 10m admin-1, Douglas-Peucker simplified
+// 61 control points, same projection as BRAZIL_OUTLINE
 const SP_REGION =
-  "M 220,255 " +      // coast near Santos
-  "C 216,250 212,244 206,240 " + // coast going north
-  "C 198,235 190,232 182,234 " + // northern SP border
-  "C 174,236 168,240 165,246 " + // NW corner (MS border)
-  "C 163,252 165,258 170,264 " + // southern border (PR)
-  "C 180,270 192,274 200,272 " + // PR border
-  "C 208,268 215,262 220,255 Z"; // back to coast
+  "M 226.1,237.0 L 221.1,239.0 L 221.0,240.5 L 217.7,240.0 L 214.6,241.9 " +
+  "L 213.9,240.8 L 214.0,242.0 L 201.6,249.4 L 202.8,249.6 L 201.4,251.4 " +
+  "L 200.3,249.3 L 197.7,249.5 L 198.4,247.3 L 197.7,246.8 L 192.4,246.7 " +
+  "L 192.9,244.4 L 190.2,240.9 L 189.9,236.3 L 187.4,233.7 L 181.5,234.0 " +
+  "L 177.2,231.8 L 171.9,230.9 L 170.8,231.8 L 165.4,231.2 L 163.8,232.2 " +
+  "L 169.7,227.7 L 172.1,224.5 L 171.7,223.5 L 173.4,222.1 L 175.5,216.6 " +
+  "L 183.1,210.8 L 192.6,212.0 L 193.0,214.4 L 194.6,213.3 L 195.3,215.5 " +
+  "L 195.9,213.3 L 200.2,213.2 L 200.3,212.3 L 201.4,213.3 L 203.1,212.1 " +
+  "L 205.9,211.9 L 207.6,213.7 L 207.2,215.5 L 208.6,217.0 L 207.7,218.9 " +
+  "L 209.4,222.6 L 213.0,223.0 L 211.5,229.3 L 213.9,230.9 L 213.2,232.0 " +
+  "L 214.1,233.3 L 218.3,233.3 L 218.8,231.3 L 221.2,231.8 L 225.4,230.0 " +
+  "L 227.0,231.5 L 229.9,231.4 L 229.5,233.1 L 225.7,234.3 L 225.1,236.1 " +
+  "L 226.1,237.0 Z";
 
-// Festival location marker (Itu / Parque Maeda)
-const FESTIVAL_X = 200;
-const FESTIVAL_Y = 244;
+// Festival marker: Itu / Parque Maeda — real lat/lon projected
+const FESTIVAL_X = 207.2;
+const FESTIVAL_Y = 236.3;
 
 
 function BrazilOverview({ lang }: { lang: "en" | "pt" }): JSX.Element {
@@ -149,8 +150,8 @@ function BrazilOverview({ lang }: { lang: "en" | "pt" }): JSX.Element {
 
       {/* SP label */}
       <text
-        x={188}
-        y={260}
+        x={195}
+        y={254}
         textAnchor="middle"
         fill="var(--accent)"
         fontSize={13}
@@ -193,79 +194,77 @@ function BrazilOverview({ lang }: { lang: "en" | "pt" }): JSX.Element {
 }
 
 // ---------------------------------------------------------------------------
-// SP zoom — São Paulo → Itu → Parque Maeda detail
+// SP zoom — real geographic state outline with city markers
+// Natural Earth 10m admin-1, Douglas-Peucker simplified (101 points)
+// SVG base canvas: 500×300 (full state), viewBox cropped to city region
 // ---------------------------------------------------------------------------
 
+// SP state outline in base coordinates (500×300 canvas)
+const SP_STATE_PATH =
+  "M 464.8,193.3 L 454.4,193.2 L 447.6,196.3 L 446.1,202.2 L 427.4,207.8 " +
+  "L 426.7,219.5 L 402.8,215.4 L 387.4,220.2 L 382.6,223.9 L 389.3,221.3 " +
+  "L 386.3,227.7 L 379.7,229.8 L 374.4,221.8 L 370.6,224.7 L 374.9,230.0 " +
+  "L 344.3,243.6 L 340.0,251.8 L 306.3,269.9 L 288.4,286.0 L 283.5,285.2 " +
+  "L 292.5,286.4 L 281.8,300.0 L 284.5,295.8 L 276.5,294.4 L 273.7,284.0 " +
+  "L 263.4,281.0 L 259.0,287.7 L 254.9,285.9 L 259.7,269.4 L 254.6,265.9 " +
+  "L 215.6,265.0 L 214.4,258.3 L 219.6,247.8 L 199.2,222.2 L 201.6,213.0 " +
+  "L 196.1,202.1 L 196.9,188.3 L 178.4,168.9 L 135.5,171.6 L 129.2,164.4 " +
+  "L 103.7,155.1 L 84.7,155.7 L 64.5,148.0 L 56.2,154.7 L 16.4,150.7 " +
+  "L 4.4,157.9 L 15.3,144.6 L 47.9,125.0 L 51.5,115.5 L 65.7,101.4 " +
+  "L 62.4,93.6 L 75.3,83.7 L 75.1,72.9 L 88.2,58.3 L 91.0,43.0 " +
+  "L 146.8,0.0 L 216.9,8.8 L 215.5,18.3 L 219.9,26.5 L 231.6,18.7 " +
+  "L 233.4,32.3 L 237.1,34.4 L 241.6,18.7 L 273.1,18.0 L 274.1,11.2 " +
+  "L 282.4,18.7 L 286.9,12.0 L 292.8,15.9 L 294.3,9.5 L 306.2,12.6 " +
+  "L 315.3,8.2 L 328.0,21.7 L 324.9,34.3 L 334.9,45.4 L 328.6,60.0 " +
+  "L 340.8,86.9 L 360.1,85.2 L 367.6,89.8 L 367.1,97.9 L 358.9,109.4 " +
+  "L 361.7,119.0 L 357.3,123.5 L 362.6,126.8 L 356.9,136.3 L 374.4,148.6 " +
+  "L 369.4,156.2 L 375.9,160.9 L 376.1,166.4 L 407.0,165.9 L 410.3,160.2 " +
+  "L 405.8,158.2 L 410.3,151.7 L 428.2,155.1 L 459.2,141.7 L 471.5,153.0 " +
+  "L 492.8,151.8 L 495.6,157.3 L 489.6,164.3 L 461.3,173.2 L 457.3,186.6 " +
+  "L 464.8,193.3 Z";
+
+// City positions — real lat/lon projected to base coordinates
+const SP_CITIES: Array<{
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  r: number;
+  main: boolean;
+}> = [
+  { id: "sp-city", label: "São Paulo", x: 360.9, y: 204.1, r: 6, main: false },
+  { id: "campinas", label: "Campinas", x: 337.6, y: 168.9, r: 5, main: false },
+  { id: "jundiai", label: "Jundiaí", x: 347.2, y: 184.3, r: 4, main: false },
+  { id: "itu", label: "Itu", x: 324.5, y: 188.5, r: 7, main: true },
+  { id: "maeda", label: "Parque Maeda", x: 321.8, y: 192.7, r: 8, main: true },
+];
+
 function SPZoomView({ lang }: { lang: "en" | "pt" }): JSX.Element {
-  // SP state zoom: showing key locations with connecting routes
-  const locations = [
-    { id: "sp-city", label: "São Paulo", x: 230, y: 130, r: 7, main: false },
-    { id: "campinas", label: "Campinas", x: 165, y: 50, r: 5, main: false },
-    { id: "jundiai", label: "Jundiaí", x: 185, y: 75, r: 4, main: false },
-    { id: "itu", label: "Itu", x: 140, y: 95, r: 7, main: true },
-    { id: "maeda", label: "Parque Maeda", x: 125, y: 120, r: 8, main: true },
-  ];
-
-  const routes = [
-    { from: "sp-city", to: "jundiai", label: "~60 km", labelOffset: { x: 15, y: -5 } },
-    { from: "jundiai", to: "itu", label: "~40 km", labelOffset: { x: -20, y: -5 } },
-    { from: "campinas", to: "itu", label: "~65 km", labelOffset: { x: -25, y: 10 } },
-    { from: "itu", to: "maeda", label: "~8 km", labelOffset: { x: 20, y: 5 } },
-  ];
-
-  const locMap = Object.fromEntries(locations.map((l) => [l.id, l]));
-
+  // viewBox crops to the eastern region where cities are located
   return (
     <div>
       <svg
-        viewBox="0 0 300 180"
+        viewBox="225 109 233 155"
         width="100%"
         style={{ display: "block", maxWidth: 360, margin: "0 auto" }}
         role="img"
         aria-label={
           lang === "pt"
-            ? "Mapa de São Paulo estado mostrando São Paulo, Campinas, Jundiaí, Itu e Parque Maeda"
+            ? "Mapa do estado de São Paulo mostrando São Paulo, Campinas, Jundiaí, Itu e Parque Maeda"
             : "Map of São Paulo state showing São Paulo, Campinas, Jundiaí, Itu and Parque Maeda"
         }
       >
-        {/* SP state shape hint (background) */}
+        {/* Full SP state shape (partially visible through viewBox crop) */}
         <path
-          d="M 268,105 C 265,95 258,80 245,65 C 230,48 210,35 185,28 C 160,22 135,25 115,32 C 95,40 78,52 68,68 C 58,84 55,100 58,118 C 62,136 72,148 90,155 C 110,162 140,165 170,160 C 200,155 230,145 250,132 C 260,124 268,115 268,105 Z"
+          d={SP_STATE_PATH}
           fill="rgba(245, 166, 35, 0.06)"
           stroke="var(--border)"
           strokeWidth={0.8}
           strokeDasharray="4 3"
         />
 
-        {/* Route lines */}
-        {routes.map((r) => {
-          const from = locMap[r.from];
-          const to = locMap[r.to];
-          return (
-            <g key={`${r.from}-${r.to}`}>
-              <line
-                x1={from.x} y1={from.y}
-                x2={to.x} y2={to.y}
-                stroke="var(--border)"
-                strokeWidth={1.5}
-                strokeDasharray="4 3"
-              />
-              <text
-                x={(from.x + to.x) / 2 + r.labelOffset.x}
-                y={(from.y + to.y) / 2 + r.labelOffset.y}
-                textAnchor="middle"
-                fill="var(--muted)"
-                fontSize={9}
-                fontFamily="'Albert Sans', system-ui, sans-serif"
-              >
-                {r.label}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Location markers */}
-        {locations.map((loc) => (
+        {/* City markers and labels */}
+        {SP_CITIES.map((loc) => (
           <g key={loc.id}>
             {loc.main && (
               <circle cx={loc.x} cy={loc.y} r={loc.r + 4} fill="var(--accent)" opacity={0.15}>
@@ -281,10 +280,10 @@ function SPZoomView({ lang }: { lang: "en" | "pt" }): JSX.Element {
             />
             <text
               x={loc.x}
-              y={loc.y - loc.r - 6}
+              y={loc.y - loc.r - 5}
               textAnchor="middle"
               fill={loc.main ? "var(--accent)" : "var(--ink)"}
-              fontSize={loc.main ? 12 : 10}
+              fontSize={loc.main ? 10 : 8}
               fontWeight={loc.main ? 700 : 500}
               fontFamily="'Albert Sans', system-ui, sans-serif"
             >
@@ -295,11 +294,11 @@ function SPZoomView({ lang }: { lang: "en" | "pt" }): JSX.Element {
 
         {/* Festival icon at Maeda */}
         <text
-          x={125} y={124}
+          x={321.8} y={193}
           textAnchor="middle"
           dominantBaseline="central"
           fill="var(--bg)"
-          fontSize={9}
+          fontSize={8}
           fontFamily="'Material Symbols Rounded'"
         >
           festival
