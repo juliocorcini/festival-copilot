@@ -259,8 +259,19 @@ export const api = {
   },
 
   // Groups (Pillar 3a — UC-16/17). All authenticated through the same bearer token.
+  //
+  // INFLIGHT DEDUP: Multiple concurrent callers (PassivePresencePublisher,
+  // GlobalPingBanner, NowScreen, MapView, SquadScreen) share a single HTTP request
+  // when they call listMyGroups() in the same render cycle. Each caller may pass its
+  // own AbortSignal; the shared HTTP request cancels only when ALL callers have aborted.
+  //
+  // Safety:
+  // - Zero persistent cache (module-level variable, GC'd on clear).
+  // - Keyed by auth token: if the token changes, old inflight is discarded.
+  // - .finally() clears the cache on resolve/reject so retries work.
+  // - SPA-only (no SSR); for SSR the cache would need request-scoped context.
   listMyGroups(signal?: AbortSignal): Promise<GroupDto[]> {
-    return authedJson<{ groups: GroupDto[] }>("/api/groups/mine", { signal }).then((d) => d.groups);
+    return listMyGroupsDeduped(signal);
   },
 
   createGroup(input: CreateGroupInput, signal?: AbortSignal): Promise<GroupDto> {
@@ -552,3 +563,53 @@ export const api = {
     });
   },
 };
+
+// ---------------------------------------------------------------------------
+// Inflight dedup for listMyGroups
+// ---------------------------------------------------------------------------
+
+interface InflightGroups {
+  promise: Promise<GroupDto[]>;
+  tokenAtRequest: string;
+  subscribers: number;
+  controller: AbortController;
+}
+
+let _inflight: InflightGroups | null = null;
+
+function listMyGroupsDeduped(callerSignal?: AbortSignal): Promise<GroupDto[]> {
+  const currentToken = getAuthToken();
+
+  // Token changed since the in-flight request was made → discard stale.
+  if (_inflight && _inflight.tokenAtRequest !== currentToken) {
+    _inflight.controller.abort();
+    _inflight = null;
+  }
+
+  if (!_inflight) {
+    const controller = new AbortController();
+    const promise = authedJson<{ groups: GroupDto[] }>("/api/groups/mine", {
+      signal: controller.signal,
+    })
+      .then((d) => d.groups)
+      .finally(() => {
+        _inflight = null;
+      });
+    _inflight = { promise, tokenAtRequest: currentToken, subscribers: 0, controller };
+  }
+
+  _inflight.subscribers++;
+
+  if (callerSignal) {
+    const entry = _inflight;
+    callerSignal.addEventListener("abort", () => {
+      entry.subscribers--;
+      if (entry.subscribers <= 0 && _inflight === entry) {
+        entry.controller.abort();
+        _inflight = null;
+      }
+    }, { once: true });
+  }
+
+  return _inflight.promise;
+}
