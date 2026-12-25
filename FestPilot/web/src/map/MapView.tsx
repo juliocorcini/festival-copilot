@@ -117,42 +117,44 @@ export function MapView({ festivalId }: Props): JSX.Element {
   useEffect(() => {
     if (!festivalId) {
       setMapUnavailable(true);
+      setT(null);
+      setAssetSlug(null);
       return;
     }
-    let alive = true;
+    const ac = new AbortController();
     setMapUnavailable(false);
     setError(null);
     setT(null);
+    setAssetSlug(null);
 
-    // Try the API first (returns transform + base URLs from D1).
-    // Fall back to static file if API unavailable (offline with cached assets).
+    // API-first: D1 has the authoritative transform (13 stages for Belgium rev5).
+    // Static files are a legacy build artefact (10 stages); they use venue-slug naming
+    // so they can't be resolved by ULID. Static fallback only works when the ULID
+    // matches a file on disk — otherwise the user sees the network error honestly.
     const API_BASE = import.meta.env.VITE_API_URL ?? "";
-    fetch(`${API_BASE}/api/festivals/${festivalId}/map`)
+    fetch(`${API_BASE}/api/festivals/${festivalId}/map`, { signal: ac.signal })
       .then((r) => {
         if (r.status === 404) {
-          if (alive) setMapUnavailable(true);
+          if (!ac.signal.aborted) setMapUnavailable(true);
           return null;
         }
         if (!r.ok) return Promise.reject(new Error(`map API ${r.status}`));
         return r.json();
       })
       .then((dto) => {
-        if (!dto || !alive) return;
+        if (!dto || ac.signal.aborted) return;
         const mapT: MapTransform = dto.transform;
-        if (alive) {
-          setT(mapT);
-          setAssetSlug(dto.assetSlug ?? mapT.festival ?? null);
-        }
+        setT(mapT);
+        setAssetSlug(dto.assetSlug ?? mapT.festival ?? null);
       })
-      .catch(() => {
-        // API failed — try static fallback for offline
-        if (!alive) return;
-        fetch(`/maps/${festivalId}-transform.json`)
-          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`map ${festivalId} not found`))))
-          .then((data: MapTransform) => alive && setT(data))
-          .catch((fallbackErr) => alive && setError(String(fallbackErr.message ?? fallbackErr)));
+      .catch((err) => {
+        if (ac.signal.aborted) return;
+        // API failed — show honest error with retry, not silent stale data.
+        // Static fallback is unreliable: file names use venue-slugs, not ULIDs,
+        // and even if found the revision may differ from D1 (P2-4 audit gap).
+        setError(String(err.message ?? err));
       });
-    return () => { alive = false; };
+    return () => ac.abort();
   }, [festivalId, retryKey]);
 
   // A slow clock so "now playing" stays honest while the map is open.

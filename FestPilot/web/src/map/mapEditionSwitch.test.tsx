@@ -143,9 +143,10 @@ describe("MapView — API 404 for Brasil (map not in D1)", () => {
       expect(screen.getByTestId("map-unavailable")).toBeInTheDocument();
     });
 
-    // Verify fetch was called with the BR ULID, not Belgium
+    // Verify fetch was called with the BR ULID (second arg is AbortController signal)
     expect(vi.mocked(fetch)).toHaveBeenCalledWith(
       expect.stringContaining(BR_FESTIVAL_ID),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     // Must NOT contain Belgium ID in any fetch call
     const calls = vi.mocked(fetch).mock.calls.map(c => String(c[0]));
@@ -238,8 +239,7 @@ describe("MapView — network error with retry", () => {
 
   it("retry button clears error and re-fetches", async () => {
     const fetchMock = vi.fn()
-      // First attempt: both fail
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      // First attempt: network error (single call, no static fallback)
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       // Second attempt (after retry): API succeeds
       .mockResolvedValue({
@@ -255,10 +255,10 @@ describe("MapView — network error with retry", () => {
     const retryBtn = await screen.findByText(/try again|tentar novamente/i);
     expect(screen.getByTestId("map-error")).toBeInTheDocument();
 
-    // Click retry
+    // Click retry — retryKey increments, effect re-runs, old AbortController aborted
     fireEvent.click(retryBtn);
 
-    // Should eventually load the map
+    // Should eventually load the map (second fetch succeeds)
     await screen.findByRole("button", { name: /^MAINSTAGE/ });
     expect(screen.queryByTestId("map-error")).toBeNull();
     expect(screen.queryByTestId("map-unavailable")).toBeNull();
