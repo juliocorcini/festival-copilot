@@ -55,6 +55,8 @@ export interface TripBudget {
 export interface PearlsBudgetState {
   perDayPearls: number | null;
   consumptionDays: number;
+  /** Per-day amounts (indexed by day within the chosen dayOption). Null = unset. */
+  dayBudgets?: (number | null)[];
   /** Local currency per 1 Pearl (EUR or BRL). */
   pearlRate: number;
   currency: string;
@@ -111,6 +113,11 @@ export function emptyTripData(editionKey?: EditionKey): TripData {
   };
 }
 
+/**
+ * Historical defaults for Pearl → currency rate. These are NOT official 2027 prices;
+ * they serve only as editable starting points. The user can override via the rate input.
+ * Source: TML Belgium 2024 (~2.5 EUR), TML Brasil 2024 (~12.5 BRL). Treat as estimates.
+ */
 export function defaultPearlRate(editionKey: string): { rate: number; currency: string } {
   const k = editionKey.toLowerCase();
   if (k.includes("brasil") || k.includes("brazil") || k.includes("2027")) {
@@ -165,6 +172,7 @@ export function normalizeTrip(raw: unknown, editionKey: EditionKey): TripData {
     pearls = {
       perDayPearls: typeof p.perDayPearls === "number" ? p.perDayPearls : pearls.perDayPearls,
       consumptionDays: typeof p.consumptionDays === "number" ? p.consumptionDays : pearls.consumptionDays,
+      dayBudgets: Array.isArray(p.dayBudgets) ? (p.dayBudgets as (number | null)[]) : undefined,
       pearlRate: typeof p.pearlRate === "number" && p.pearlRate > 0 ? p.pearlRate : pearls.pearlRate,
       currency: typeof p.currency === "string" ? p.currency : pearls.currency,
     };

@@ -3,7 +3,7 @@
  * Rates and per-day choices persist in companion trip.pearls per edition.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useLanguage } from "../app/settings";
 import type { EditionKey } from "../domain/edition";
 import { useTrip } from "../data/useCompanion";
@@ -31,9 +31,17 @@ const COMMON_ITEMS: { id: string; pearls: number; labelKey: MessageKey }[] = [
   { id: "meal", pearls: 14, labelKey: "trip.pearls.item.meal" },
 ];
 
-function initDayBudgets(dayOption: DayOption, t: TranslateFn, perDay: number | null): DayBudget[] {
+function initDayBudgets(
+  dayOption: DayOption,
+  t: TranslateFn,
+  perDay: number | null,
+  persisted?: (number | null)[],
+): DayBudget[] {
   const keys = DAY_LABEL_KEYS[dayOption];
-  return keys.map((key) => ({ label: t(key), amount: perDay }));
+  return keys.map((key, i) => ({
+    label: t(key),
+    amount: persisted && i < persisted.length ? persisted[i] : perDay,
+  }));
 }
 
 function presetTotal(perDay: number, days: number): number {
@@ -59,7 +67,9 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
   const [dayOption, setDayOption] = useState<DayOption>(
     pearls.consumptionDays === 1 ? 1 : pearls.consumptionDays === 4 ? 4 : 3,
   );
-  const [days, setDays] = useState<DayBudget[]>(() => initDayBudgets(dayOption, t, pearls.perDayPearls));
+  const [days, setDays] = useState<DayBudget[]>(() =>
+    initDayBudgets(dayOption, t, pearls.perDayPearls, pearls.dayBudgets),
+  );
   const [convMode, setConvMode] = useState<"pearls-to-money" | "money-to-pearls">("pearls-to-money");
   const [convInput, setConvInput] = useState("");
 
@@ -81,35 +91,40 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
 
   const table = presetTable();
 
-  const persistPearls = useCallback(
-    (perDay: number | null, consumptionDays: number) => {
-      setPearls({
-        ...pearls,
-        perDayPearls: perDay,
-        consumptionDays,
-      });
-    },
-    [pearls, setPearls],
-  );
-
   const handleDayOption = useCallback(
     (opt: DayOption) => {
       setDayOption(opt);
       const nextDays = initDayBudgets(opt, t, pearls.perDayPearls);
       setDays(nextDays);
-      persistPearls(pearls.perDayPearls, opt);
+      setPearls({ ...pearls, perDayPearls: pearls.perDayPearls, consumptionDays: opt, dayBudgets: nextDays.map((d) => d.amount) });
     },
-    [t, pearls.perDayPearls, persistPearls],
+    [t, pearls, setPearls],
   );
 
   const handlePreset = useCallback(
     (preset: number) => {
       const nextDays = days.map((d) => ({ ...d, amount: preset }));
       setDays(nextDays);
-      persistPearls(preset, dayOption);
+      setPearls({ ...pearls, perDayPearls: preset, consumptionDays: dayOption, dayBudgets: nextDays.map((d) => d.amount) });
     },
-    [dayOption, days, persistPearls],
+    [dayOption, days, pearls, setPearls],
   );
+
+  // Refs for stable access in useEffect (avoids stale closures / infinite re-trigger).
+  const pearlsRef = useRef(pearls);
+  pearlsRef.current = pearls;
+  const setPearlsRef = useRef(setPearls);
+  setPearlsRef.current = setPearls;
+
+  // Persist dayBudgets after each render where days or dayOption changed.
+  // React 18 defers updater execution, so we cannot capture the next state inline.
+  // useEffect runs post-render when days has the committed value.
+  const isFirstMount = useRef(true);
+  useEffect(() => {
+    if (isFirstMount.current) { isFirstMount.current = false; return; }
+    const budgets = days.map((d) => d.amount);
+    setPearlsRef.current({ ...pearlsRef.current, dayBudgets: budgets, consumptionDays: dayOption });
+  }, [days, dayOption]);
 
   const handleDayChange = useCallback((index: number, value: string) => {
     const parsed = value === "" ? null : Number(value);

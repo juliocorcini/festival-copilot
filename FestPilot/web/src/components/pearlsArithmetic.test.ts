@@ -132,7 +132,7 @@ describe("[FP07-BUDGET] Pearls edge cases", () => {
 // ---------------------------------------------------------------------------
 
 describe("[FP07-BUDGET] currency converter", () => {
-  const PEARL_RATE = 9.60; // R$ per Pearl (TML Brasil 2027 reference)
+  const PEARL_RATE = 9.60; // R$ per Pearl — historical estimate, NOT official 2027 rate
 
   function pearlsToMoney(pearls: number, rate: number): number {
     return Math.round(pearls * rate * 100) / 100;
