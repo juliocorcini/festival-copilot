@@ -7,7 +7,7 @@
 import { useMemo } from "react";
 import { geoToSvg, type MapTransform } from "../../map/transform";
 import { indexPrecise } from "../../map/presencePins";
-import { mapBaseUrl } from "../../map/mapBase";
+// mapBaseUrl no longer used — base URLs come from the DTO directly (MAP-STAGE-SOURCES §B.6).
 import { useAppearance } from "../../app/settings";
 import { useMapTransform } from "../../map/useMapTransform";
 import { initialsOf } from "../../data/identity";
@@ -99,11 +99,9 @@ export function CoarsePresenceMap({
   const { palette } = useAppearance();
   const { config: mapCfg } = useMapTransform();
   const t = mapCfg?.transform ?? null;
-  const assetSlug = mapCfg?.assetSlug ?? "";
-
   const pins = useMemo(() => (t ? buildPins(t, members, precise) : []), [t, members, precise]);
   const withBase = showBase && t;
-  const base = mapBaseUrl(assetSlug, palette);
+  const base = mapCfg ? (palette === "day" ? mapCfg.baseDayUrl : mapCfg.baseNightUrl) : "";
 
   return (
     <button

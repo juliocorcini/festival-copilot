@@ -171,9 +171,9 @@ describe("MapView — Belgium map loads from API", () => {
     expect(main).toBeInTheDocument();
   });
 
-  it("resolves base raster URL from assetSlug, not from ULID", async () => {
-    // This test verifies the CRITICAL invariant: the raster URL uses the venue slug,
-    // not the ULID, because static WebP files are named by venue slug.
+  it("resolves base raster URL from DTO baseNightUrl/baseDayUrl, not from slug", async () => {
+    // The DTO carries canonical raster URLs from D1 (MAP-STAGE-SOURCES §B.6).
+    // MapView must use these directly — never derive from assetSlug or ULID.
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve(beMapDto),
@@ -183,12 +183,12 @@ describe("MapView — Belgium map loads from API", () => {
 
     await screen.findByRole("button", { name: /^MAINSTAGE/ });
 
-    // The base raster URL should use the venue slug from the transform, not the ULID
-    const slug = beMapDto.transform.festival;
-    expect(mapBaseUrl(slug, "night")).toBe("/maps/tomorrowland-deschorre.webp");
-    expect(mapBaseUrl(slug, "day")).toBe("/maps/tomorrowland-deschorre-day.webp");
-    // A ULID would produce a wrong path:
-    expect(mapBaseUrl(BE_FESTIVAL_ID, "night")).not.toBe("/maps/tomorrowland-deschorre.webp");
+    // The DTO provides the correct URLs — assetSlug ≠ filename
+    expect(beMapDto.baseNightUrl).toBe("/maps/tomorrowland-deschorre.webp");
+    expect(beMapDto.baseDayUrl).toBe("/maps/tomorrowland-deschorre-day.webp");
+    // assetSlug would produce a WRONG path if used to construct URLs
+    expect(beMapDto.assetSlug).toBe("tomorrowland-belgium-2026");
+    expect(mapBaseUrl(beMapDto.assetSlug, "night")).not.toBe(beMapDto.baseNightUrl);
   });
 });
 

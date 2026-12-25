@@ -3,7 +3,7 @@ import { getOfflineStatus, primeOffline } from "./offline";
 import { API_BASE } from "./api";
 
 const FID = "fest1";
-const SLUG = "tomorrowland-deschorre";
+const ART_URLS = { night: "/maps/tomorrowland-deschorre.webp", day: "/maps/tomorrowland-deschorre-day.webp" };
 
 function mockCaches(present: string[]): void {
   (globalThis as unknown as { caches: { match: (url: string) => Promise<Response | undefined> } }).caches = {
@@ -32,13 +32,13 @@ describe("getOfflineStatus", () => {
 
   it("is fully ready when lineup, map and art are cached", async () => {
     mockCaches([`${API_BASE}/api/festivals`, `${API_BASE}/api/festivals/${FID}/map`, "/maps/tomorrowland-deschorre.webp"]);
-    const status = await getOfflineStatus(FID, SLUG);
+    const status = await getOfflineStatus(FID, ART_URLS);
     expect(status.lineup).toBe(true);
     expect(status.map).toBe(true);
     expect(status.art).toBe(true);
   });
 
-  it("reports art=false when no assetSlug is provided", async () => {
+  it("reports art=false when no artUrls are provided", async () => {
     mockCaches([`${API_BASE}/api/festivals`, `${API_BASE}/api/festivals/${FID}/map`, "/maps/tomorrowland-deschorre.webp"]);
     const status = await getOfflineStatus(FID);
     expect(status.art).toBe(false);
@@ -57,12 +57,24 @@ describe("primeOffline", () => {
     mockCaches([`${API_BASE}/api/festivals`, `${API_BASE}/api/festivals/${FID}/map`, "/maps/tomorrowland-deschorre.webp"]);
     vi.stubGlobal("fetch", (url: string) => {
       seen.push(url);
-      return Promise.resolve(new Response("x"));
+      return Promise.resolve(new Response("x", { headers: { "content-type": "image/webp" } }));
     });
-    const status = await primeOffline(FID, SLUG);
+    const status = await primeOffline(FID, ART_URLS);
     expect(seen).toContain(`${API_BASE}/api/festivals/${FID}/lineup`);
     expect(seen).toContain(`${API_BASE}/api/festivals/${FID}/map`);
     expect(seen).toContain("/maps/tomorrowland-deschorre.webp");
     expect(status.map).toBe(true);
+  });
+
+  it("rejects HTML SPA fallback responses for art URLs", async () => {
+    mockCaches([`${API_BASE}/api/festivals`, `${API_BASE}/api/festivals/${FID}/map`]);
+    vi.stubGlobal("fetch", (url: string) => {
+      if (url.endsWith(".webp")) {
+        return Promise.resolve(new Response("<html></html>", { headers: { "content-type": "text/html" } }));
+      }
+      return Promise.resolve(new Response("x", { headers: { "content-type": "application/json" } }));
+    });
+    const status = await primeOffline(FID, ART_URLS);
+    expect(status.art).toBe(false);
   });
 });

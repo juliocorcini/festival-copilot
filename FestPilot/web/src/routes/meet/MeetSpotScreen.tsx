@@ -11,7 +11,7 @@ import { StackHeader } from "../../app/StackHeader";
 import { useAppearance } from "../../app/settings";
 import { useT } from "../../i18n";
 import { coarseLabel, geoToSvg, svgToGeo } from "../../map/transform";
-import { mapBaseUrl } from "../../map/mapBase";
+// mapBaseUrl no longer used — base URLs come from the DTO directly (MAP-STAGE-SOURCES §B.6).
 import { usePanZoom } from "../../map/usePanZoom";
 import { useMapTransform } from "../../map/useMapTransform";
 import type { StageDto } from "../../data/types";
@@ -110,7 +110,7 @@ export function MeetSpotScreen(): JSX.Element {
   };
 
   const pin = t && lng != null && lat != null ? geoToSvg(t.affine, lng, lat) : null;
-  const base = mapCfg ? mapBaseUrl(mapCfg.assetSlug, palette) : "";
+  const base = mapCfg ? (palette === "day" ? mapCfg.baseDayUrl : mapCfg.baseNightUrl) : "";
 
   // World (canvas) point → on-screen px within the viewport, following the live pan/zoom transform.
   const screenOf = (wx: number, wy: number): { left: string; top: string } => ({

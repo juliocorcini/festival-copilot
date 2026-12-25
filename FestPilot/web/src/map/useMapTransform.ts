@@ -17,6 +17,8 @@ import type { MapTransform } from "./transform";
 export interface MapConfig {
   transform: MapTransform;
   assetSlug: string;
+  baseNightUrl: string;
+  baseDayUrl: string;
 }
 
 export interface UseMapTransformResult {
@@ -75,7 +77,9 @@ export function useMapTransform(): UseMapTransformResult {
         if (!dto || ac.signal.aborted) return;
         const transform: MapTransform = dto.transform;
         const assetSlug: string = dto.assetSlug ?? transform.festival ?? festivalId;
-        setConfig({ transform, assetSlug });
+        const baseNightUrl: string = dto.baseNightUrl ?? "";
+        const baseDayUrl: string = dto.baseDayUrl ?? "";
+        setConfig({ transform, assetSlug, baseNightUrl, baseDayUrl });
         setLoading(false);
       })
       .catch((err) => {

@@ -12,7 +12,7 @@
  */
 import { useMemo, useState } from "react";
 import { geoToSvg, type MapTransform } from "../../map/transform";
-import { mapBaseUrl } from "../../map/mapBase";
+// mapBaseUrl no longer used — base URLs come from the DTO directly (MAP-STAGE-SOURCES §B.6).
 import { usePanZoom } from "../../map/usePanZoom";
 import { maxScaleForBase, NO_INSETS } from "../../map/panClamp";
 import { useAppearance } from "../../app/settings";
@@ -62,7 +62,8 @@ export function MeetConvergenceMap({
   const t = useT();
   const { config: mapCfg } = useMapTransform();
   const transform = mapCfg?.transform ?? null;
-  const assetSlug = mapCfg?.assetSlug ?? "";
+  const mapBaseNight = mapCfg?.baseNightUrl ?? "";
+  const mapBaseDay = mapCfg?.baseDayUrl ?? "";
   const [baseNaturalW, setBaseNaturalW] = useState(0);
 
   const cw = transform?.canvas.width ?? 1000;
@@ -98,7 +99,7 @@ export function MeetConvergenceMap({
 
   const inv = 1 / view.scale; // keep markers + line weight a constant screen size at any zoom
   const pinScale = Math.min(inv, 1.6);
-  const base = mapBaseUrl(assetSlug, palette);
+  const base = palette === "day" ? mapBaseDay : mapBaseNight;
   const mx = meet?.[0] ?? cw / 2;
   const my = meet?.[1] ?? ch * 0.4;
 

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { useNavigate } from "react-router-dom";
 import { geoToSvg, type MapTransform, type StageGeo } from "./transform";
-import { mapBaseUrl } from "./mapBase";
+// mapBaseUrl is no longer used here — base raster URLs come from the DTO directly (MAP-STAGE-SOURCES §B.6).
 import { useAppearance } from "../app/settings";
 import { usePanZoom } from "./usePanZoom";
 import { maxScaleForBase, NO_INSETS, type Insets } from "./panClamp";
@@ -94,7 +94,8 @@ export function MapView({ festivalId }: Props): JSX.Element {
   const navigate = useNavigate();
   const tr = useT();
   const [t, setT] = useState<MapTransform | null>(null);
-  const [assetSlug, setAssetSlug] = useState<string | null>(null);
+  const [baseNightUrl, setBaseNightUrl] = useState("");
+  const [baseDayUrl, setBaseDayUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [mapUnavailable, setMapUnavailable] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
@@ -118,14 +119,16 @@ export function MapView({ festivalId }: Props): JSX.Element {
     if (!festivalId) {
       setMapUnavailable(true);
       setT(null);
-      setAssetSlug(null);
+      setBaseNightUrl("");
+      setBaseDayUrl("");
       return;
     }
     const ac = new AbortController();
     setMapUnavailable(false);
     setError(null);
     setT(null);
-    setAssetSlug(null);
+    setBaseNightUrl("");
+    setBaseDayUrl("");
 
     // API-first: D1 has the authoritative transform (13 stages for Belgium rev5).
     // Static files are a legacy build artefact (10 stages); they use venue-slug naming
@@ -145,7 +148,8 @@ export function MapView({ festivalId }: Props): JSX.Element {
         if (!dto || ac.signal.aborted) return;
         const mapT: MapTransform = dto.transform;
         setT(mapT);
-        setAssetSlug(dto.assetSlug ?? mapT.festival ?? null);
+        setBaseNightUrl(dto.baseNightUrl ?? "");
+        setBaseDayUrl(dto.baseDayUrl ?? "");
       })
       .catch((err) => {
         if (ac.signal.aborted) return;
@@ -320,10 +324,9 @@ export function MapView({ festivalId }: Props): JSX.Element {
 
   // Slim pre-rendered raster base (DEC-040), now label-free (DEC-050); the interactive layer below
   // is a separate vector overlay so stage names/markers stay crisp and tappable at any zoom.
-  // Use the assetSlug from the API (or transform.festival from static fallback) for raster base URL.
-  // This maps ULID-based festival IDs to the correct venue-slug raster files.
-  const resolvedSlug = assetSlug ?? t.festival ?? festivalId ?? "";
-  const base = mapBaseUrl(resolvedSlug, palette);
+  // Base raster URL comes directly from the DTO (D1 canonical, MAP-STAGE-SOURCES §B.6).
+  // Never derived from assetSlug — that slug ≠ the actual filename on Pages.
+  const base = palette === "day" ? baseDayUrl : baseNightUrl;
   const openProgramme = openStage ? stageProgrammeAt(sets, openStage.name, nowMs) : null;
   const openAtStage = openStage ? setsAtStage(sets, openStage.name) : [];
 
