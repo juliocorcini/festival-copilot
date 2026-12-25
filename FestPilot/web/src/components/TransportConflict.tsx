@@ -10,6 +10,7 @@ import { useLanguage } from "../app/settings";
 import { useT } from "../i18n";
 import type { PlanSlot } from "../domain/types";
 import type { TravelMatrix } from "../domain/types";
+import { timeToMs, formatTimeInTz } from "../domain/timezoneUtils";
 
 const MIN = 60_000;
 
@@ -149,62 +150,6 @@ export function calculateLastShowConflict(
     fullConflict,
     isSimulation: !hasPublishedDeadline,
   };
-}
-
-/** Default festival timezone (Tomorrowland Brasil 2027). */
-const DEFAULT_FESTIVAL_TZ = "America/Sao_Paulo";
-
-/**
- * Get the UTC offset in minutes for a timezone at a given instant.
- * Returns e.g. -180 for America/Sao_Paulo (UTC−3), +120 for Europe/Brussels (CEST).
- */
-function getTzOffsetMinutes(tz: string, at: Date): number {
-  const f = (zone: string): number => {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", hour12: false,
-    }).formatToParts(at);
-    const get = (type: string) => parseInt(parts.find((p) => p.type === type)!.value);
-    return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute"));
-  };
-  return Math.round((f(tz) - f("UTC")) / 60_000);
-}
-
-/** Advance a YYYY-MM-DD date string by one day. */
-function nextDay(dateStr: string): string {
-  const d = new Date(dateStr + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().split("T")[0]!;
-}
-
-/**
- * Parse HH:MM in the FESTIVAL timezone (not the device timezone).
- * Hours < 6 roll to the next calendar day (madrugada).
- *
- * This ensures a user in New York planning a São Paulo festival sees
- * "23:40 BRT" as 02:40 UTC, regardless of their device clock.
- */
-function timeToMs(hhmm: string, refDate: string, tz: string = DEFAULT_FESTIVAL_TZ): number | null {
-  const match = hhmm.match(/^(\d{1,2}):(\d{2})$/);
-  if (!match) return null;
-  const h = parseInt(match[1], 10);
-  const m = parseInt(match[2], 10);
-  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
-
-  const day = h < 6 ? nextDay(refDate) : refDate;
-  const refInstant = new Date(day + "T12:00:00Z");
-  const offsetMin = getTzOffsetMinutes(tz, refInstant);
-  const sign = offsetMin >= 0 ? "+" : "-";
-  const absMin = Math.abs(offsetMin);
-  const offsetStr = `${sign}${String(Math.floor(absMin / 60)).padStart(2, "0")}:${String(absMin % 60).padStart(2, "0")}`;
-
-  return new Date(`${day}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00${offsetStr}`).getTime();
-}
-
-/** Format an ISO timestamp as HH:MM in the festival timezone. */
-function formatTimeInTz(iso: string, tz: string = DEFAULT_FESTIVAL_TZ): string {
-  const dt = new Date(iso);
-  return dt.toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
 function formatMinutes(ms: number): string {

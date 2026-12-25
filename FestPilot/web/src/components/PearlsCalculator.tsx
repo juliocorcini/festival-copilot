@@ -9,15 +9,8 @@ import type { EditionKey } from "../domain/edition";
 import { useTrip } from "../data/useCompanion";
 import { useT, type MessageKey, type TranslateFn } from "../i18n";
 import { LastShowConflictPanel } from "./TransportConflict";
-
-export const QUICK_PRESETS = [40, 50, 60] as const;
-export const DAY_OPTIONS = [1, 3, 4] as const;
-export type DayOption = (typeof DAY_OPTIONS)[number];
-
-export interface DayBudget {
-  label: string;
-  amount: number | null;
-}
+import { QUICK_PRESETS, DAY_OPTIONS, presetTable, type DayOption, type DayBudget } from "../domain/pearlsUtils";
+export { QUICK_PRESETS, DAY_OPTIONS, type DayOption, type DayBudget } from "../domain/pearlsUtils";
 
 const DAY_LABEL_KEYS: Record<DayOption, MessageKey[]> = {
   1: ["trip.pearls.weekday.saturday"],
@@ -42,16 +35,6 @@ function initDayBudgets(
   }));
 }
 
-function presetTotal(perDay: number, days: number): number {
-  return perDay * days;
-}
-
-function presetTable(): { perDay: number; totals: Record<DayOption, number> }[] {
-  return QUICK_PRESETS.map((perDay) => ({
-    perDay,
-    totals: Object.fromEntries(DAY_OPTIONS.map((d) => [d, presetTotal(perDay, d)])) as Record<DayOption, number>,
-  }));
-}
 
 interface PearlsCalculatorProps {
   editionKey: EditionKey;
