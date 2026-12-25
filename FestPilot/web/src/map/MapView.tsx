@@ -90,11 +90,14 @@ function useMeasuredInsets(top: HTMLElement | null, bottom: HTMLElement | null):
   return insets;
 }
 
-export function MapView({ festivalId = "tomorrowland-deschorre" }: Props): JSX.Element {
+export function MapView({ festivalId }: Props): JSX.Element {
   const navigate = useNavigate();
   const tr = useT();
   const [t, setT] = useState<MapTransform | null>(null);
+  const [assetSlug, setAssetSlug] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [mapUnavailable, setMapUnavailable] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   const [outsideDismissed, setOutsideDismissed] = useState(() => sessionStorage.getItem("map-outside-dismissed") === "1");
   const { mode, setMode, palette } = useAppearance();
   const { lineup } = useLineup();
@@ -112,13 +115,45 @@ export function MapView({ festivalId = "tomorrowland-deschorre" }: Props): JSX.E
   const device = useDeviceLocation();
 
   useEffect(() => {
+    if (!festivalId) {
+      setMapUnavailable(true);
+      return;
+    }
     let alive = true;
-    fetch(`/maps/${festivalId}-transform.json`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`map ${festivalId} not found`))))
-      .then((data: MapTransform) => alive && setT(data))
-      .catch((e) => alive && setError(String(e.message ?? e)));
+    setMapUnavailable(false);
+    setError(null);
+    setT(null);
+
+    // Try the API first (returns transform + base URLs from D1).
+    // Fall back to static file if API unavailable (offline with cached assets).
+    const API_BASE = import.meta.env.VITE_API_URL ?? "";
+    fetch(`${API_BASE}/api/festivals/${festivalId}/map`)
+      .then((r) => {
+        if (r.status === 404) {
+          if (alive) setMapUnavailable(true);
+          return null;
+        }
+        if (!r.ok) return Promise.reject(new Error(`map API ${r.status}`));
+        return r.json();
+      })
+      .then((dto) => {
+        if (!dto || !alive) return;
+        const mapT: MapTransform = dto.transform;
+        if (alive) {
+          setT(mapT);
+          setAssetSlug(dto.assetSlug ?? mapT.festival ?? null);
+        }
+      })
+      .catch(() => {
+        // API failed — try static fallback for offline
+        if (!alive) return;
+        fetch(`/maps/${festivalId}-transform.json`)
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`map ${festivalId} not found`))))
+          .then((data: MapTransform) => alive && setT(data))
+          .catch((fallbackErr) => alive && setError(String(fallbackErr.message ?? fallbackErr)));
+      });
     return () => { alive = false; };
-  }, [festivalId]);
+  }, [festivalId, retryKey]);
 
   // A slow clock so "now playing" stays honest while the map is open.
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -255,12 +290,38 @@ export function MapView({ festivalId = "tomorrowland-deschorre" }: Props): JSX.E
   const inv = 1 / view.scale; // keep markers a constant screen size at any zoom
   const pinScale = Math.min(inv, 1.6); // …but don't let them balloon when zoomed all the way out
 
-  if (error) return <div className="map-msg">{tr("map.loadError", { error })}</div>;
+  if (mapUnavailable) {
+    return (
+      <div className="map-msg" data-testid="map-unavailable">
+        <span className="ms" style={{ fontSize: 48, color: "var(--muted)", display: "block", marginBottom: 12 }}>map</span>
+        <strong>{tr("map.unavailable")}</strong>
+        <p style={{ color: "var(--muted)", marginTop: 8 }}>{tr("map.unavailableHint")}</p>
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="map-msg" data-testid="map-error">
+        {tr("map.loadError", { error })}
+        <button
+          type="button"
+          className="btn-ghost"
+          style={{ marginTop: 12 }}
+          onClick={() => { setError(null); setT(null); setRetryKey((k) => k + 1); }}
+        >
+          {tr("map.retryLoad")}
+        </button>
+      </div>
+    );
+  }
   if (!t) return <div className="map-msg">{tr("map.loading")}</div>;
 
   // Slim pre-rendered raster base (DEC-040), now label-free (DEC-050); the interactive layer below
   // is a separate vector overlay so stage names/markers stay crisp and tappable at any zoom.
-  const base = mapBaseUrl(festivalId, palette);
+  // Use the assetSlug from the API (or transform.festival from static fallback) for raster base URL.
+  // This maps ULID-based festival IDs to the correct venue-slug raster files.
+  const resolvedSlug = assetSlug ?? t.festival ?? festivalId ?? "";
+  const base = mapBaseUrl(resolvedSlug, palette);
   const openProgramme = openStage ? stageProgrammeAt(sets, openStage.name, nowMs) : null;
   const openAtStage = openStage ? setsAtStage(sets, openStage.name) : [];
 

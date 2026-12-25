@@ -66,7 +66,16 @@ beforeEach(async () => {
     onboarding: { festivalId: "f1", weekendIds: ["w1"], dayKeys: ["FRIDAY"], completed: true },
     favorites: {}, plans: {},
   }));
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(transform) }));
+  // The new API-first flow fetches /api/festivals/:id/map → returns a DTO wrapping the transform.
+  const mapDto = {
+    festivalId: "f1",
+    assetSlug: "tomorrowland-deschorre",
+    baseNightUrl: "/maps/tomorrowland-deschorre.webp",
+    baseDayUrl: "/maps/tomorrowland-deschorre-day.webp",
+    revision: 1,
+    transform,
+  };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(mapDto) }));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -76,7 +85,7 @@ afterEach(() => {
 describe("MapView — interactive vector stage overlay (DEC-050 / R2.2)", () => {
   it("renders one tappable overlay node per stage, inside the SVG overlay (not the base)", async () => {
     const { MapView } = await import("./MapView");
-    render(<MemoryRouter><MapView /></MemoryRouter>);
+    render(<MemoryRouter><MapView festivalId="f1" /></MemoryRouter>);
 
     const main = await screen.findByRole("button", { name: /^MAINSTAGE/ });
     // The marker is a vector overlay node — inside <svg class="overlay">, not the raster <img>.
@@ -94,7 +103,7 @@ describe("MapView — interactive vector stage overlay (DEC-050 / R2.2)", () => 
 
   it("opens the stage info sheet on tap, with now-playing from the lineup", async () => {
     const { MapView } = await import("./MapView");
-    render(<MemoryRouter><MapView /></MemoryRouter>);
+    render(<MemoryRouter><MapView festivalId="f1" /></MemoryRouter>);
 
     const main = await screen.findByRole("button", { name: /^MAINSTAGE/ });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -108,7 +117,7 @@ describe("MapView — interactive vector stage overlay (DEC-050 / R2.2)", () => 
 
   it("does not open the sheet when the gesture is a drag, not a tap", async () => {
     const { MapView } = await import("./MapView");
-    render(<MemoryRouter><MapView /></MemoryRouter>);
+    render(<MemoryRouter><MapView festivalId="f1" /></MemoryRouter>);
 
     const main = await screen.findByRole("button", { name: /^MAINSTAGE/ });
     fireEvent.pointerDown(main, { clientX: 10, clientY: 10 });
@@ -120,7 +129,7 @@ describe("MapView — interactive vector stage overlay (DEC-050 / R2.2)", () => 
 describe("MapView — real presence + out-of-venue (DEC-051 / R2.3)", () => {
   it("shows an honest empty state and never invented friends when not in a squad", async () => {
     const { MapView } = await import("./MapView");
-    render(<MemoryRouter><MapView /></MemoryRouter>);
+    render(<MemoryRouter><MapView festivalId="f1" /></MemoryRouter>);
 
     // Wait for the map to load (stage overlay present), then assert the squad sheet is honestly empty.
     await screen.findByRole("button", { name: /^MAINSTAGE/ });

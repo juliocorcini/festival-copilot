@@ -348,6 +348,9 @@ const EN = {
 
   // Map
   "map.loadError": "Could not load the map: {error}",
+  "map.unavailable": "The festival map is not available yet.",
+  "map.unavailableHint": "When the map is ready, it will appear here automatically.",
+  "map.retryLoad": "Try again",
   "map.loading": "Loading map…",
   "map.stagesLive": "{count} stages · live",
   "map.stageLive": "{stage}, now playing {name}",
@@ -1575,6 +1578,9 @@ const PT: Partial<Record<MessageKey, string>> = {
   "plan.toastInserted": "{label} adicionado ao seu dia",
 
   "map.loadError": "Não foi possível carregar o mapa: {error}",
+  "map.unavailable": "O mapa do festival ainda não está disponível.",
+  "map.unavailableHint": "Quando o mapa estiver pronto, ele aparecerá aqui automaticamente.",
+  "map.retryLoad": "Tentar novamente",
   "map.loading": "Carregando mapa…",
   "map.stagesLive": "{count} palcos · ao vivo",
   "map.stageLive": "{stage}, tocando agora {name}",

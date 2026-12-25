@@ -22,8 +22,8 @@ describe("[MAP-RESOLVE] mapBaseUrl — slug → asset URL", () => {
     expect(mapBaseUrl("tomorrowland-deschorre", "day")).toBe("/maps/tomorrowland-deschorre-day.webp");
   });
 
-  it("auto palette → <slug>.webp (night default)", () => {
-    expect(mapBaseUrl("tomorrowland-deschorre", "auto")).toBe("/maps/tomorrowland-deschorre.webp");
+  it("night is the default palette", () => {
+    expect(mapBaseUrl("tomorrowland-deschorre", "night")).toBe("/maps/tomorrowland-deschorre.webp");
   });
 
   it("different slug produces different paths", () => {

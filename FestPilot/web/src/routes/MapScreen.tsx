@@ -1,11 +1,16 @@
+import { useActiveEdition } from "../data/companionStore";
+import { isApiEdition } from "../domain/edition";
 import { MapView } from "../map/MapView";
 
-/** Map tab. The map brings its own in-canvas chrome (topbar + sheet), so it renders
- * full-bleed in the content area above the bottom nav. Travel-time/POI land in Phase 3. */
+/** Map tab. Resolves the active edition's festival ID and passes it to MapView.
+ * Guide-only editions have no map → MapView renders the "unavailable" fallback. */
 export function MapScreen(): JSX.Element {
+  const { activeEditionKey } = useActiveEdition();
+  const festivalId = activeEditionKey && isApiEdition(activeEditionKey) ? activeEditionKey : undefined;
+
   return (
     <div className="screen-map">
-      <MapView festivalId="tomorrowland-deschorre" />
+      <MapView festivalId={festivalId} />
     </div>
   );
 }
