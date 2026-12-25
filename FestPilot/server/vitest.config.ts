@@ -10,4 +10,6 @@ export default defineConfig({
     include: ["test/**/*.test.ts"],
     setupFiles: ["test/setup.ts"],
   },
+  // Stub .html imports that Wrangler resolves at deploy time (type: Text rules).
+  assetsInclude: ["**/*.html"],
 });

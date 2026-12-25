@@ -44,6 +44,7 @@ import {
   readOnboardInput,
   updateFestivalMeta,
 } from "../ingest/festivals";
+import { PROTOTYPES } from "../prototypes";
 
 export const admin = new Hono<{ Bindings: Env }>();
 
@@ -212,6 +213,17 @@ admin.get("/guide-editions", async (c) => {
   const editions = await listGuideEditions(c.env.DB);
   c.header("Cache-Control", "no-store");
   return c.json({ editions });
+});
+
+// Serve prototype HTML files behind admin auth — no public access to draft content.
+admin.get("/prototypes/:id", (c) => {
+  const id = c.req.param("id");
+  const html = PROTOTYPES[id];
+  if (!html) return c.json({ error: "prototype not found (a or b)" }, 404);
+  c.header("Content-Type", "text/html; charset=utf-8");
+  c.header("Cache-Control", "no-store, no-cache, must-revalidate");
+  c.header("X-Robots-Tag", "noindex, nofollow");
+  return c.body(html);
 });
 
 // Admin guide preview — returns ALL articles including drafts (for Julio's review).
