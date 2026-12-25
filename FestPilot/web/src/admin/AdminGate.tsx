@@ -25,9 +25,12 @@ export function AdminGate(): JSX.Element {
   useEffect(() => {
     mounted.current = true;
     if (phase === "checking") {
-      pingAdmin()
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 8000);
+      pingAdmin(ac.signal)
         .then((ok) => mounted.current && setPhase(ok ? "authed" : "locked"))
-        .catch(() => mounted.current && setPhase("locked"));
+        .catch(() => mounted.current && setPhase("locked"))
+        .finally(() => clearTimeout(timer));
     }
     return () => {
       mounted.current = false;
