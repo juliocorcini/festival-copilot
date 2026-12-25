@@ -1,6 +1,6 @@
 # FestPilot — Project Status
 
-> Last updated: 2026-12-25 (**52 articles published, 6 drafts, 50/52 visual components (12 migrated to offline SVG), SHA `6433154`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **927 web unit + 363 server unit + 222 E2E = 1512 total, 0 failures, 0 effective skips**. Deploy guard: 3-layer protection with 26 regression tests + CI DRY_RUN.)
+> Last updated: 2026-12-25 (**52 articles published, 6 drafts, 50/52 visual components (12 migrated to offline SVG), SHA `cd7524d`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **955 web unit + 363 server unit + 222 E2E = 1540 total, 0 failures, 0 effective skips**. Deploy guard: 3-layer protection with 26 regression tests + CI DRY_RUN. QA-B final: pearlsUtils + timezoneUtils extracted, 51 real-import tests integrated.)
 
 ## Guide Visual Transformation (2026-12-25) — ✅ NEAR-COMPLETE (50/52)
 
