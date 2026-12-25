@@ -50,7 +50,7 @@ async function reachIntent(page) {
   await page.goto("/");
   await expect(page).toHaveURL(/onboarding/);
   await expect(page.locator("h1")).toContainText("Which festival", { timeout: 20_000 });
-  await page.locator(".ob-options .opt", { hasText: "Tomorrowland" }).click();
+  await page.locator(".ob-options .opt", { hasText: "Tomorrowland Belgium" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/onboarding\/start/);
   await expect(page.locator("h1")).toContainText("What would you like to do first", { timeout: 10_000 });
@@ -152,7 +152,7 @@ test.describe("[FP03-ENTRY] entry flow and independent paths", () => {
     expect(url1).toContain("next=");
 
     // Festival selection.
-    await page.locator(".ob-options .opt", { hasText: "Tomorrowland" }).click({ timeout: 20_000 });
+    await page.locator(".ob-options .opt", { hasText: "Tomorrowland Belgium" }).click({ timeout: 20_000 });
     await page.getByRole("button", { name: "Continue" }).click();
 
     // Intent screen still carries ?next= in the URL.
@@ -177,7 +177,7 @@ test.describe("[FP03-ENTRY] entry flow and independent paths", () => {
     await expect(page).toHaveURL(/onboarding.*next=/);
 
     // Festival → intent.
-    await page.locator(".ob-options .opt", { hasText: "Tomorrowland" }).click({ timeout: 20_000 });
+    await page.locator(".ob-options .opt", { hasText: "Tomorrowland Belgium" }).click({ timeout: 20_000 });
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page).toHaveURL(/onboarding\/start.*next=/);
 
