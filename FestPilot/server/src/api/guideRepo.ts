@@ -134,7 +134,20 @@ export interface PublicArticle {
   revision?: number;
   validUntil?: string | null;
   aliases: string[];
-  blocks: { heading?: { en: string; pt: string }; text: { en: string; pt: string } }[];
+  blocks: {
+    heading?: { en: string; pt: string };
+    text: { en: string; pt: string };
+    /** Admin-only: fragment kind (official|julio|community|historical|practical). */
+    kind?: string;
+    /** Admin-only: fragment review status (draft|review|approved|retired). */
+    status?: string;
+    /** Admin-only: per-fragment evidence IDs. */
+    sourceIds?: string[];
+    /** Admin-only: per-fragment expiration (null = permanent). */
+    validUntil?: string | null;
+    /** Admin-only: last verification timestamp. */
+    verifiedAt?: string | null;
+  }[];
   callout: { kind?: string; title: { en: string; pt: string }; text: { en: string; pt: string } } | null;
   pageContent: { en: string[]; pt: string[] } | null;
   sourceIds: string[];
@@ -722,10 +735,20 @@ export async function buildPublicCatalog(
     const artSourceIds: string[] = JSON.parse(a.sourceIdsJson || "[]");
     for (const id of artSourceIds) usedSourceIds.add(id);
 
-    const blocks = fragments.map((f) => ({
-      heading: f.headingEn || f.headingPt ? { en: f.headingEn ?? "", pt: f.headingPt ?? "" } : undefined,
-      text: { en: f.textEn, pt: f.textPt },
-    }));
+    const blocks = fragments.map((f) => {
+      const block: PublicArticle["blocks"][number] = {
+        heading: f.headingEn || f.headingPt ? { en: f.headingEn ?? "", pt: f.headingPt ?? "" } : undefined,
+        text: { en: f.textEn, pt: f.textPt },
+      };
+      if (!publicOnly) {
+        block.kind = f.kind;
+        block.status = f.status;
+        block.sourceIds = JSON.parse(f.sourceIdsJson || "[]");
+        block.validUntil = f.validUntil;
+        block.verifiedAt = f.verifiedAtUtc;
+      }
+      return block;
+    });
 
     const callout = a.calloutTextEn && a.calloutTextPt
       ? { kind: a.calloutKind ?? "tip", title: { en: a.calloutTitleEn ?? "", pt: a.calloutTitlePt ?? "" }, text: { en: a.calloutTextEn, pt: a.calloutTextPt } }
