@@ -231,8 +231,11 @@ admin.get("/prototypes/:id", (c) => {
 admin.get("/guides/:editionSlug", async (c) => {
   const editionSlug = c.req.param("editionSlug");
   const catalog = await buildPublicCatalog(c.env.DB, editionSlug, { includeAll: true });
-  if (!catalog) return c.json({ error: "guide edition not found" }, 404);
   c.header("Cache-Control", "no-store, no-cache, must-revalidate");
+  if (!catalog) {
+    // Edition exists as a festival but has no guide data yet — return empty catalog
+    return c.json({ categories: [], articles: [], sources: {} });
+  }
   return c.json(catalog);
 });
 
