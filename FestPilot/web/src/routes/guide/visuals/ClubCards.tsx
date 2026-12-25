@@ -1,3 +1,5 @@
+import { GuideIcon } from "./GuideIcon";
+
 /**
  * SP nightlife venue cards for the "clubs" article.
  *
@@ -69,7 +71,7 @@ export function ClubCards({ lang }: Props): JSX.Element {
             style={{ borderRadius: 12, padding: "12px 14px", borderLeft: `3px solid ${v.color}` }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-              <span className="ms" style={{ fontSize: 20, color: v.color }}>{v.icon}</span>
+              <GuideIcon name={v.icon} size={20} color={v.color} />
               <div>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>{v.name}</div>
                 <div style={{ fontSize: 11, color: "var(--muted)" }}>{lang === "pt" ? v.typePt : v.typeEn}</div>
@@ -83,7 +85,7 @@ export function ClubCards({ lang }: Props): JSX.Element {
       </div>
       <div className="glass" style={{ padding: "10px 14px", borderRadius: 10, marginTop: 8, borderLeft: "3px solid var(--accent)" }}>
         <p style={{ fontSize: 12, color: "var(--ink)", margin: 0, lineHeight: 1.5 }}>
-          <span className="ms" style={{ fontSize: 14, color: "var(--accent)", verticalAlign: "middle", marginRight: 4 }}>directions_car</span>
+          <GuideIcon name="directions_car" size={14} color="var(--accent)" style={{ marginRight: 4 }} />
           {lang === "pt"
             ? "Cheque o promoter, endereço e horário. Planeje a volta antes do último trem."
             : "Check the promoter, address and opening time. Plan the ride back before the last train."}

@@ -1,3 +1,5 @@
+import { GuideIcon } from "./GuideIcon";
+
 /**
  * Bar tab / comanda guide for the "tabs" article.
  *
@@ -60,7 +62,7 @@ export function BarTabGuide({ lang }: Props): JSX.Element {
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-                <span className="ms" style={{ fontSize: 18, color: "var(--accent)" }}>{s.icon}</span>
+                <GuideIcon name={s.icon} size={18} color="var(--accent)" />
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>
                   {lang === "pt" ? s.titlePt : s.titleEn}
                 </div>

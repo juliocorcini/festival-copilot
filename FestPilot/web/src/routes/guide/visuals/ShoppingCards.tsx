@@ -1,3 +1,5 @@
+import { GuideIcon } from "./GuideIcon";
+
 /**
  * Shopping options cards for the "shopping" article.
  *
@@ -74,7 +76,7 @@ export function ShoppingCards({ lang }: Props): JSX.Element {
             style={{ borderRadius: 12, padding: "12px 14px", borderLeft: `3px solid ${o.color}` }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-              <span className="ms" style={{ fontSize: 20, color: o.color }}>{o.icon}</span>
+              <GuideIcon name={o.icon} size={20} color={o.color} />
               <div>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>
                   {lang === "pt" ? o.namePt : o.nameEn}
@@ -85,7 +87,7 @@ export function ShoppingCards({ lang }: Props): JSX.Element {
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 4, marginLeft: 28 }}>
-              <span className="ms" style={{ fontSize: 14, color: o.color }}>tips_and_updates</span>
+              <GuideIcon name="tips_and_updates" size={14} color={o.color} />
               <span style={{ fontSize: 12, color: "var(--muted)", fontStyle: "italic" }}>
                 {lang === "pt" ? o.tipPt : o.tipEn}
               </span>
@@ -95,7 +97,7 @@ export function ShoppingCards({ lang }: Props): JSX.Element {
       </div>
       <div className="glass" style={{ padding: "10px 14px", borderRadius: 10, marginTop: 8, borderLeft: "3px solid var(--accent)" }}>
         <p style={{ fontSize: 12, color: "var(--ink)", margin: 0, lineHeight: 1.5 }}>
-          <span className="ms" style={{ fontSize: 14, color: "var(--accent)", verticalAlign: "middle", marginRight: 4 }}>translate</span>
+          <GuideIcon name="translate" size={14} color="var(--accent)" style={{ marginRight: 4 }} />
           {lang === "pt"
             ? "CEP = código postal. Retirada = pickup. Entrega = delivery."
             : "CEP means postcode. Retirada means pickup. Entrega means delivery."}

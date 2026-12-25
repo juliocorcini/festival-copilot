@@ -1,3 +1,5 @@
+import { GuideIcon } from "./GuideIcon";
+
 /**
  * Floripa week planner for the "floripa" article.
  *
@@ -60,7 +62,7 @@ export function FloripaPlanner({ lang }: Props): JSX.Element {
         {PLAN.map((p, i) => (
           <div key={i} className="glass" style={{ borderRadius: 12, padding: "12px 14px", borderLeft: `3px solid ${p.color}` }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-              <span className="ms" style={{ fontSize: 20, color: p.color }}>{p.icon}</span>
+              <GuideIcon name={p.icon} size={20} color={p.color} />
               <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>
                 {lang === "pt" ? p.titlePt : p.titleEn}
               </div>
@@ -73,7 +75,7 @@ export function FloripaPlanner({ lang }: Props): JSX.Element {
       </div>
       <div className="glass" style={{ padding: "10px 14px", borderRadius: 10, marginTop: 8, borderLeft: "3px solid var(--accent)" }}>
         <p style={{ fontSize: 12, color: "var(--ink)", margin: 0, lineHeight: 1.5, fontStyle: "italic" }}>
-          <span className="ms" style={{ fontSize: 14, color: "var(--accent)", verticalAlign: "middle", marginRight: 4 }}>thermostat</span>
+          <GuideIcon name="thermostat" size={14} color="var(--accent)" style={{ marginRight: 4 }} />
           {lang === "pt"
             ? "O mar em Floripa pode ser mais frio do que no Nordeste. Leve uma canga e protetor."
             : "The sea in Floripa can feel cooler than in the Northeast. Bring a towel and sunscreen."}

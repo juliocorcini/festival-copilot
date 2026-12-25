@@ -1,3 +1,5 @@
+import { GuideIcon } from "./GuideIcon";
+
 /**
  * Day itinerary for "day-one" and "day-two" articles.
  *
@@ -118,7 +120,7 @@ export function DayItinerary({ article, lang }: Props): JSX.Element {
             </div>
             <div className="glass" style={{ flex: 1, borderRadius: 12, padding: "10px 14px", marginBottom: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-                <span className="ms" style={{ fontSize: 18, color: day.color }}>{stop.icon}</span>
+                <GuideIcon name={stop.icon} size={18} color={day.color} />
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>
                   {lang === "pt" ? stop.namePt : stop.nameEn}
                 </div>
@@ -132,7 +134,7 @@ export function DayItinerary({ article, lang }: Props): JSX.Element {
       </div>
       <div className="glass" style={{ padding: "10px 14px", borderRadius: 10, marginTop: 4, borderLeft: `3px solid ${day.color}` }}>
         <p style={{ fontSize: 12, color: "var(--ink)", margin: 0, lineHeight: 1.5 }}>
-          <span className="ms" style={{ fontSize: 14, color: day.color, verticalAlign: "middle", marginRight: 4 }}>tips_and_updates</span>
+          <GuideIcon name="tips_and_updates" size={14} color={day.color} style={{ marginRight: 4 }} />
           {lang === "pt" ? day.tipPt : day.tipEn}
         </p>
       </div>

@@ -1,3 +1,5 @@
+import { GuideIcon } from "./GuideIcon";
+
 /**
  * Laroc venue highlight for the "laroc" article.
  *
@@ -16,9 +18,7 @@ export function LarocHighlight({ lang }: Props): JSX.Element {
         className="glass"
         style={{ borderRadius: 14, padding: "16px 14px", borderTop: "3px solid var(--accent)", textAlign: "center" }}
       >
-        <span className="ms" style={{ fontSize: 32, color: "var(--accent)", display: "block", marginBottom: 6 }}>
-          nightlife
-        </span>
+        <GuideIcon name="nightlife" size={32} color="var(--accent)" style={{ display: "block", marginBottom: 6 }} />
         <div style={{ fontSize: 18, fontWeight: 800, color: "var(--ink)", marginBottom: 2 }}>
           Laroc Valinhos
         </div>
@@ -76,7 +76,7 @@ export function LarocHighlight({ lang }: Props): JSX.Element {
 function InfoRow({ icon, textEn, textPt, lang }: { icon: string; textEn: string; textPt: string; lang: "en" | "pt" }): JSX.Element {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <span className="ms" style={{ fontSize: 18, color: "var(--accent)", flexShrink: 0 }}>{icon}</span>
+      <GuideIcon name={icon} size={18} color="var(--accent)" />
       <span style={{ fontSize: 13, color: "var(--ink)" }}>{lang === "pt" ? textPt : textEn}</span>
     </div>
   );
@@ -86,7 +86,7 @@ function AlsoCheckCard({ name, descEn, descPt, icon, lang }: { name: string; des
   return (
     <div className="glass" style={{ borderRadius: 10, padding: "10px 14px", borderLeft: "3px solid var(--muted)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span className="ms" style={{ fontSize: 18, color: "var(--muted)" }}>{icon}</span>
+        <GuideIcon name={icon} size={18} color="var(--muted)" />
         <div>
           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>{name}</div>
           <div style={{ fontSize: 12, color: "var(--muted)" }}>{lang === "pt" ? descPt : descEn}</div>

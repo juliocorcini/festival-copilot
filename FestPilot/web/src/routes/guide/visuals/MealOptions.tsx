@@ -38,7 +38,7 @@ const OPTIONS: MealOption[] = [
     color: "var(--accent)",
     features: [
       { en: "I liked the barbecue in 2024", pt: "Gostei do churrasco em 2024", kind: "pro" },
-      { en: "Check seating and serving times vs sets", pt: "⚠ Compare horário da janta com os shows", kind: "warn" },
+      { en: "Check seating and serving times vs sets", pt: "Compare horário da janta com os shows", kind: "warn" },
     ],
   },
   {
@@ -82,11 +82,9 @@ export function MealOptions({ lang }: Props): JSX.Element {
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 3, paddingLeft: 30 }}>
               {opt.features.map((f, j) => {
-                const rawText = lang === "pt" ? f.pt : f.en;
-                const isWarn = rawText.startsWith("⚠") || f.kind === "warn";
-                const text = rawText.replace(/^⚠\s*/, "");
-                const iconName = isWarn ? "warning" : f.kind === "pro" ? "check" : "remove";
-                const iconColor = isWarn ? "var(--accent)" : f.kind === "pro" ? "#2db6a6" : "var(--muted)";
+                const text = lang === "pt" ? f.pt : f.en;
+                const iconName = f.kind === "warn" ? "warning" : f.kind === "pro" ? "check" : "remove";
+                const iconColor = f.kind === "warn" ? "var(--accent)" : f.kind === "pro" ? "#2db6a6" : "var(--muted)";
                 return (
                   <div key={j} style={{ display: "flex", alignItems: "center", gap: 5 }}>
                     <span className="ms" style={{ fontSize: 13, color: iconColor }}>{iconName}</span>

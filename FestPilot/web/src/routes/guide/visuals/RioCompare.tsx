@@ -1,3 +1,5 @@
+import { GuideIcon } from "./GuideIcon";
+
 /**
  * Ipanema vs Copacabana comparison for the "rio" article.
  *
@@ -61,15 +63,15 @@ export function RioCompare({ lang }: Props): JSX.Element {
               </div>
             )}
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-              <span className="ms" style={{ fontSize: 22, color: opt.color }}>{opt.icon}</span>
+              <GuideIcon name={opt.icon} size={22} color={opt.color} />
               <div style={{ fontSize: 15, fontWeight: 800, color: "var(--ink)" }}>{opt.name}</div>
             </div>
             <div style={{ display: "flex", alignItems: "flex-start", gap: 4, marginLeft: 30, marginBottom: 4 }}>
-              <span className="ms" style={{ fontSize: 14, color: "#27ae60", flexShrink: 0 }}>add_circle</span>
+              <GuideIcon name="add_circle" size={14} color="#27ae60" />
               <span style={{ fontSize: 13, color: "var(--ink)", lineHeight: 1.4 }}>{lang === "pt" ? opt.proPt : opt.proEn}</span>
             </div>
             <div style={{ display: "flex", alignItems: "flex-start", gap: 4, marginLeft: 30 }}>
-              <span className="ms" style={{ fontSize: 14, color: "var(--muted)", flexShrink: 0 }}>do_not_disturb_on</span>
+              <GuideIcon name="do_not_disturb_on" size={14} color="var(--muted)" />
               <span style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.4 }}>{lang === "pt" ? opt.conPt : opt.conEn}</span>
             </div>
           </div>
@@ -77,7 +79,7 @@ export function RioCompare({ lang }: Props): JSX.Element {
       </div>
       <div className="glass" style={{ padding: "10px 14px", borderRadius: 10, marginTop: 8, borderLeft: "3px solid var(--accent)" }}>
         <p style={{ fontSize: 12, color: "var(--ink)", margin: 0, lineHeight: 1.5, fontStyle: "italic" }}>
-          <span className="ms" style={{ fontSize: 14, color: "var(--accent)", verticalAlign: "middle", marginRight: 4 }}>thermostat</span>
+          <GuideIcon name="thermostat" size={14} color="var(--accent)" style={{ marginRight: 4 }} />
           {lang === "pt"
             ? "O mar pode ser mais frio do que muitos esperam. Para água mais quente, considere o Nordeste."
             : "The ocean can feel cooler than expected. For warmer water, consider the Northeast."}

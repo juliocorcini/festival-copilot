@@ -1,3 +1,5 @@
+import { GuideIcon } from "./GuideIcon";
+
 /**
  * Beach comparison cards for the "beach" article.
  *
@@ -84,7 +86,7 @@ export function BeachCompare({ lang }: Props): JSX.Element {
             style={{ borderRadius: 12, padding: "12px 14px", borderLeft: `3px solid ${b.color}` }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-              <span className="ms" style={{ fontSize: 20, color: b.color }}>{b.icon}</span>
+              <GuideIcon name={b.icon} size={20} color={b.color} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>
                   {lang === "pt" ? b.namePt : b.nameEn}
@@ -98,7 +100,7 @@ export function BeachCompare({ lang }: Props): JSX.Element {
               {lang === "pt" ? b.forPt : b.forEn}
             </p>
             <div style={{ display: "flex", alignItems: "center", gap: 4, marginLeft: 28 }}>
-              <span className="ms" style={{ fontSize: 14, color: b.color }}>tips_and_updates</span>
+              <GuideIcon name="tips_and_updates" size={14} color={b.color} />
               <span style={{ fontSize: 12, color: "var(--muted)", fontStyle: "italic" }}>
                 {lang === "pt" ? b.tipPt : b.tipEn}
               </span>
@@ -108,7 +110,7 @@ export function BeachCompare({ lang }: Props): JSX.Element {
       </div>
       <div className="glass" style={{ padding: "10px 14px", borderRadius: 10, marginTop: 8, borderLeft: "3px solid var(--accent)" }}>
         <p style={{ fontSize: 12, color: "var(--ink)", margin: 0, lineHeight: 1.5 }}>
-          <span className="ms" style={{ fontSize: 14, color: "var(--accent)", verticalAlign: "middle", marginRight: 4 }}>schedule</span>
+          <GuideIcon name="schedule" size={14} color="var(--accent)" style={{ marginRight: 4 }} />
           {lang === "pt"
             ? "Deixe folga antes de um voo internacional. Dê uma noite ao litoral se puder."
             : "Leave a buffer before an international flight. Give the coast a night of its own."}

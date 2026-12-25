@@ -86,11 +86,6 @@ export function MeetupPlan({ lang }: Props): JSX.Element {
         ))}
       </div>
 
-      {/* Connecting line between A and B */}
-      <div style={{ display: "flex", justifyContent: "center", padding: "4px 0" }}>
-        <div style={{ width: 2, height: 0, background: "var(--border)" }} />
-      </div>
-
       {/* Tip */}
       <div
         className="glass"

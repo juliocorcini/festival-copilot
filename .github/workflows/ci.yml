@@ -34,4 +34,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test
-      - run: npm run build
+      - name: Build server (dry-run Worker bundle)
+        run: npm run build --workspace @festpilot/server
+      - name: Web build + guard (deploy mode, DRY_RUN)
+        run: DRY_RUN=1 npm run deploy
+        working-directory: FestPilot/web

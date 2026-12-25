@@ -1,3 +1,5 @@
+import { GuideIcon } from "./GuideIcon";
+
 /**
  * Pre-party meetup venue cards for the "preparty" article.
  *
@@ -56,7 +58,7 @@ export function MeetupCards({ lang }: Props): JSX.Element {
             style={{ borderRadius: 12, padding: "12px 14px", borderLeft: `3px solid ${s.color}` }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span className="ms" style={{ fontSize: 20, color: s.color }}>{s.icon}</span>
+              <GuideIcon name={s.icon} size={20} color={s.color} />
               <div>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>
                   {lang === "pt" ? s.namePt : s.nameEn}
@@ -71,7 +73,7 @@ export function MeetupCards({ lang }: Props): JSX.Element {
       </div>
       <div className="glass" style={{ padding: "10px 14px", borderRadius: 10, marginTop: 8, borderLeft: "3px solid var(--accent)" }}>
         <p style={{ fontSize: 12, color: "var(--ink)", margin: 0, lineHeight: 1.5 }}>
-          <span className="ms" style={{ fontSize: 14, color: "var(--accent)", verticalAlign: "middle", marginRight: 4 }}>tips_and_updates</span>
+          <GuideIcon name="tips_and_updates" size={14} color="var(--accent)" style={{ marginRight: 4 }} />
           {lang === "pt"
             ? "Pergunte sobre couvert, consumação mínima e contas separadas antes de levar a galera."
             : "Ask about cover charge, minimum spend and separate tabs before bringing the whole group."}

@@ -1,3 +1,5 @@
+import { GuideIcon } from "./GuideIcon";
+
 /**
  * Northeast destination cards for the "northeast" article.
  *
@@ -90,7 +92,7 @@ export function NortheastDestinations({ lang }: Props): JSX.Element {
             style={{ borderRadius: 12, padding: "12px 14px", borderLeft: `3px solid ${d.color}` }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-              <span className="ms" style={{ fontSize: 20, color: d.color }}>{d.icon}</span>
+              <GuideIcon name={d.icon} size={20} color={d.color} />
               <div style={{ flex: 1 }}>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>
                   {lang === "pt" ? d.namePt : d.nameEn}
@@ -102,7 +104,7 @@ export function NortheastDestinations({ lang }: Props): JSX.Element {
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 4, marginLeft: 28 }}>
-              <span className="ms" style={{ fontSize: 14, color: d.color }}>tips_and_updates</span>
+              <GuideIcon name="tips_and_updates" size={14} color={d.color} />
               <span style={{ fontSize: 12, color: "var(--muted)", fontStyle: "italic" }}>
                 {lang === "pt" ? d.tipPt : d.tipEn}
               </span>

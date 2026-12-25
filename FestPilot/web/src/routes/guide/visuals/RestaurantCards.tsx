@@ -1,3 +1,5 @@
+import { GuideIcon } from "./GuideIcon";
+
 /**
  * Restaurant/dining cards for the "dining" article.
  *
@@ -69,7 +71,7 @@ export function RestaurantCards({ lang }: Props): JSX.Element {
             style={{ borderRadius: 12, padding: "12px 14px", borderLeft: `3px solid ${r.color}` }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-              <span className="ms" style={{ fontSize: 20, color: r.color }}>{r.icon}</span>
+              <GuideIcon name={r.icon} size={20} color={r.color} />
               <div>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>{r.name}</div>
                 <div style={{ fontSize: 11, color: "var(--muted)" }}>{lang === "pt" ? r.typePt : r.typeEn}</div>

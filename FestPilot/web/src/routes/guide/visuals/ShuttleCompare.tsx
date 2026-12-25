@@ -40,7 +40,7 @@ const SHUTTLES: ShuttleOption[] = [
     features: [
       { en: "GRU Airport, Holiday Inn Anhembi, Campinas", pt: "Aeroporto GRU, Holiday Inn Anhembi, Campinas", kind: "pro" },
       { en: "Return on Monday, 3 May", pt: "Volta na segunda, 3 de maio", kind: "neutral" },
-      { en: "Check bag allowance", pt: "⚠ Confira o limite de bagagem", kind: "warn" },
+      { en: "Check bag allowance", pt: "Confira o limite de bagagem", kind: "warn" },
     ],
   },
   {
@@ -52,7 +52,7 @@ const SHUTTLES: ShuttleOption[] = [
     color: "var(--muted)",
     features: [
       { en: "Dedicated transport from SP and Itu", pt: "Transporte dedicado de SP e Itu", kind: "pro" },
-      { en: "Check transfers included in your package", pt: "⚠ Confira os traslados incluídos no seu pacote", kind: "warn" },
+      { en: "Check transfers included in your package", pt: "Confira os traslados incluídos no seu pacote", kind: "warn" },
     ],
   },
 ];
@@ -85,11 +85,9 @@ export function ShuttleCompare({ lang }: Props): JSX.Element {
 
             <div style={{ display: "flex", flexDirection: "column", gap: 3, paddingLeft: 30 }}>
               {opt.features.map((f, j) => {
-                const rawText = lang === "pt" ? f.pt : f.en;
-                const isWarn = rawText.startsWith("⚠") || f.kind === "warn";
-                const text = rawText.replace(/^⚠\s*/, "");
-                const iconName = isWarn ? "warning" : f.kind === "pro" ? "check" : "remove";
-                const iconColor = isWarn ? "var(--accent)" : f.kind === "pro" ? "#2db6a6" : "var(--muted)";
+                const text = lang === "pt" ? f.pt : f.en;
+                const iconName = f.kind === "warn" ? "warning" : f.kind === "pro" ? "check" : "remove";
+                const iconColor = f.kind === "warn" ? "var(--accent)" : f.kind === "pro" ? "#2db6a6" : "var(--muted)";
                 return (
                   <div key={j} style={{ display: "flex", alignItems: "center", gap: 5 }}>
                     <span className="ms" style={{ fontSize: 13, color: iconColor }}>{iconName}</span>
