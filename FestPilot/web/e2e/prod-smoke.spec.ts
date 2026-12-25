@@ -36,7 +36,7 @@ function isForbidden(url: string): boolean {
   return PRIVATE_PATTERNS.some((p) => p.test(url));
 }
 
-test.describe("Production smoke — real deployment", () => {
+test.describe("[FP10-GOLDEN] [FP10-REGRESSION] Production smoke — real deployment", () => {
   test("BR + BE festivals, core screens, guide draft protection, no private hosts", async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();

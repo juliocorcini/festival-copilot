@@ -120,7 +120,7 @@ export function buildNormalizedLineup(input: {
     event: input.event,
     uuid: input.uuid,
     timezone: TOMORROWLAND_TZ,
-    withTimetable: input.config.config.withTimetable === true,
+    withTimetable: input.config.config.withTimetable === true || performances.some((p) => p.startAt.getTime() > 0),
     weekends: normalizeWeekends(input.config),
     stages: normalizeStages(input.stages),
     performances,

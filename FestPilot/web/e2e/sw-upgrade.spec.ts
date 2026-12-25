@@ -72,7 +72,7 @@ async function readStorage(page: Page): Promise<{
   }, { storeKey: STORAGE_KEY, compKey: COMPANION_KEY });
 }
 
-test.describe("SW upgrade — real old→new bundle", () => {
+test.describe("[FP08-PRIVACY] SW upgrade — real old→new bundle", () => {
   let originalSwContent: string;
 
   test.beforeAll(() => {

@@ -180,6 +180,17 @@ const PUBLIC_STATUSES: ReviewStatus[] = ["approved"];
 // Edition
 // ---------------------------------------------------------------------------
 
+/** List all guide editions (admin selector). */
+export async function listGuideEditions(db: D1Database): Promise<GuideEdition[]> {
+  const rows = await db
+    .prepare("SELECT * FROM guide_edition ORDER BY updated_at_utc DESC")
+    .all<{ slug: string; origin: string; revision: number; source_hash: string | null; created_at_utc: string; updated_at_utc: string }>();
+  return (rows.results ?? []).map((r) => ({
+    slug: r.slug, origin: r.origin, revision: r.revision,
+    sourceHash: r.source_hash, createdAtUtc: r.created_at_utc, updatedAtUtc: r.updated_at_utc,
+  }));
+}
+
 export async function getGuideEdition(db: D1Database, slug: string): Promise<GuideEdition | null> {
   const row = await db
     .prepare("SELECT * FROM guide_edition WHERE slug = ?")

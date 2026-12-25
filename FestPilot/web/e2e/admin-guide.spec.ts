@@ -65,7 +65,7 @@ test.describe("[FP09-ADMIN] Admin Guide editorial screen", () => {
     await expect(guideLink).toHaveAttribute("href", "/admin/guide");
   });
 
-  test("Guide screen loads and shows article list with ≥50 articles", async ({ page }) => {
+  test("Guide screen loads with edition selector and exactly 58 canonical articles", async ({ page }) => {
     await page.goto("/admin/guide");
     await page.waitForLoadState("networkidle");
 
@@ -75,29 +75,34 @@ test.describe("[FP09-ADMIN] Admin Guide editorial screen", () => {
     // Preview warning banner
     await expect(page.getByText("PREVIEW — not published")).toBeVisible();
 
-    // Stats bar: at least 50 articles total
-    const totalText = page.locator("text=/Total.*\\d+/");
-    await expect(totalText).toBeVisible({ timeout: 10_000 });
-    const totalMatch = await totalText.textContent();
-    const count = parseInt(totalMatch?.match(/Total:\s*(\d+)/)?.[1] ?? "0", 10);
-    expect(count).toBeGreaterThanOrEqual(50);
+    // Edition selector present
+    const editionSelect = page.locator("select");
+    await expect(editionSelect).toBeVisible({ timeout: 5_000 });
+
+    // Stats bar: exactly 58 canonical articles (CAS fixtures excluded by default)
+    const canonicalText = page.locator("text=/Canonical.*\\d+/");
+    await expect(canonicalText).toBeVisible({ timeout: 10_000 });
+    const textContent = await canonicalText.textContent();
+    const count = parseInt(textContent?.match(/Canonical:\s*(\d+)/)?.[1] ?? "0", 10);
+    expect(count).toBe(58);
   });
 
   test("article detail panel shows bilingual content, status, and validity", async ({ page }) => {
     await page.goto("/admin/guide");
     await page.waitForLoadState("networkidle");
 
-    // Wait for articles to render
-    const articleItems = page.locator("[style*='cursor: pointer']");
-    await articleItems.first().waitFor({ state: "visible", timeout: 10_000 });
+    // Wait for edition to load and articles to render
+    const articleRows = page.locator("[data-testid^='guide-admin-row-']");
+    await articleRows.first().waitFor({ state: "visible", timeout: 15_000 });
 
     // Click first article
-    await articleItems.first().click();
+    await articleRows.first().click();
+    await page.waitForTimeout(500);
 
-    // Detail panel: slug, revision, category info
-    await expect(page.locator("text=Slug:").first()).toBeVisible({ timeout: 5_000 });
-    await expect(page.locator("text=Revision:").first()).toBeVisible();
-    await expect(page.locator("text=Category:").first()).toBeVisible();
+    // Detail panel: slug (in <code>), revision, category info
+    await expect(page.locator("code").first()).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator("text=/Revision:/").first()).toBeVisible();
+    await expect(page.locator("text=/Category:/").first()).toBeVisible();
 
     // Status badge
     const statusBadge = page.locator("text=/DRAFT|REVIEW|APPROVED/").first();
@@ -117,20 +122,20 @@ test.describe("[FP09-ADMIN] Admin Guide editorial screen", () => {
     await page.goto("/admin/guide");
     await page.waitForLoadState("networkidle");
 
-    const articleItems = page.locator("[style*='cursor: pointer']");
-    await articleItems.first().waitFor({ state: "visible", timeout: 10_000 });
-    const countBefore = await articleItems.count();
+    const articleRows = page.locator("[data-testid^='guide-admin-row-']");
+    await articleRows.first().waitFor({ state: "visible", timeout: 15_000 });
+    const countBefore = await articleRows.count();
 
     const searchInput = page.locator("input[type='search']");
     await searchInput.fill("visa");
     await page.waitForTimeout(500);
 
-    const countAfter = await articleItems.count();
+    const countAfter = await articleRows.count();
     expect(countAfter).toBeGreaterThanOrEqual(1);
     expect(countAfter).toBeLessThan(countBefore);
 
     // Filtered article should contain "visa"
-    const firstText = await articleItems.first().textContent();
+    const firstText = await articleRows.first().textContent();
     expect(firstText?.toLowerCase()).toContain("visa");
   });
 });
@@ -155,11 +160,12 @@ test.describe("[FP09-REVIEW] Authenticated guide preview in app", () => {
     const banner = page.getByTestId("guide-preview-banner");
     await expect(banner).toBeVisible({ timeout: 15_000 });
 
-    // Should have article links (all 64 including drafts)
+    // Should have article links (all 64 including drafts — 58 canonical + 6 CAS fixtures)
     const articleLinks = page.locator("[data-testid^='guide-article-']");
     await articleLinks.first().waitFor({ state: "visible", timeout: 15_000 });
     const count = await articleLinks.count();
-    expect(count).toBeGreaterThanOrEqual(50);
+    // The public guide app shows ALL articles from admin endpoint (including CAS fixtures)
+    expect(count).toBeGreaterThanOrEqual(58);
   });
 
   test("article detail shows preview banner and content blocks", async ({ page }) => {

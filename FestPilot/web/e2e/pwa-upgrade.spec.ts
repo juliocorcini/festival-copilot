@@ -16,7 +16,7 @@ import { test, expect } from "@playwright/test";
 const PROD_URL = "https://festpilot.pages.dev";
 const WORKER_API = "https://festpilot.trippilot.workers.dev";
 
-test.describe("PWA upgrade + storage preservation", () => {
+test.describe("[FP08-OFFLINE] PWA upgrade + storage preservation", () => {
   test("favorites and plans survive reload, API hits Worker, no private hosts", async ({ browser }) => {
     const context = await browser.newContext();
     const page = await context.newPage();

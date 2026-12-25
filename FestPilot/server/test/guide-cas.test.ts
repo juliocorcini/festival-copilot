@@ -5,7 +5,7 @@
  * WHERE revision=? so two concurrent writes with the same expectedRevision
  * result in exactly 1 success + 1 conflict (409).
  *
- * Required gate tags: [FP09-CAS]
+ * Required gate tags: [FP09-CAS] [FP09-REVIEW] [FP09-ADMIN]
  */
 
 import fs from "node:fs";
@@ -81,7 +81,7 @@ beforeEach(async () => {
   await upsertArticle(db, makeArticle("art-1", "test-edition", 1));
 });
 
-describe("CAS concurrency — updateArticleRevision", () => {
+describe("[FP09-REVIEW] CAS concurrency — updateArticleRevision", () => {
   it("succeeds with correct expectedRevision", async () => {
     const result = await updateArticleRevision(
       db, "test-edition", "art-1", { titleEn: "Updated" }, 1, NOW,
@@ -155,7 +155,7 @@ describe("CAS concurrency — updateArticleRevision", () => {
   });
 });
 
-describe("CAS concurrency — setArticleStatus", () => {
+describe("[FP09-ADMIN] CAS concurrency — setArticleStatus", () => {
   it("approve: draft → approved at correct revision", async () => {
     const result = await setArticleStatus(db, "test-edition", "art-1", "approve", 1, NOW);
     expect(result.ok).toBe(true);

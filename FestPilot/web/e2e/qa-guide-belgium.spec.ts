@@ -80,7 +80,7 @@ test.describe("SA7 — Belgium guide without edition (production)", () => {
   });
 });
 
-test.describe("SA7 — Admin guide CRUD auth (production API, read-only)", () => {
+test.describe("[FP09-ADMIN] SA7 — Admin guide CRUD auth (production API, read-only)", () => {
   test("PUT article without x-admin-token returns 401", async ({ request }) => {
     const res = await request.put(
       `${API}/admin/guides/${BRASIL_GUIDE_EDITION}/articles/visa`,

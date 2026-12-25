@@ -14,6 +14,7 @@ import {
 import { getFestivalMap, upsertFestivalMap, type FestivalMapInput } from "./repo";
 import {
   buildPublicCatalog,
+  listGuideEditions,
   setArticleStatus,
   updateArticleRevision,
   type ArticleRevisionPatch,
@@ -97,7 +98,8 @@ admin.patch("/festivals/:id", async (c) => {
 admin.post("/festivals/:id/ingest", async (c) => {
   const target = await getIngestTarget(c.env.DB, c.req.param("id"));
   if (!target) return c.json({ error: "no registered lineup source for this festival" }, 404);
-  const result = await ingestFestival(c.env, target);
+  const force = c.req.query("force") === "true";
+  const result = await ingestFestival(c.env, target, undefined, undefined, { force });
   return c.json(result);
 });
 
@@ -202,6 +204,13 @@ admin.post("/test/purge", async (c) => {
 admin.post("/ingest", async (c) => {
   const results = await ingestAllFestivals(c.env);
   return c.json({ results });
+});
+
+// List all guide editions (for admin edition selector).
+admin.get("/guide-editions", async (c) => {
+  const editions = await listGuideEditions(c.env.DB);
+  c.header("Cache-Control", "no-store");
+  return c.json({ editions });
 });
 
 // Admin guide preview — returns ALL articles including drafts (for Julio's review).

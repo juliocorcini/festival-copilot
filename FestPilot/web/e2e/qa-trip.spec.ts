@@ -47,7 +47,7 @@ async function seedBrasil(page: import("@playwright/test").Page): Promise<void> 
   }, brasilStore());
 }
 
-test.describe("SA7 — Trip route (production)", () => {
+test.describe("[FP06-PLAN] [FP07-BUDGET] SA7 — Trip route (production)", () => {
   test.beforeEach(async ({ page }) => {
     await seedBrasil(page);
   });

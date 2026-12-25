@@ -218,7 +218,8 @@ export async function ingestFestival(
   env: Env,
   target: IngestTarget,
   fetcher?: LineupFetcher,
-  idFactory: IdFactory = ulid
+  idFactory: IdFactory = ulid,
+  opts?: { force?: boolean },
 ): Promise<IngestResult> {
   const store = new D1LineupStore(env.DB, idFactory);
   return ingest({
@@ -226,6 +227,7 @@ export async function ingestFestival(
     store,
     pageUrl: target.pageUrl,
     festival: { name: target.name, slug: target.slug, timezone: target.timezone },
+    force: opts?.force,
   });
 }
 

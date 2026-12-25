@@ -71,7 +71,17 @@ const STATUS_BADGE: Record<string, { label: string; color: string }> = {
   approved: { label: "APPROVED", color: "#2a8" },
 };
 
+/** CAS test fixture slugs — excluded from canonical article counts and default view. */
+const CAS_FIXTURE_PREFIXES = ["cas-"];
+function isCasFixture(slug: string): boolean {
+  return CAS_FIXTURE_PREFIXES.some((p) => slug.startsWith(p));
+}
+
+interface EditionOption { slug: string; revision: number; updatedAtUtc: string }
+
 export function AdminGuideScreen(): JSX.Element {
+  const [editions, setEditions] = useState<EditionOption[]>([]);
+  const [edition, setEdition] = useState<string>("");
   const [catalog, setCatalog] = useState<GuideCatalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -80,10 +90,20 @@ export function AdminGuideScreen(): JSX.Element {
   const [lang, setLang] = useState<Lang>("en");
   const [busy, setBusy] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [showCas, setShowCas] = useState(false);
 
-  const edition = "tomorrowland-brasil-2027";
+  // Load available editions on mount
+  useEffect(() => {
+    adminGet<{ editions: { slug: string; revision: number; updatedAtUtc: string }[] }>("/guide-editions")
+      .then((data) => {
+        setEditions(data.editions);
+        if (data.editions.length > 0 && !edition) setEdition(data.editions[0].slug);
+      })
+      .catch(() => { /* editions fetch failed — user can type manually */ });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadCatalog = useCallback(async () => {
+    if (!edition) return;
     setLoading(true);
     setError(null);
     try {
@@ -104,26 +124,36 @@ export function AdminGuideScreen(): JSX.Element {
     return m;
   }, [catalog]);
 
+  // Separate canonical articles from CAS test fixtures
+  const canonicalArticles = useMemo(() =>
+    (catalog?.articles ?? []).filter((a) => !isCasFixture(a.slug)),
+  [catalog]);
+
+  const casArticles = useMemo(() =>
+    (catalog?.articles ?? []).filter((a) => isCasFixture(a.slug)),
+  [catalog]);
+
+  const displayArticles = showCas ? (catalog?.articles ?? []) : canonicalArticles;
+
   const filtered = useMemo(() => {
-    if (!catalog) return [];
     const q = search.toLowerCase().trim();
-    if (!q) return catalog.articles;
-    return catalog.articles.filter((a) =>
+    if (!q) return displayArticles;
+    return displayArticles.filter((a) =>
       a.title.en.toLowerCase().includes(q) ||
       a.title.pt.toLowerCase().includes(q) ||
       a.slug.includes(q) ||
       (a.keywords ?? "").toLowerCase().includes(q)
     );
-  }, [catalog, search]);
+  }, [displayArticles, search]);
 
   const statusCounts = useMemo(() => {
     const c = { draft: 0, review: 0, approved: 0, total: 0 };
-    for (const a of catalog?.articles ?? []) {
+    for (const a of canonicalArticles) {
       c.total++;
       if (a.status in c) (c as Record<string, number>)[a.status]++;
     }
     return c;
-  }, [catalog]);
+  }, [canonicalArticles]);
 
   const selected = useMemo(() => {
     if (!selectedSlug || !catalog) return null;
@@ -158,6 +188,7 @@ export function AdminGuideScreen(): JSX.Element {
     }
   };
 
+  if (!edition && !loading) return <AdminErrorState message="No guide editions found" />;
   if (loading) return <AdminLoading />;
   if (error) return <AdminErrorState message={error} />;
   if (!catalog) return <AdminErrorState message="No catalog data" />;
@@ -180,15 +211,33 @@ export function AdminGuideScreen(): JSX.Element {
         }
       />
 
-      {/* Stats bar */}
-      <div style={{ display: "flex", gap: 16, padding: "8px 0", fontSize: 13, color: "var(--ink-sub)" }}>
-        <span>Total: <b>{statusCounts.total}</b></span>
+      {/* Edition selector */}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+        <label style={{ fontSize: 13, fontWeight: 600 }}>Edition:</label>
+        <select
+          value={edition}
+          onChange={(e) => { setEdition(e.target.value); setSelectedSlug(null); }}
+          style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--glass)", color: "var(--ink)", fontSize: 13 }}
+        >
+          {editions.map((ed) => (
+            <option key={ed.slug} value={ed.slug}>{ed.slug} (rev {ed.revision})</option>
+          ))}
+        </select>
+        <label style={{ fontSize: 12, cursor: "pointer", color: "var(--ink-sub)" }}>
+          <input type="checkbox" checked={showCas} onChange={(e) => setShowCas(e.target.checked)} style={{ marginRight: 4 }} />
+          Show CAS fixtures ({casArticles.length})
+        </label>
+      </div>
+
+      {/* Stats bar — canonical articles only */}
+      <div style={{ display: "flex", gap: 16, padding: "8px 0", fontSize: 13, color: "var(--ink-sub)", flexWrap: "wrap" }}>
+        <span>Canonical: <b>{statusCounts.total}</b></span>
         <span style={{ color: "#888" }}>Draft: <b>{statusCounts.draft}</b></span>
         <span style={{ color: "#c8a020" }}>Review: <b>{statusCounts.review}</b></span>
         <span style={{ color: "#2a8" }}>Approved: <b>{statusCounts.approved}</b></span>
         <span>Categories: <b>{catalog.categories.length}</b></span>
         <span>Sources: <b>{Object.keys(catalog.sources).length}</b></span>
-        <span>Edition: <b>{catalog.edition}</b> rev {catalog.revision}</span>
+        {casArticles.length > 0 && <span style={{ color: "#666" }}>CAS fixtures: {casArticles.length}</span>}
       </div>
 
       {/* Search */}
@@ -217,6 +266,7 @@ export function AdminGuideScreen(): JSX.Element {
             return (
               <div
                 key={a.slug}
+                data-testid={`guide-admin-row-${a.slug}`}
                 onClick={() => setSelectedSlug(isSelected ? null : a.slug)}
                 style={{
                   padding: "10px 14px",

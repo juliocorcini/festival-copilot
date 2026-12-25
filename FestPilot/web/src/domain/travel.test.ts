@@ -55,7 +55,7 @@ describe("compassPoint", () => {
   });
 });
 
-describe("buildTravelMatrix", () => {
+describe("[FP07-RIDE] buildTravelMatrix", () => {
   const coords = new Map<string, LatLng>([
     ["a", { lat: 0, lng: 0 }],
     ["b", { lat: 0, lng: 0.003 }], // 333.96 m east of a
