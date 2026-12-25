@@ -234,8 +234,8 @@ test.describe("[FP09-REVIEW] Authenticated guide preview in app", () => {
     const detailBanner = detail.getByTestId("guide-preview-banner");
     await expect(detailBanner).toBeVisible();
 
-    // Title has real content
-    const title = detail.locator("h1");
+    // Title is in StackHeader (h1 above the detail view)
+    const title = page.locator("h1");
     await expect(title).toBeVisible();
     const titleText = await title.textContent();
     expect(titleText!.length).toBeGreaterThan(5);

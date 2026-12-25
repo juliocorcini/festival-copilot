@@ -211,7 +211,8 @@ test.describe("Guide public entry — 1 approved article", () => {
 
     const detail = page.getByTestId("guide-article-detail");
     await expect(detail).toBeVisible({ timeout: 10_000 });
-    await expect(detail.locator("h1")).toBeVisible();
+    // Article title is in StackHeader (h1 above .screen), verify it exists
+    await expect(page.locator("h1")).toBeVisible();
   });
 
   test("guide content renders in PT when language is Portuguese", async ({ page }) => {

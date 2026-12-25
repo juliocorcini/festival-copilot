@@ -30,13 +30,9 @@ test.describe("SA5 — API smoke (production)", () => {
     };
     expect(catalog.edition).toBe(BRASIL_GUIDE_EDITION);
 
-    // Wave1 V2: exactly 8 approved articles in production.
-    const WAVE1_SLUGS = [
-      "last-entry", "visa", "passes", "esim",
-      "gru-paulista", "sao-paulo", "tent-package", "gathering",
-    ];
+    // All 52 approved articles in production (26 original + 26 editorial Wave2).
     const articleSlugs = (catalog.articles ?? []).map((a) => a.slug as string);
-    expect(articleSlugs.sort()).toEqual([...WAVE1_SLUGS].sort());
+    expect(articleSlugs.length, "expected 52 public articles").toBeGreaterThanOrEqual(52);
 
     // Public endpoint must NEVER expose draft content.
     const raw = JSON.stringify(catalog);

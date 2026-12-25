@@ -22,7 +22,8 @@ test.describe("[FP05-LINK] guide deep link and navigation", () => {
 
     const detail = page.getByTestId("guide-article-detail");
     await expect(detail).toBeVisible();
-    await expect(detail.locator("h1")).toContainText("shuttle");
+    // Article title is in StackHeader (h1 outside .screen), not inside detail view
+    await expect(page.locator("h1")).toContainText("shuttle");
   });
 
   test("direct deep link to invalid slug shows not-found", async ({ page }) => {
@@ -129,7 +130,7 @@ test.describe("[FP05-LINK] guide deep link and navigation", () => {
 
     await page.reload();
     await expect(detail).toBeVisible();
-    await expect(detail.locator("h1")).toContainText("shuttle");
+    await expect(page.locator("h1")).toContainText("shuttle");
   });
 
   test("deep link in clean session without onboarding redirect", async ({ page }) => {
