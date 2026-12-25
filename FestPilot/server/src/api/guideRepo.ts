@@ -631,6 +631,14 @@ export type FragmentPatchResult =
  * Patch a single fragment identified by sort_order within an article.
  * Also bumps the parent article's revision via CAS (expectedRevision).
  *
+ * ATOMICITY:
+ * Both the fragment update and the article revision bump run in a single
+ * D1 batch (SQLite transaction). To prevent one succeeding without the other:
+ *   - fragUpdate includes an EXISTS check on the article at expectedRevision
+ *   - artBump includes an EXISTS check on the fragment at sort_order
+ * If either entity is missing or at wrong revision, BOTH match 0 rows.
+ * Pre-reads validate existence and status transitions before the batch.
+ *
  * Safety rules:
  * - Material content edits on an approved fragment auto-demote it to "review".
  * - Content edit + status=approved in same patch → rejected (invalid_transition).
@@ -656,6 +664,33 @@ export async function patchFragment(
     return { ok: false, reason: "invalid_transition" };
   }
 
+  // --- Pre-read: validate fragment exists and status transition is valid ---
+  const existing = await db.prepare(
+    "SELECT id, status FROM guide_fragment WHERE article_slug = ? AND edition_slug = ? AND sort_order = ?",
+  ).bind(articleSlug, editionSlug, sortOrder).first<{ id: string; status: string }>();
+
+  if (!existing) return { ok: false, reason: "not_found" };
+
+  const isStatusOnly = patch.status !== undefined && !touchesContent;
+
+  if (isStatusOnly) {
+    const validFromStatuses = (Object.entries(FRAGMENT_STATUS_TRANSITIONS) as [ReviewStatus, readonly ReviewStatus[]][])
+      .filter(([, targets]) => targets.includes(patch.status!))
+      .map(([from]) => from);
+    if (!validFromStatuses.includes(existing.status as ReviewStatus)) {
+      return { ok: false, reason: "invalid_transition" };
+    }
+  }
+
+  // --- Pre-read: validate article exists at expectedRevision ---
+  const article = await db.prepare(
+    "SELECT revision FROM guide_article WHERE slug = ? AND edition_slug = ?",
+  ).bind(articleSlug, editionSlug).first<{ revision: number }>();
+
+  if (!article) return { ok: false, reason: "not_found" };
+  if (article.revision !== expectedRevision) return { ok: false, reason: "conflict" };
+
+  // --- Build fragment SET clause ---
   const sets: string[] = [];
   const binds: unknown[] = [];
 
@@ -672,8 +707,6 @@ export async function patchFragment(
   // Explicit status change — overrides auto-demote (but content+approved is already rejected above).
   if (patch.status !== undefined) {
     if (touchesContent) {
-      // Content edit + explicit non-approved status: use the explicit status.
-      // Replace the CASE expression we just added.
       sets[sets.length - 1] = "status = ?";
       binds.push(patch.status);
     } else {
@@ -684,46 +717,39 @@ export async function patchFragment(
 
   if (sets.length === 0) return { ok: false, reason: "not_found" };
 
-  const isStatusOnly = patch.status !== undefined && !touchesContent;
-
-  // For status-only: validate the transition using a WHERE clause on current status.
-  let fragWhere = "article_slug = ? AND edition_slug = ? AND sort_order = ?";
-  const fragWhereBinds: unknown[] = [articleSlug, editionSlug, sortOrder];
-
-  if (isStatusOnly) {
-    const allowedFrom = FRAGMENT_STATUS_TRANSITIONS[patch.status!];
-    if (!allowedFrom || allowedFrom.length === 0) {
-      return { ok: false, reason: "invalid_transition" };
-    }
-    // Look up which statuses can transition TO the requested status.
-    const validFromStatuses = (Object.entries(FRAGMENT_STATUS_TRANSITIONS) as [ReviewStatus, readonly ReviewStatus[]][])
-      .filter(([, targets]) => targets.includes(patch.status!))
-      .map(([from]) => from);
-    if (validFromStatuses.length > 0) {
-      fragWhere += ` AND status IN (${validFromStatuses.map(() => "?").join(",")})`;
-      fragWhereBinds.push(...validFromStatuses);
-    }
-  }
-
+  // --- Build atomic batch: cross-reference guards prevent partial commits ---
+  // fragUpdate: also check article is at expectedRevision (prevents fragment
+  // change if article CAS would fail).
   const fragUpdate = db.prepare(
-    `UPDATE guide_fragment SET ${sets.join(", ")} WHERE ${fragWhere}`,
-  ).bind(...binds, ...fragWhereBinds);
+    `UPDATE guide_fragment SET ${sets.join(", ")}
+     WHERE article_slug = ? AND edition_slug = ? AND sort_order = ?
+       AND EXISTS (SELECT 1 FROM guide_article
+                   WHERE slug = ? AND edition_slug = ? AND revision = ?)`,
+  ).bind(...binds, articleSlug, editionSlug, sortOrder, articleSlug, editionSlug, expectedRevision);
 
+  // artBump: also check fragment exists at sort_order (prevents article bump
+  // if fragment doesn't exist or was deleted concurrently).
   const artBumpSql = isStatusOnly
     ? `UPDATE guide_article SET revision = revision + 1, updated_at_utc = ?
-       WHERE slug = ? AND edition_slug = ? AND revision = ?`
+       WHERE slug = ? AND edition_slug = ? AND revision = ?
+         AND EXISTS (SELECT 1 FROM guide_fragment
+                     WHERE article_slug = ? AND edition_slug = ? AND sort_order = ?)`
     : `UPDATE guide_article SET revision = revision + 1, updated_at_utc = ?,
-       summary_status = CASE WHEN summary_status = 'approved' THEN 'review' ELSE summary_status END
-       WHERE slug = ? AND edition_slug = ? AND revision = ?`;
-  const artBump = db.prepare(artBumpSql).bind(nowIso, articleSlug, editionSlug, expectedRevision);
+         summary_status = CASE WHEN summary_status = 'approved' THEN 'review' ELSE summary_status END
+       WHERE slug = ? AND edition_slug = ? AND revision = ?
+         AND EXISTS (SELECT 1 FROM guide_fragment
+                     WHERE article_slug = ? AND edition_slug = ? AND sort_order = ?)`;
+  const artBump = db.prepare(artBumpSql).bind(
+    nowIso, articleSlug, editionSlug, expectedRevision, articleSlug, editionSlug, sortOrder,
+  );
 
   const [fragRes, artRes] = await db.batch([fragUpdate, artBump]);
+
   if (!artRes.meta.changes || artRes.meta.changes === 0) {
     return { ok: false, reason: "conflict" };
   }
   if (!fragRes.meta.changes || fragRes.meta.changes === 0) {
-    // Could be not_found OR invalid transition (WHERE status check failed).
-    return { ok: false, reason: isStatusOnly ? "invalid_transition" : "not_found" };
+    return { ok: false, reason: "conflict" };
   }
   return { ok: true, revision: expectedRevision + 1 };
 }

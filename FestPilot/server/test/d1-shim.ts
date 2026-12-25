@@ -64,9 +64,10 @@ class ShimStatement {
     return { success: true, meta: { changes: this.db.getRowsModified() } };
   }
 
-  /** Used by batch(); sql.js is synchronous. */
-  execSync(): void {
+  /** Used by batch(); sql.js is synchronous. Returns rows modified. */
+  execSync(): number {
     this.db.run(this.sql, this.args);
+    return this.db.getRowsModified();
   }
 }
 
@@ -79,14 +80,18 @@ class ShimD1 {
 
   async batch(stmts: ShimStatement[]): Promise<Array<{ success: boolean; meta: Record<string, unknown> }>> {
     this.db.run("BEGIN");
+    const results: Array<{ success: boolean; meta: Record<string, unknown> }> = [];
     try {
-      for (const s of stmts) s.execSync();
+      for (const s of stmts) {
+        const changes = s.execSync();
+        results.push({ success: true, meta: { changes } });
+      }
       this.db.run("COMMIT");
     } catch (e) {
       this.db.run("ROLLBACK");
       throw e;
     }
-    return stmts.map(() => ({ success: true, meta: {} }));
+    return results;
   }
 }
 
