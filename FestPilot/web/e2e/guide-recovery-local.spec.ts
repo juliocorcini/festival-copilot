@@ -227,14 +227,40 @@ test.describe("Guide recovery — 401 admin token", () => {
       state,
     );
 
-    // Intercept the admin guide endpoint: delay the 401 by 2s so we have time
-    // to set a new token BEFORE the 401 handler reads localStorage.
+    // Route handler: 1st admin request (old token) → delayed 401.
+    // 2nd admin request (React re-renders with the new token) → 200 with valid data.
+    // This prevents the second cycle from clearing the new token via its own 401.
+    let adminCallCount = 0;
     await page.route("**/admin/guides/**", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      await route.fulfill({ status: 401, body: "Unauthorized" });
+      adminCallCount++;
+      if (adminCallCount === 1) {
+        // Delay the 401 so page.evaluate can set the new token before the handler runs
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        await route.fulfill({ status: 401, body: "Unauthorized" });
+      } else {
+        // Second request (with "brand-new-token") → valid admin response
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            edition: FESTIVAL_BRASIL_SLUG,
+            revision: 1,
+            categories: [],
+            articles: [
+              {
+                slug: "mock-article",
+                title: { en: "Mock", pt: "Mock" },
+                summaryStatus: "approved",
+                blocks: [],
+              },
+            ],
+            sources: {},
+          }),
+        });
+      }
     });
 
-    // Navigate — the admin fetch starts but won't resolve for 2s
+    // Navigate — the first admin fetch starts but won't resolve for 2s
     await page.goto(`/f/${FESTIVAL_BRASIL_SLUG}/guide`);
 
     // Set a new token while the old request is still in-flight
@@ -242,10 +268,12 @@ test.describe("Guide recovery — 401 admin token", () => {
       localStorage.setItem("fp.admin.token.v1", "brand-new-token");
     });
 
-    // Wait for the delayed 401 to arrive and the fallback to complete
-    await page.waitForTimeout(5000);
+    // Wait for both fetch cycles to complete:
+    // 1) delayed 401 → handler sees "brand-new-token" ≠ "old-token-will-401" → doesn't remove
+    // 2) React re-renders, fetches with "brand-new-token" → 200 from route handler
+    await page.waitForTimeout(6000);
 
-    // The NEW token should NOT have been cleared (401 was for "old-token-will-401")
+    // The NEW token should survive — it was never the token that got 401'd
     const tokenAfter = await page.evaluate(() =>
       localStorage.getItem("fp.admin.token.v1"),
     );
