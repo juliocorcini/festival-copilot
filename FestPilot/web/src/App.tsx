@@ -11,6 +11,7 @@ import { Toaster } from "./ui/Toaster";
 import { ReminderScheduler } from "./app/ReminderScheduler";
 import { PassivePresencePublisher } from "./app/PassivePresencePublisher";
 import { GlobalPingBanner } from "./app/GlobalPingBanner";
+import { HtmlLangSync } from "./app/HtmlLangSync";
 import { RequireOnboarding } from "./app/RequireOnboarding";
 import { StackLayout } from "./app/StackLayout";
 import { GuideLayout } from "./app/GuideLayout";
@@ -92,6 +93,7 @@ export function App(): JSX.Element {
       <ReminderScheduler />
       <PassivePresencePublisher />
       <GlobalPingBanner />
+      <HtmlLangSync />
       <Routes>
         {/* Onboarding: festival selection → intent → optional music flow */}
         <Route path="/onboarding" element={<OnboardingScreen />} />

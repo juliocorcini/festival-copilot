@@ -130,7 +130,8 @@ test.describe("[FP03-ENTRY] entry flow and independent paths", () => {
     // Click article → content renders.
     await articleLink.click();
     await expect(page).toHaveURL(/\/f\/test-festival\/guide\/getting-started/);
-    await expect(page.locator(".screen h1")).toContainText("Getting started", { timeout: 10_000 });
+    // Article title is in StackHeader (h1), not inside .screen.
+    await expect(page.locator("h1")).toContainText("Getting started", { timeout: 10_000 });
   });
 
   test("[FP03-ENTRY] guide invalid slug shows localized recovery", async ({ page }) => {

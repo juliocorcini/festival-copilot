@@ -22,6 +22,7 @@ import { useGuide } from "../../data/useGuide";
 import { useOnboarding } from "../../data/localStore";
 import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../domain/guide";
 import { useEditionProgress } from "../../data/companionStore";
+import { useGuideFocusRestore } from "./useGuideFocusRestore";
 import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
 import {
   VISUAL_SLUGS, TemperatureTable, BrazilSchematicMap, MetroDiagram,
@@ -86,6 +87,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const { onboarding } = useOnboarding();
   const { progress } = useEditionProgress(`guide:${slug}`);
   const showSetupBanner = !onboarding?.completed;
+  const { onArticleClick } = useGuideFocusRestore();
 
   // Persist phase, query, scroll via sessionStorage
   const [activePhase, setActivePhase] = useState<string>(() => {
@@ -312,7 +314,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
               <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>
                 {t("guide.searchResults")} ({searchArticles!.length})
               </h2>
-              <ArticleList articles={searchArticles!} slug={slug} lang={lang} />
+              <ArticleList articles={searchArticles!} slug={slug} lang={lang} onArticleClick={onArticleClick} />
             </div>
           ) : (
             <div className="state" style={{ paddingTop: 32 }} data-testid="guide-no-results" aria-live="polite">
@@ -354,7 +356,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                     <h2 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>
                       {savedSlugs.length > 0 ? t("guide.saved") : t("guide.featured")}
                     </h2>
-                    <ArticleList articles={featured} slug={slug} lang={lang} />
+                    <ArticleList articles={featured} slug={slug} lang={lang} onArticleClick={onArticleClick} />
                   </div>
                 )}
                 {/* All phases with sub-categories */}
@@ -368,7 +370,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                         {t(phase.labelKey as Parameters<typeof t>[0])}
                         <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>({phaseArts.length})</span>
                       </h2>
-                      <ArticleList articles={phaseArts.slice(0, 3)} slug={slug} lang={lang} />
+                      <ArticleList articles={phaseArts.slice(0, 3)} slug={slug} lang={lang} onArticleClick={onArticleClick} />
                       {phaseArts.length > 3 && (
                         <button
                           className="btn btn-ghost btn-sm"
@@ -394,7 +396,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                       <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
                         {cat ? (cat.name[lang] || cat.name.en) : catId}
                       </h2>
-                      <ArticleList articles={catArticles} slug={slug} lang={lang} />
+                      <ArticleList articles={catArticles} slug={slug} lang={lang} onArticleClick={onArticleClick} />
                     </div>
                   );
                 })}
@@ -444,7 +446,7 @@ function PhaseTab({ id, active, onClick, icon, label }: { id?: string; active: b
 // Article list component
 // ---------------------------------------------------------------------------
 
-function ArticleList({ articles, slug, lang }: { articles: GuideArticle[]; slug: string; lang: "en" | "pt" }): JSX.Element {
+function ArticleList({ articles, slug, lang, onArticleClick }: { articles: GuideArticle[]; slug: string; lang: "en" | "pt"; onArticleClick?: (slug: string) => void }): JSX.Element {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
       {articles.map((a) => {
@@ -453,6 +455,7 @@ function ArticleList({ articles, slug, lang }: { articles: GuideArticle[]; slug:
           <Link
             key={a.slug}
             to={`/f/${slug}/guide/${a.slug}`}
+            onClick={onArticleClick ? () => onArticleClick(a.slug) : undefined}
             style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--border)", minHeight: 44 }}
             data-testid={`guide-article-${a.slug}`}
           >
