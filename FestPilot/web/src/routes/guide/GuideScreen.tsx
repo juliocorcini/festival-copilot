@@ -31,6 +31,14 @@ import {
   SafetyTips, ComfortCompare, EntryTimes, VisaCheck, PassCompare,
   EsimSetup, AtmGuide, TransportCompare, AreaCompare, TentCompare,
   CampingTips, NeighborhoodCards, GatheringHighlight,
+  // Wave 3 — QA-SW
+  BeachCompare, RioCompare, FloripaPlanner, NortheastDestinations,
+  ClubCards, LarocHighlight, MeetupCards, BarTabGuide,
+  DayItinerary, RestaurantCards, FoodCards, ShoppingCards,
+  // Wave 4 — QA-A
+  AirportCompare, CghRailDiagram, ShuttleCompare, StayCompare,
+  DistanceCompare, ArrivalTimeline, GateChecklist, MealOptions,
+  PearlsSteps, MeetupPlan, EmergencyCards,
 } from "./visuals";
 
 // ---------------------------------------------------------------------------
@@ -608,6 +616,32 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
               {articleSlug === "pitch" && <CampingTips lang={lang} />}
               {articleSlug === "sao-paulo" && <NeighborhoodCards lang={lang} />}
               {articleSlug === "gathering" && <GatheringHighlight lang={lang} />}
+              {/* Wave 3 — QA-SW visuals */}
+              {articleSlug === "beach" && <BeachCompare lang={lang} />}
+              {articleSlug === "rio" && <RioCompare lang={lang} />}
+              {articleSlug === "floripa" && <FloripaPlanner lang={lang} />}
+              {articleSlug === "northeast" && <NortheastDestinations lang={lang} />}
+              {articleSlug === "clubs" && <ClubCards lang={lang} />}
+              {articleSlug === "laroc" && <LarocHighlight lang={lang} />}
+              {articleSlug === "preparty" && <MeetupCards lang={lang} />}
+              {articleSlug === "tabs" && <BarTabGuide lang={lang} />}
+              {articleSlug === "day-one" && <DayItinerary article="day-one" lang={lang} />}
+              {articleSlug === "day-two" && <DayItinerary article="day-two" lang={lang} />}
+              {articleSlug === "dining" && <RestaurantCards lang={lang} />}
+              {articleSlug === "food" && <FoodCards lang={lang} />}
+              {articleSlug === "shopping" && <ShoppingCards lang={lang} />}
+              {/* Wave 4 — QA-A visuals */}
+              {articleSlug === "airport" && <AirportCompare lang={lang} />}
+              {articleSlug === "cgh-rail" && <CghRailDiagram lang={lang} />}
+              {articleSlug === "shuttle" && <ShuttleCompare lang={lang} />}
+              {articleSlug === "stay" && <StayCompare lang={lang} />}
+              {articleSlug === "vcp" && <DistanceCompare lang={lang} />}
+              {articleSlug === "camp-arrival" && <ArrivalTimeline lang={lang} />}
+              {articleSlug === "allowed" && <GateChecklist lang={lang} />}
+              {articleSlug === "meals" && <MealOptions lang={lang} />}
+              {articleSlug === "pearls" && <PearlsSteps lang={lang} />}
+              {articleSlug === "meetup" && <MeetupPlan lang={lang} />}
+              {articleSlug === "help" && <EmergencyCards lang={lang} />}
             </div>
           )}
 

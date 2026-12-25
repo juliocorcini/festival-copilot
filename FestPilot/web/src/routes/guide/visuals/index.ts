@@ -36,32 +36,44 @@ export { GatheringHighlight } from "./GatheringHighlight";
 
 export type { RouteType } from "./MetroDiagram";
 
-/** Slugs that have dedicated visual components — 26/26 articles. */
+// Wave 3 — QA-SW: Explore + SP visuals (13 articles, 12 components)
+export { BeachCompare } from "./BeachCompare";
+export { RioCompare } from "./RioCompare";
+export { FloripaPlanner } from "./FloripaPlanner";
+export { NortheastDestinations } from "./NortheastDestinations";
+export { ClubCards } from "./ClubCards";
+export { LarocHighlight } from "./LarocHighlight";
+export { MeetupCards } from "./MeetupCards";
+export { BarTabGuide } from "./BarTabGuide";
+export { DayItinerary } from "./DayItinerary";
+export { RestaurantCards } from "./RestaurantCards";
+export { FoodCards } from "./FoodCards";
+export { ShoppingCards } from "./ShoppingCards";
+
+// Wave 4 — QA-A: Transit + camping + services (11 articles)
+export { AirportCompare } from "./AirportCompare";
+export { CghRailDiagram } from "./CghRailDiagram";
+export { ShuttleCompare } from "./ShuttleCompare";
+export { StayCompare } from "./StayCompare";
+export { DistanceCompare } from "./DistanceCompare";
+export { ArrivalTimeline } from "./ArrivalTimeline";
+export { GateChecklist } from "./GateChecklist";
+export { MealOptions } from "./MealOptions";
+export { PearlsSteps } from "./PearlsSteps";
+export { MeetupPlan } from "./MeetupPlan";
+export { EmergencyCards } from "./EmergencyCards";
+
+/** Slugs that have dedicated visual components — 50/52 articles. */
 export const VISUAL_SLUGS = new Set([
-  "temperatures",
-  "location",
-  "gru-paulista",
-  "luz-transfer",
-  "phrases",
-  "packing",
-  "plugs",
-  "offline",
-  "weather",
-  "cards",
-  "social",
-  "personalize",
-  "metro-app",
-  "luz-safety",
-  "comfort",
-  "last-entry",
-  "visa",
-  "passes",
-  "esim",
-  "atm",
-  "hotel-area",
-  "car",
-  "sao-paulo",
-  "tent-package",
-  "pitch",
-  "gathering",
+  // Wave 1-2 (original 26)
+  "temperatures", "location", "gru-paulista", "luz-transfer", "phrases",
+  "packing", "plugs", "offline", "weather", "cards", "social", "personalize",
+  "metro-app", "luz-safety", "comfort", "last-entry", "visa", "passes",
+  "esim", "atm", "hotel-area", "car", "sao-paulo", "tent-package", "pitch", "gathering",
+  // Wave 3 — QA-SW (13 articles)
+  "beach", "rio", "floripa", "northeast", "clubs", "laroc", "preparty", "tabs",
+  "day-one", "day-two", "dining", "food", "shopping",
+  // Wave 4 — QA-A (11 articles)
+  "airport", "cgh-rail", "shuttle", "stay", "vcp", "camp-arrival",
+  "allowed", "meals", "pearls", "meetup", "help",
 ]);
