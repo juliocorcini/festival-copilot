@@ -4,10 +4,18 @@
  * guard and the auto-join flag are unit-tested without a router.
  */
 
-/** Only allow same-origin app paths (blocks open-redirect via `//host` or absolute URLs). */
+/**
+ * Only allow same-origin app paths that represent a genuine deep link (blocks open-redirect
+ * via `//host` or absolute URLs). Rejects root "/" and bare query-only paths — those are
+ * stale "where were you going?" defaults, not real deep links. A genuine deep link has at
+ * least one path segment after the leading slash (e.g. /j/TOKEN, /squad/join/xyz, /f/.../guide).
+ */
 export function safeNext(raw: string | null): string | null {
   if (!raw) return null;
   if (!raw.startsWith("/") || raw.startsWith("//")) return null;
+  // Reject root path and paths with only query params — not genuine deep links
+  const pathOnly = raw.split("?")[0];
+  if (pathOnly === "/" || pathOnly === "") return null;
   return raw;
 }
 

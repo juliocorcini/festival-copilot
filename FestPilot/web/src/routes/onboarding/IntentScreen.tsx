@@ -42,11 +42,11 @@ export function IntentScreen(): JSX.Element {
     return <></>;
   }
 
-  // Resolve a deep link captured before onboarding (e.g. /j/:token).
-  // safeNext returns null when there's no deep link — NOT "/" like resolveOnboardingNext.
+  // Resolve a genuine deep link captured before onboarding (e.g. /j/:token).
+  // safeNext rejects stale root "/" — only real deep links propagate.
   const rawNext = searchParams.get("next");
   const deepLink = safeNext(rawNext);
-  const nextSuffix = rawNext ? `?next=${encodeURIComponent(rawNext)}` : "";
+  const nextSuffix = deepLink ? `?next=${encodeURIComponent(rawNext!)}` : "";
 
   const markCompleted = (): void => {
     // Read from localStorage directly to avoid stale React state (React 18 batching

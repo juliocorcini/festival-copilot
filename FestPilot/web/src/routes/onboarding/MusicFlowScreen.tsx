@@ -115,11 +115,11 @@ export function MusicFlowScreen(): JSX.Element {
     return <div className="ob"><ErrorState message={error ?? "Could not load."} onRetry={reload} /></div>;
   }
 
-  // Resolve a deep link captured before onboarding (e.g. /j/:token).
-  // safeNext returns null when there's no deep link — NOT "/" like resolveOnboardingNext.
+  // Resolve a genuine deep link captured before onboarding (e.g. /j/:token).
+  // safeNext rejects stale root "/" — only real deep links propagate.
   const rawNext = searchParams.get("next");
   const deepLink = safeNext(rawNext);
-  const nextSuffix = rawNext ? `?next=${encodeURIComponent(rawNext)}` : "";
+  const nextSuffix = deepLink ? `?next=${encodeURIComponent(rawNext!)}` : "";
 
   const finish = (): void => {
     if (isDiscover) {
