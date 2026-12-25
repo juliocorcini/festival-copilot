@@ -4,11 +4,12 @@
  * sharing member's blob at the resolved STAGE's georeferenced position (from the map transform),
  * fanned out when several share a stage. Never a precise dot — that rides Phase 6 (DEC-046).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { geoToSvg, type MapTransform } from "../../map/transform";
 import { indexPrecise } from "../../map/presencePins";
 import { mapBaseUrl } from "../../map/mapBase";
 import { useAppearance } from "../../app/settings";
+import { useMapTransform } from "../../map/useMapTransform";
 import { initialsOf } from "../../data/identity";
 import type { PrecisePresenceDto, PresenceMemberDto } from "../../data/types";
 
@@ -82,13 +83,11 @@ function buildPins(
 }
 
 export function CoarsePresenceMap({
-  festivalId = "tomorrowland-deschorre",
   members,
   precise = [],
   onOpen,
   showBase = true,
 }: {
-  festivalId?: string;
   members: PresenceMemberDto[];
   /** Exact pins for precise+live members (DEC-099); plotted at their real coordinate. */
   precise?: readonly PrecisePresenceDto[];
@@ -98,24 +97,13 @@ export function CoarsePresenceMap({
   showBase?: boolean;
 }): JSX.Element {
   const { palette } = useAppearance();
-  const [t, setT] = useState<MapTransform | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    fetch(`/maps/${festivalId}-transform.json`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("no map"))))
-      .then((d: MapTransform) => alive && setT(d))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [festivalId]);
+  const { config: mapCfg } = useMapTransform();
+  const t = mapCfg?.transform ?? null;
+  const assetSlug = mapCfg?.assetSlug ?? "";
 
   const pins = useMemo(() => (t ? buildPins(t, members, precise) : []), [t, members, precise]);
-  // With the base shown, match the tile to the map's aspect so percentage-placed pins land exactly
-  // on the venue (object-fit: fill, same as the convergence map).
   const withBase = showBase && t;
-  const base = mapBaseUrl(festivalId, palette);
+  const base = mapBaseUrl(assetSlug, palette);
 
   return (
     <button

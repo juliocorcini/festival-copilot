@@ -17,13 +17,12 @@ import { api } from "../../data/api";
 import { useSafety } from "../../data/meetingPoints";
 import { useIdentity } from "../../data/identity";
 import { useT, type TranslateFn } from "../../i18n";
-import { coarseLabel, type MapTransform } from "../../map/transform";
+import { coarseLabel } from "../../map/transform";
+import { useMapTransform } from "../../map/useMapTransform";
 import type { MeetingPointDto, MeetingPointMemberDto } from "../../data/types";
 import { LoadingState } from "../../ui/states";
 import { PresenceAvatar } from "../presence/presenceUi";
 import { memberStatusLine } from "./meetUi";
-
-const MAP_FID = "tomorrowland-deschorre";
 
 /** Converging roster order: arrived first, then heading over by soonest ETA, then the rest. */
 const STATUS_RANK: Record<MeetingPointMemberDto["status"], number> = {
@@ -47,24 +46,13 @@ export function SafetyScreen(): JSX.Element {
   const { user } = useIdentity();
   const { points, status, reload } = useSafety(id);
 
-  const [transform, setTransform] = useState<MapTransform | null>(null);
+  const { config: mapCfg } = useMapTransform();
+  const transform = mapCfg?.transform ?? null;
   const [fix, setFix] = useState<Fix | null>(null);
   const [locating, setLocating] = useState(true);
   const [busy, setBusy] = useState(false);
   const [showLandmark, setShowLandmark] = useState(false);
   const acquired = useRef(false);
-
-  // The map transform powers the local "nearest landmark" label (no help data needed).
-  useEffect(() => {
-    let alive = true;
-    fetch(`/maps/${MAP_FID}-transform.json`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("no map"))))
-      .then((d: MapTransform) => alive && setTransform(d))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   // One fresh fix on open so "Share + alert" is instantly actionable.
   useEffect(() => {

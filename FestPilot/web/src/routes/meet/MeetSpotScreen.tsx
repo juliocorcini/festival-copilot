@@ -10,14 +10,12 @@ import { useNavigate, useParams } from "react-router-dom";
 import { StackHeader } from "../../app/StackHeader";
 import { useAppearance } from "../../app/settings";
 import { useT } from "../../i18n";
-import { coarseLabel, geoToSvg, svgToGeo, type MapTransform } from "../../map/transform";
+import { coarseLabel, geoToSvg, svgToGeo } from "../../map/transform";
 import { mapBaseUrl } from "../../map/mapBase";
 import { usePanZoom } from "../../map/usePanZoom";
+import { useMapTransform } from "../../map/useMapTransform";
 import type { StageDto } from "../../data/types";
 import { StagePickSheet } from "../presence/StagePickSheet";
-
-/** Map assets are served statically for the live festival (DEC-040); single-festival in V1. */
-const MAP_FID = "tomorrowland-deschorre";
 
 export interface PickedSpot {
   lat: number;
@@ -33,8 +31,8 @@ export function MeetSpotScreen(): JSX.Element {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { palette } = useAppearance();
-  const [t, setT] = useState<MapTransform | null>(null);
-  const [mapError, setMapError] = useState(false);
+  const { config: mapCfg, unavailable: mapUnavailable, error: mapError } = useMapTransform();
+  const t = mapCfg?.transform ?? null;
   const [lng, setLng] = useState<number | null>(null);
   const [lat, setLat] = useState<number | null>(null);
   const [accuracy, setAccuracy] = useState<number | null>(null);
@@ -45,16 +43,7 @@ export function MeetSpotScreen(): JSX.Element {
   // warm viewport wash (which is the intended never-black fallback if the art never resolves).
   const [baseLoaded, setBaseLoaded] = useState(false);
 
-  useEffect(() => {
-    let alive = true;
-    fetch(`/maps/${MAP_FID}-transform.json`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("no map"))))
-      .then((d: MapTransform) => alive && setT(d))
-      .catch(() => alive && setMapError(true));
-    return () => {
-      alive = false;
-    };
-  }, []);
+  // Transform loaded by useMapTransform (API-first, edition-aware).
 
   // Start the pin at the venue centre so "Use this spot" is always actionable.
   useEffect(() => {
@@ -121,7 +110,7 @@ export function MeetSpotScreen(): JSX.Element {
   };
 
   const pin = t && lng != null && lat != null ? geoToSvg(t.affine, lng, lat) : null;
-  const base = mapBaseUrl(MAP_FID, palette);
+  const base = mapCfg ? mapBaseUrl(mapCfg.assetSlug, palette) : "";
 
   // World (canvas) point → on-screen px within the viewport, following the live pan/zoom transform.
   const screenOf = (wx: number, wy: number): { left: string; top: string } => ({
@@ -159,10 +148,10 @@ export function MeetSpotScreen(): JSX.Element {
     <>
       <StackHeader title={tr("meet.setMeetingPoint")} backTo={`/squad`} />
       <div className="meet-spot-body">
-        {mapError ? (
+        {(mapError || mapUnavailable) ? (
           <div className="meet-map-fallback glass">
             <span className="ms">map</span>
-            <p>The festival map isn't available offline yet — use your current spot.</p>
+            <p>{tr("map.unavailable")}</p>
           </div>
         ) : (
           <div

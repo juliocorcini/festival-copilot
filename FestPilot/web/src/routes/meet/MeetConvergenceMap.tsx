@@ -10,12 +10,13 @@
  * to see exactly where the spot is. A separate "Open full map" button replaces tap-to-open (which
  * would now conflict with the pan gesture). Degrades to the base + meeting pin when presence is empty.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { geoToSvg, type MapTransform } from "../../map/transform";
 import { mapBaseUrl } from "../../map/mapBase";
 import { usePanZoom } from "../../map/usePanZoom";
 import { maxScaleForBase, NO_INSETS } from "../../map/panClamp";
 import { useAppearance } from "../../app/settings";
+import { useMapTransform } from "../../map/useMapTransform";
 import { initialsOf } from "../../data/identity";
 import { readableInkOn } from "../../lib/contrast";
 import { useT } from "../../i18n";
@@ -50,30 +51,19 @@ export function MeetConvergenceMap({
   lat,
   lng,
   members,
-  festivalId = "tomorrowland-deschorre",
   onOpen,
 }: {
   lat: number;
   lng: number;
   members: PresenceMemberDto[];
-  festivalId?: string;
   onOpen?: () => void;
 }): JSX.Element {
   const { palette } = useAppearance();
   const t = useT();
-  const [transform, setTransform] = useState<MapTransform | null>(null);
+  const { config: mapCfg } = useMapTransform();
+  const transform = mapCfg?.transform ?? null;
+  const assetSlug = mapCfg?.assetSlug ?? "";
   const [baseNaturalW, setBaseNaturalW] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    fetch(`/maps/${festivalId}-transform.json`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("no map"))))
-      .then((d: MapTransform) => alive && setTransform(d))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [festivalId]);
 
   const cw = transform?.canvas.width ?? 1000;
   const ch = transform?.canvas.height ?? 1000;
@@ -108,7 +98,7 @@ export function MeetConvergenceMap({
 
   const inv = 1 / view.scale; // keep markers + line weight a constant screen size at any zoom
   const pinScale = Math.min(inv, 1.6);
-  const base = mapBaseUrl(festivalId, palette);
+  const base = mapBaseUrl(assetSlug, palette);
   const mx = meet?.[0] ?? cw / 2;
   const my = meet?.[1] ?? ch * 0.4;
 
