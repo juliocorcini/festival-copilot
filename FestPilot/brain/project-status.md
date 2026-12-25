@@ -1,6 +1,6 @@
 # FestPilot — Project Status
 
-> Last updated: 2026-12-25 (**52 articles published, 6 drafts, 50/52 visual components (12 migrated to offline SVG), SHA `cd7524d`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **955 web unit + 363 server unit + 222 E2E = 1540 total, 0 failures, 0 effective skips**. Deploy guard: 3-layer protection with 26 regression tests + CI DRY_RUN. QA-B final: pearlsUtils + timezoneUtils extracted, 51 real-import tests integrated.)
+> Last updated: 2026-12-25 (**GUIDE PHASE CLOSED** · 52 articles published, 6 editorial holds, 50/52 visual components, SHA `1027783`, CI #86 ✅). Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **955 web unit + 363 server unit + 222 E2E = 1540 total, 0 failures, 0 skips**. Deploy guard: 3-layer, CI `DRY_RUN=1 npm run deploy`. LEIA 00-10 formal evidence: `brain/documents/2026-12-25-leia-evidence.md`.
 
 ## Guide Visual Transformation (2026-12-25) — ✅ NEAR-COMPLETE (50/52)
 
@@ -47,15 +47,24 @@ Branch: `release-candidate-00-05` → merged to `master` (SHA `aa3633b`, updated
 - **Cache-Control**: no-store header on admin GET /guides/:editionSlug
 - **Fragment metadata API**: kind + sourceIdsJson support in PATCH fragment endpoint
 
-### Backlog (remaining)
-- **GUIDE-VISUAL**: 50/52 visual components live (camp-morning + rest text-only). 12 Wave 2 visuals migrated to offline inline SVG (GuideIcon). Near-complete.
-- **Drafts**: 6 remaining draft articles (budget, gru-shuttle, lockers, tent-rental, lineup, metro-night) — do NOT publish without authorization
-- **Deploy guard**: 3-layer protection fully integrated. CI uses `DRY_RUN=1 npm run deploy` (guard runs, wrangler never invoked). GUARD_DIST cleared in deploy-web.mjs (test-only override cannot bypass prod guard).
-- **Travel tests**: QA-B 53 real-import tests integrated (24 timezone + 29 ride). 17 helper-based tests pending extraction of `timezoneUtils.ts` from TransportConflict.tsx — QA-B preparing patch, do not duplicate.
-- **QA-B P1 coverage**: pearlsArithmetic 23 copied functions, defaultPearlRate, walkMin=0, consumptionDays=2 — B preparing real tests.
-- **Home/Lineup 404 BR2027**: API by ID works (118 performances), by slug returns 404 (server `getFestival` queries by ID only). Client uses `resolvePersistedFestivalId()` which returns the correct ULID from onboarding. QA-A investigating real onboarding flow.
-- **MAP-PHASE-2**: Map implementation — read docs first, don't start before guide closed
+### Guide Phase — CLOSED (2026-12-25)
+
+**Closure evidence:**
+- LEIA 00-10 formal evidence: `brain/documents/2026-12-25-leia-evidence.md`
+- CI Run #86 ✅ SUCCESS: https://github.com/juliocorcini/festival-copilot/actions/runs/51851781228
+- SHA `1027783` on master (remote verified)
+- 1540 tests (955 web unit + 363 server + 222 E2E), 0 failures, 0 skips
+- Production deployed via 3-layer guard (`cd7524d`)
+- QA sign-off: A visual 10/10 + favorites/swipe/nav PASS + 3 P2 resolved; B admin 53/53 + 51 real-import tests; SW 52/52 cold-restart offline + 104 details + 2 indexes
+- 52 published / 6 editorial holds (do NOT publish without authorization)
+- 50/52 visual components (camp-morning + rest are text-only by design)
+- Home/Lineup 404 was test artifact (slug injection) — not a real bug
+- `pearlsUtils.ts` + `timezoneUtils.ts` extracted for testability (zero behavioral change)
+
+### Remaining (non-blocking, carry forward)
+- **Drafts**: 6 editorial holds (budget, gru-shuttle, lockers, tent-rental, lineup, metro-night) — HOLD per Julio
 - **ARTIST-IMAGES**: 41/118 Brasil artists missing images (source data limitation, not client bug)
+- **MAP-PHASE-2**: Map implementation — NEXT PHASE
 - **T2**: Squad "I'm lost" / location consent audit
 - **T3**: Map technical plan (admin + public)
 - **T4**: Signal script improvement

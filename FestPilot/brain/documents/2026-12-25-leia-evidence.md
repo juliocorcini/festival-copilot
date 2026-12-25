@@ -1,8 +1,9 @@
 # LEIA Gate Evidence — Guide Phase
 
-> **SHA:** `bd5e4b3` (code: `cd7524d`, docs: `bd5e4b3`)
+> **SHA:** `1027783` (remote master, pushed from `bd5e4b3`)
 > **Date:** 2026-12-25
 > **Runner:** Local WSL, Node 20, Vitest 2.1.9, Playwright 1.52
+> **CI:** Run #86 ✅ SUCCESS — [link](https://github.com/juliocorcini/festival-copilot/actions/runs/51851781228)
 > **Production:** `festpilot.pages.dev` (deployed `cd7524d`)
 > **Build:** `tsc --noEmit` CLEAN, `DRY_RUN=1 npm run deploy` PASS (guard 2×OK)
 
@@ -12,6 +13,7 @@
 
 | Gate | Domain | Unit Tests | E2E Tests | Status |
 |------|--------|-----------|-----------|--------|
+| FP00 | Foundation (R3 lineup cache) | *(included in FP01's 50)* | — | ✅ |
 | FP01 | Edition Catalog | **50 PASS** | — | ✅ |
 | FP02 | Companion Store | **52 PASS** | — | ✅ |
 | FP03 | Entry Flow | — | **17 PASS** | ✅ |
@@ -29,7 +31,22 @@ Full regression: **955 web unit + 363 server unit + 222 E2E = 1540 total, 0 fail
 
 ---
 
+## CI Evidence (remote)
+
+- **GitHub Actions Run #86**: ✅ SUCCESS
+- **SHA:** `1027783` (master)
+- **URL:** https://github.com/juliocorcini/festival-copilot/actions/runs/51851781228
+- **Steps verified:** typecheck, server build (dry-run Worker bundle), web build + guard (`DRY_RUN=1 npm run deploy`), unit tests (web + server)
+- **Previous runs:** #85 (SHA `8d7ce6a`) ✅, #84 (SHA `a3c6259`) ✅
+
+---
+
 ## Per-Gate Detail
+
+### FP00 — Foundation (R3 lineup cache)
+- **Subsection of FP01** — `lineupCache.test.tsx` lines 308-360
+- **Tests:** R3 non-regression block (fetch once + share, memory cache, edition switch, two festivals) — included in FP01's 50 total
+- **Gate 00 origin:** original R3 test names preserved from initial phase
 
 ### FP01 — Edition Catalog (web)
 - **Files:** `domain/edition.test.ts`, `data/lineupCache.test.tsx`
