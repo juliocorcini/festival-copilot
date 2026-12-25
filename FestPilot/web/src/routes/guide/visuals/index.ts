@@ -15,6 +15,9 @@ export { OfflineChecklist } from "./OfflineChecklist";
 export { WeatherOverview } from "./WeatherOverview";
 export { PaymentMethods } from "./PaymentMethods";
 export { TicketCompare } from "./TicketCompare";
+export { StepGuide } from "./StepGuide";
+export { SafetyTips } from "./SafetyTips";
+export { ComfortCompare } from "./ComfortCompare";
 export type { RouteType } from "./MetroDiagram";
 
 /** Slugs that have dedicated visual components. */
@@ -30,4 +33,8 @@ export const VISUAL_SLUGS = new Set([
   "weather",
   "cards",
   "social",
+  "personalize",
+  "metro-app",
+  "luz-safety",
+  "comfort",
 ]);

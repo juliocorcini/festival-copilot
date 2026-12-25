@@ -23,7 +23,7 @@ import { useOnboarding } from "../../data/localStore";
 import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../domain/guide";
 import { useEditionProgress } from "../../data/companionStore";
 import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
-import { VISUAL_SLUGS, TemperatureTable, BrazilSchematicMap, MetroDiagram, PhraseCards, PackingChecklist, PlugDiagram, OfflineChecklist, WeatherOverview, PaymentMethods, TicketCompare } from "./visuals";
+import { VISUAL_SLUGS, TemperatureTable, BrazilSchematicMap, MetroDiagram, PhraseCards, PackingChecklist, PlugDiagram, OfflineChecklist, WeatherOverview, PaymentMethods, TicketCompare, StepGuide, SafetyTips, ComfortCompare } from "./visuals";
 
 // ---------------------------------------------------------------------------
 // Step 03 backward compat: test-only articles behind localStorage flag
@@ -551,22 +551,32 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
               {articleSlug === "weather" && <WeatherOverview lang={lang} />}
               {articleSlug === "cards" && <PaymentMethods lang={lang} />}
               {articleSlug === "social" && <TicketCompare lang={lang} />}
+              {articleSlug === "personalize" && <StepGuide article="personalize" lang={lang} />}
+              {articleSlug === "metro-app" && <StepGuide article="metro-app" lang={lang} />}
+              {articleSlug === "luz-safety" && <SafetyTips lang={lang} />}
+              {articleSlug === "comfort" && <ComfortCompare lang={lang} />}
             </div>
           )}
 
-          {/* Body blocks */}
-          {article.blocks.map((block, i) => (
-            <div key={i} style={{ marginBottom: 16 }}>
-              {block.heading && (
-                <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4, color: "var(--accent)" }}>
-                  {block.heading[lang] || block.heading.en}
-                </h3>
-              )}
-              <p style={{ fontSize: 14, lineHeight: 1.6, color: "var(--ink)" }}>
-                {block.text[lang] || block.text.en}
-              </p>
-            </div>
-          ))}
+          {/* Body blocks — collapsible when a visual component is present */}
+          {article.blocks.length > 0 && (
+            VISUAL_SLUGS.has(articleSlug) ? (
+              <CollapsibleBlocks blocks={article.blocks} lang={lang} />
+            ) : (
+              article.blocks.map((block, i) => (
+                <div key={i} style={{ marginBottom: 16 }}>
+                  {block.heading && (
+                    <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4, color: "var(--accent)" }}>
+                      {block.heading[lang] || block.heading.en}
+                    </h3>
+                  )}
+                  <p style={{ fontSize: 14, lineHeight: 1.6, color: "var(--ink)" }}>
+                    {block.text[lang] || block.text.en}
+                  </p>
+                </div>
+              ))
+            )
+          )}
 
           {/* Callout (Julio's tip) */}
           {article.callout && (
@@ -719,4 +729,53 @@ function fallbackCopy(text: string): void {
   ta.select();
   document.execCommand("copy");
   document.body.removeChild(ta);
+}
+
+/** Collapsible block section — used when a visual component is present to avoid duplication. */
+function CollapsibleBlocks({ blocks, lang }: { blocks: GuideArticle["blocks"]; lang: "en" | "pt" }): JSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ marginTop: 4 }}>
+      <button
+        onClick={() => setOpen(!open)}
+        className="btn btn-ghost"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          width: "100%",
+          justifyContent: "center",
+          padding: "10px 14px",
+          minHeight: 44,
+          fontSize: 12,
+          color: "var(--muted)",
+          border: "1px solid var(--border)",
+          borderRadius: 10,
+        }}
+      >
+        <span className="ms" style={{ fontSize: 16 }}>
+          {open ? "expand_less" : "expand_more"}
+        </span>
+        {open
+          ? lang === "pt" ? "Ocultar detalhes" : "Hide details"
+          : lang === "pt" ? "Ver detalhes completos" : "Show full details"}
+      </button>
+      {open && (
+        <div style={{ marginTop: 12 }}>
+          {blocks.map((block, i) => (
+            <div key={i} style={{ marginBottom: 16 }}>
+              {block.heading && (
+                <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4, color: "var(--accent)" }}>
+                  {block.heading[lang] || block.heading.en}
+                </h3>
+              )}
+              <p style={{ fontSize: 14, lineHeight: 1.6, color: "var(--ink)" }}>
+                {block.text[lang] || block.text.en}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
