@@ -150,7 +150,7 @@ test.describe("[FP09-REVIEW] Authenticated guide preview in app", () => {
   test.skip(!TOKEN, "ADMIN_TOKEN not found in server/.dev.vars");
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("guide index shows preview banner, phase tabs, and articles", async ({ page }) => {
+  test("guide index shows preview banner, phase tabs, and all 58 articles reachable", async ({ page }) => {
     // Load page, set token, then reload for useGuide to pick it up
     await page.goto(`/f/${GUIDE_EDITION}/guide`, { waitUntil: "commit" });
     await page.evaluate((t) => localStorage.setItem("fp.admin.token.v1", t), TOKEN);
@@ -164,11 +164,47 @@ test.describe("[FP09-REVIEW] Authenticated guide preview in app", () => {
     const phaseTabs = page.getByTestId("guide-phase-tabs");
     await expect(phaseTabs).toBeVisible({ timeout: 10_000 });
 
-    // "All" view shows article links (3 per phase summary in All view)
-    const articleLinks = page.locator("[data-testid^='guide-article-']");
-    await articleLinks.first().waitFor({ state: "visible", timeout: 15_000 });
-    const countAll = await articleLinks.count();
-    expect(countAll).toBeGreaterThanOrEqual(12); // 4 phases × 3 articles minimum
+    // Collect ALL unique article slugs reachable via phase navigation.
+    // "All" view shows featured + 3 per phase; each phase tab shows all.
+    const allSlugs = new Set<string>();
+
+    // Helper: collect visible article slugs from current view
+    const collectSlugs = async () => {
+      const links = page.locator("[data-testid^='guide-article-']");
+      const count = await links.count();
+      for (let i = 0; i < count; i++) {
+        const testId = await links.nth(i).getAttribute("data-testid");
+        if (testId) allSlugs.add(testId.replace("guide-article-", ""));
+      }
+    };
+
+    // Start on "All" — collect featured + summaries
+    await page.locator("[data-testid^='guide-article-']").first().waitFor({ state: "visible", timeout: 15_000 });
+    await collectSlugs();
+
+    // Navigate to each phase tab and collect all articles in that phase
+    const phaseTitles = ["Before", "Travel", "Festival", "Explore"];
+    for (const title of phaseTitles) {
+      const tab = phaseTabs.getByRole("tab", { name: title });
+      await tab.click();
+      await page.waitForTimeout(300);
+      await collectSlugs();
+    }
+
+    // ALL articles from the API must be reachable via phase navigation.
+    // In preview mode: 58 canonical + 6 CAS fixtures = 64.
+    // The key invariant: no article is inaccessible.
+    expect(allSlugs.size).toBeGreaterThanOrEqual(58);
+    // Verify no duplicates were counted (Set guarantees uniqueness).
+    // Verify specific canonical articles from each phase are present.
+    expect(allSlugs.has("visa")).toBe(true);         // antes / arrival-entry
+    expect(allSlugs.has("esim")).toBe(true);          // antes / phone-money-power
+    expect(allSlugs.has("gru-paulista")).toBe(true);  // viagem / from-the-airport
+    expect(allSlugs.has("shuttle")).toBe(true);        // viagem / stays-shuttles
+    expect(allSlugs.has("pearls")).toBe(true);         // durante / gates-lockers-pearls
+    expect(allSlugs.has("meetup")).toBe(true);         // durante / music-friends
+    expect(allSlugs.has("dining")).toBe(true);         // explorar / s-o-paulo-food
+    expect(allSlugs.has("beach")).toBe(true);          // explorar / beaches-extra-days
 
     // Search across all phases: "visa" should find the article
     const search = page.getByTestId("guide-search");

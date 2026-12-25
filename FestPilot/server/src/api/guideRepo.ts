@@ -180,10 +180,21 @@ const PUBLIC_STATUSES: ReviewStatus[] = ["approved"];
 // Edition
 // ---------------------------------------------------------------------------
 
-/** List all guide editions (admin selector). */
+/** List all guide-eligible editions (admin selector).
+ *  Returns actual guide_edition rows PLUS festival slugs that don't have
+ *  a guide edition yet (shown as empty placeholders so the admin can switch). */
 export async function listGuideEditions(db: D1Database): Promise<GuideEdition[]> {
   const rows = await db
-    .prepare("SELECT * FROM guide_edition ORDER BY updated_at_utc DESC")
+    .prepare(`
+      SELECT ge.slug, ge.origin, ge.revision, ge.source_hash,
+             ge.created_at_utc, ge.updated_at_utc
+        FROM guide_edition ge
+      UNION ALL
+      SELECT f.slug, 'festival' AS origin, 0 AS revision, NULL AS source_hash,
+             f.created_at_utc, f.created_at_utc AS updated_at_utc
+        FROM festival f
+       WHERE f.slug NOT IN (SELECT slug FROM guide_edition)
+      ORDER BY updated_at_utc DESC`)
     .all<{ slug: string; origin: string; revision: number; source_hash: string | null; created_at_utc: string; updated_at_utc: string }>();
   return (rows.results ?? []).map((r) => ({
     slug: r.slug, origin: r.origin, revision: r.revision,
