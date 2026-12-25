@@ -121,11 +121,12 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
     }
   }, [articles.length]);
 
-  // Save scroll on unmount
+  // Save scroll on unmount — capture the element at mount time so the cleanup
+  // references the CURRENT .scr#main, not a newly mounted one (key rotation).
   useEffect(() => {
+    const scr = document.getElementById("main");
     return () => {
       try {
-        const scr = document.getElementById("main");
         if (scr) sessionStorage.setItem(SCROLL_SESSION_KEY, String(scr.scrollTop));
       } catch { /* noop */ }
     };
