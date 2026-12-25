@@ -8,6 +8,12 @@ import type { FestivalMapDto, MapTransformDoc } from "../data/types";
 
 const TOKEN_KEY = "fp.admin.token.v1";
 
+/**
+ * Dispatched on same-tab token mutations so useGuide (and any other listener)
+ * can detect the change immediately — "storage" events only fire cross-tab.
+ */
+const ADMIN_TOKEN_CHANGE_EVENT = "fp:admin-token-change";
+
 export function getAdminToken(): string {
   try {
     return localStorage.getItem(TOKEN_KEY) ?? "";
@@ -22,6 +28,7 @@ export function setAdminToken(token: string): void {
   } catch {
     /* storage disabled — token simply won't persist */
   }
+  try { window.dispatchEvent(new Event(ADMIN_TOKEN_CHANGE_EVENT)); } catch { /* noop */ }
 }
 
 export function clearAdminToken(): void {
@@ -30,6 +37,7 @@ export function clearAdminToken(): void {
   } catch {
     /* ignore */
   }
+  try { window.dispatchEvent(new Event(ADMIN_TOKEN_CHANGE_EVENT)); } catch { /* noop */ }
 }
 
 export class AdminAuthError extends Error {
