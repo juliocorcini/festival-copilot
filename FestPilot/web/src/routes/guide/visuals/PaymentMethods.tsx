@@ -111,16 +111,16 @@ export function PaymentMethods({ lang }: Props): JSX.Element {
         ))}
       </div>
 
-      {/* Accepted at the festival */}
+      {/* Common networks in Brazil */}
       <div
         className="glass"
         style={{ padding: "10px 14px", borderRadius: 10, marginTop: 12 }}
       >
         <div style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
-          {lang === "pt" ? "Aceitos na compra online" : "Accepted online"}
+          {lang === "pt" ? "Redes comuns no Brasil" : "Common networks in Brazil"}
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          {["Visa", "Mastercard", "Elo", "Google Pay", "Pix"].map((m) => (
+          {["Visa", "Mastercard", "Elo", "Pix"].map((m) => (
             <span
               key={m}
               style={{
@@ -136,6 +136,11 @@ export function PaymentMethods({ lang }: Props): JSX.Element {
             </span>
           ))}
         </div>
+        <p style={{ fontSize: 11, color: "var(--muted)", margin: "6px 0 0", lineHeight: 1.4 }}>
+          {lang === "pt"
+            ? "Verifique os métodos aceitos em cada loja ou vendedor antes de comprar."
+            : "Check accepted methods at each store or vendor before you buy."}
+        </p>
       </div>
     </div>
   );
