@@ -107,6 +107,7 @@ const EN = {
   "offline.refresh": "Refresh offline data",
   "offline.makeAvailable": "Make available offline",
   "offline.dataUnavailable": "Offline data download is temporarily unavailable. Your plans and favorites are still saved locally and work offline.",
+  "offline.guideSkipped": "Guide articles could not be saved. They will not be available offline.",
   "offline.blurb": "FestPilot caches the app, the venue map and the lineup so the essentials work on a packed field with no signal.",
 
   // PWA install
@@ -1341,6 +1342,7 @@ const PT: Partial<Record<MessageKey, string>> = {
   "offline.refresh": "Atualizar dados offline",
   "offline.makeAvailable": "Salvar para uso offline",
   "offline.dataUnavailable": "O download de dados offline está temporariamente indisponível. Seus planos e favoritos continuam salvos localmente e funcionam offline.",
+  "offline.guideSkipped": "Os artigos do guia não puderam ser salvos. Eles não estarão disponíveis offline.",
   "offline.blurb": "O FestPilot salva o app, o mapa do local e o line-up para o essencial funcionar num campo lotado e sem sinal.",
 
   "install.title": "App instalado",

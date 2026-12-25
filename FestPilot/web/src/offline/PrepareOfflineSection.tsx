@@ -196,6 +196,17 @@ export function PrepareOfflineSection({
         </div>
       )}
 
+      {/* Guide data warning — guide fetch failed but prepare otherwise succeeded */}
+      {state.phase === "done" && state.guideSkipped && (
+        <div
+          className="row-sub"
+          style={{ color: "var(--warn, #e8a020)", marginBottom: 12 }}
+          data-testid="offline-guide-warning"
+        >
+          ⚠ {t("offline.guideSkipped")}
+        </div>
+      )}
+
       {/* Stale warning */}
       {state.staleRevision && (
         <div

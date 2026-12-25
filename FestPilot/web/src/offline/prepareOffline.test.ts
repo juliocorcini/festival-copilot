@@ -290,6 +290,27 @@ describe("[FP08-OFFLINE] Prepare offline — failure and rollback", () => {
     expect(result).toBeNull();
   });
 
+  it("manifest with guide=false is detectable for guideSkipped warning", async () => {
+    // Simulate: prepare ran but guide fetch returned 404 (wrong slug)
+    const m = await createManifest(makeInput({
+      contentFlags: { lineup: true, guide: false, shell: false, map: false, translations: false },
+      guideRevision: null,
+    }));
+    await saveSnapshotAtomic(m.id, {
+      ...makePayload(),
+      guideIndex: [],
+      guideArticles: [],
+    });
+    const activated = await activateManifest(m.id);
+
+    // The UI should show guideSkipped warning: editionSlug provided but guide flag is false
+    const editionSlug = "tomorrowland-brasil-2027";
+    const guideSkipped = editionSlug ? !activated.contentFlags.guide : false;
+    expect(guideSkipped).toBe(true);
+    expect(activated.contentFlags.guide).toBe(false);
+    expect(activated.contentFlags.lineup).toBe(true);
+  });
+
   it("stale validity: manifest with old revision is correctly identified", async () => {
     const m = await createManifest(makeInput({ guideRevision: 3 }));
     await saveSnapshotAtomic(m.id, makePayload());

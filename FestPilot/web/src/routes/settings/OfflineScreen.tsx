@@ -23,7 +23,17 @@ export function OfflineScreen(): JSX.Element {
 
   const { activeEditionKey } = useActiveEdition();
   const festivalId = resolvePersistedFestivalId();
-  const editionSlug = activeEditionKey ?? "tomorrowland-brasil-2027";
+
+  // Guide API indexes by edition slug — the festival slug from the API response,
+  // persisted in fp.festival.slug and used in /f/:slug/guide routes.
+  // activeEditionKey from companionStore may be a different internal key.
+  const editionSlug = (() => {
+    try {
+      const persisted = localStorage.getItem("fp.festival.slug");
+      if (persisted) return persisted;
+    } catch { /* storage unavailable */ }
+    return activeEditionKey;
+  })();
 
   useEffect(() => {
     const up = (): void => setOnline(true);
@@ -54,9 +64,9 @@ export function OfflineScreen(): JSX.Element {
           <InstallRow t={t} />
         </section>
 
-        {activeEditionKey ? (
+        {editionSlug ? (
           <PrepareOfflineSection
-            editionKey={activeEditionKey}
+            editionKey={activeEditionKey ?? editionSlug}
             festivalId={festivalId}
             editionSlug={editionSlug}
             lang="both"

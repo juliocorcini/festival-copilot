@@ -39,6 +39,8 @@ export interface PrepareState {
   manifest: OfflineManifest | null;
   byteEstimate: number;
   staleRevision: boolean;
+  /** True when prepare completed but guide data could not be fetched/stored. */
+  guideSkipped: boolean;
 }
 
 export interface PrepareActions {
@@ -62,6 +64,7 @@ const INITIAL_STATE: PrepareState = {
   manifest: null,
   byteEstimate: 0,
   staleRevision: false,
+  guideSkipped: false,
 };
 
 /**
@@ -134,6 +137,10 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
       for (const lang of langs) {
         const guideUrl = `${opts.apiUrl}/api/guides/${opts.editionSlug}?lang=${lang}`;
         const res = await fetch(guideUrl, { signal });
+        if (!res.ok) {
+          // Guide fetch failed — log for debugging but continue prepare.
+          console.warn(`[offline-prepare] guide fetch ${res.status} for ${guideUrl}`);
+        }
         if (res.ok) {
           const data = await res.json();
           const indexJson = JSON.stringify(data);
@@ -222,6 +229,7 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
         manifest: activated,
         byteEstimate,
         staleRevision: false,
+        guideSkipped: opts.editionSlug ? !activated.contentFlags.guide : false,
       });
     } catch (err) {
       if (signal.aborted) return;
