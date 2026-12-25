@@ -7,12 +7,12 @@
  * The chronology + leave-in math are pure (`domain/nowNext.ts`); this screen only renders the model.
  */
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { AppHeader } from "../app/AppHeader";
 import { FitText } from "../app/FitText";
 import { EmptyState, ErrorState, LoadingState } from "../ui/states";
 import { PullToRefresh } from "../ui/PullToRefresh";
-import { useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup } from "../data/useLineup";
 import { loadStore, planKey, useFavorites, useOnboarding, usePlan } from "../data/localStore";
 import { useTravelMatrix } from "../data/useTravelMatrix";
 import { buildNowNext, chronoNowNext, type HomeSet } from "../domain/nowNext";
@@ -31,6 +31,8 @@ import { useMeetingPoints } from "../data/meetingPoints";
 import { useSquadNextUp } from "../data/squadPlan";
 import type { GroupDto } from "../data/types";
 import { SafetyBannerLive, SquadNextUpCard, WhereEveryoneCard, SquadAgendaCard } from "./squad/squadHomeCards";
+import { TripCard } from "../components/TripCard";
+import { useActiveEdition } from "../data/companionStore";
 
 const ms = (iso: string | null): number => (iso ? Date.parse(iso) : NaN);
 
@@ -160,6 +162,9 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
   }, [lineup, favorites.keys, stageNameById, t]);
   const favChrono = useMemo(() => chronoNowNext(favSets, now), [favSets, now]);
 
+  // Hooks must be called unconditionally (before any early return) — React rule of hooks.
+  const { activeEditionKey } = useActiveEdition();
+
   if (status === "loading") return <LoadingState />;
   if (status === "error" || !lineup) {
     return (
@@ -191,6 +196,10 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
     };
   }
 
+  // Resolve festival slug: prefer lineup, fall back to persisted slug.
+  const persistedSlug = (() => { try { return localStorage.getItem("fp.festival.slug") ?? ""; } catch { return ""; } })();
+  const guideSlug = lineup?.festival.slug || persistedSlug;
+
   if (!vm) {
     return (
       <>
@@ -198,6 +207,8 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
         <PullToRefresh onRefresh={reload} />
         <div className="screen">
           {topSlot}
+          {guideSlug && <GuideEntryCard slug={guideSlug} />}
+          {activeEditionKey && <TripCard editionKey={activeEditionKey} />}
           <NowEmpty
             favCount={favorites.count}
             hasTimetable={lineup.hasTimetable}
@@ -222,6 +233,8 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
       <PullToRefresh onRefresh={reload} />
       <div className="screen">
         {topSlot}
+        {guideSlug && <GuideEntryCard slug={guideSlug} />}
+        {activeEditionKey && <TripCard editionKey={activeEditionKey} />}
         <NowHero
           vm={vm}
           tz={tz}
@@ -513,4 +526,28 @@ function NowSquadInner({
 
 function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;
+}
+
+/** Persistent Guide entry card shown on the home screen. */
+function GuideEntryCard({ slug }: { slug: string }): JSX.Element {
+  const t = useT();
+  return (
+    <Link
+      to={`/f/${slug}/guide`}
+      className="glass"
+      style={{
+        display: "flex", alignItems: "center", gap: 12,
+        padding: "12px 16px", marginBottom: 12,
+        textDecoration: "none", color: "var(--ink)", cursor: "pointer",
+      }}
+      data-testid="guide-entry-card"
+    >
+      <span className="ms" style={{ fontSize: 24, color: "var(--accent)" }}>auto_stories</span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{t("intent.guide")}</span>
+        <span style={{ display: "block", fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{t("intent.guideSub")}</span>
+      </span>
+      <span className="ms" style={{ color: "var(--muted)" }}>chevron_right</span>
+    </Link>
+  );
 }

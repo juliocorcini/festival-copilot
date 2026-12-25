@@ -10,7 +10,7 @@
  * re-fires; the pure scheduler's grace window stops stale reminders from firing on a late open.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup } from "../data/useLineup";
 import { useOnboarding, usePlan } from "../data/localStore";
 import { useTravelMatrix } from "../data/useTravelMatrix";
 import { buildPlanTimeline } from "../domain/plan";

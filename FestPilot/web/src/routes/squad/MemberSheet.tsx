@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../data/api";
-import { useLineup } from "../../data/useLineup";
+import { useLineupLegacy as useLineup } from "../../data/useLineup";
 import { useOnboarding, usePlan } from "../../data/localStore";
 import { daysForWeekends, type DayInfo } from "../../lib/festival";
 import { toPlannableSets } from "../../domain/lineup";

@@ -1,12 +1,14 @@
-import { test, expect } from "./fixtures.js";
+import { test, expect, API_URL } from "./fixtures.js";
+import { FESTIVAL_ID as SEED_FESTIVAL_ID } from "./test-ids.mjs";
 
 /**
  * Rich split view (#24.5). Seeds two squadmates onto two overlapping sets on different stages, so
  * the squad plan produces a contested block, then drives: squad plan → block detail → "See who's
  * where" → the per-stage split screen. Runs against the live Worker like the squad-plan gate.
- */const API = "https://festpilot.trippilot.workers.dev";
+ */
+const API = API_URL;
 
-let FESTIVAL_ID = "01KVVF5VERH4AB28NAM6NM65VD";
+let FESTIVAL_ID = SEED_FESTIVAL_ID;
 /** Two overlapping, different-stage timed sets on the same day (or null if the lineup has none). */
 let PAIR = null;
 
@@ -18,13 +20,7 @@ function ulid() {
 }
 
 test.beforeAll(async ({ request }) => {
-  try {
-    const fres = await request.get(`${API}/api/festivals`);
-    const fdata = await fres.json();
-    if (fdata.festivals?.[0]?.id) FESTIVAL_ID = fdata.festivals[0].id;
-  } catch {
-    /* keep the hardcoded id */
-  }
+  // Use the FESTIVAL_ID from test-ids (resolved by global-setup to the real festival, never festivals[0]).
   const lres = await request.get(`${API}/api/festivals/${FESTIVAL_ID}/lineup`);
   const lineup = await lres.json();
   const stageName = new Map((lineup.stages ?? []).map((s) => [s.id, s.name]));

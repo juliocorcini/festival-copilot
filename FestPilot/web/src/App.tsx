@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from "react";
+import { lazy, Suspense, type ComponentType } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./app/AppLayout";
 import { UpdateBanner } from "./app/UpdateBanner";
@@ -14,6 +14,8 @@ import { GlobalPingBanner } from "./app/GlobalPingBanner";
 import { RequireOnboarding } from "./app/RequireOnboarding";
 import { StackLayout } from "./app/StackLayout";
 import { OnboardingScreen } from "./routes/onboarding/OnboardingScreen";
+import { IntentScreen } from "./routes/onboarding/IntentScreen";
+import { MusicFlowScreen } from "./routes/onboarding/MusicFlowScreen";
 // Hot path stays eager (first paint for a solo day-1 user): the 4 primary tabs + onboarding +
 // shells. Every other cluster (map, lock-in, the whole squad/presence/meet flow, settings, admin)
 // is code-split so it only costs bytes when first reached. Layouts wrap their <Outlet/> in a
@@ -61,6 +63,8 @@ const OfflineScreen = lazy(() => named(import("./routes/settings/OfflineScreen")
 const AboutScreen = lazy(() => named(import("./routes/settings/AboutScreen"), "AboutScreen"));
 const FestivalScreen = lazy(() => named(import("./routes/settings/FestivalScreen"), "FestivalScreen"));
 const NotificationsScreen = lazy(() => named(import("./routes/settings/NotificationsScreen"), "NotificationsScreen"));
+const GuideScreen = lazy(() => named(import("./routes/guide/GuideScreen"), "GuideScreen"));
+const TripRoute = lazy(() => import("./routes/plan/TripScreen").then((m) => ({ default: m.TripScreen })));
 
 const AdminFestivalsScreen = lazy(() => named(import("./admin/AdminFestivalsScreen"), "AdminFestivalsScreen"));
 const AdminLineupScreen = lazy(() => named(import("./admin/AdminLineupScreen"), "AdminLineupScreen"));
@@ -69,6 +73,8 @@ const AdminMetricsScreen = lazy(() => named(import("./admin/AdminMetricsScreen")
 const AdminTestConsoleScreen = lazy(() => named(import("./admin/AdminTestConsoleScreen"), "AdminTestConsoleScreen"));
 const AdminSuggestionsScreen = lazy(() => named(import("./admin/AdminSuggestionsScreen"), "AdminSuggestionsScreen"));
 const AdminMapEditorScreen = lazy(() => named(import("./admin/AdminMapEditorScreen"), "AdminMapEditorScreen"));
+const AdminGuideScreen = lazy(() => named(import("./admin/AdminGuideScreen"), "AdminGuideScreen"));
+const AdminPrototypePreview = lazy(() => named(import("./admin/AdminPrototypePreview"), "AdminPrototypePreview"));
 
 export function App(): JSX.Element {
   // D11/DEC-088: keep the OS status-/nav-bar color in sync with the active day/night palette.
@@ -86,7 +92,14 @@ export function App(): JSX.Element {
       <PassivePresencePublisher />
       <GlobalPingBanner />
       <Routes>
+        {/* Onboarding: festival selection → intent → optional music flow */}
         <Route path="/onboarding" element={<OnboardingScreen />} />
+        <Route path="/onboarding/start" element={<IntentScreen />} />
+        <Route path="/onboarding/music" element={<MusicFlowScreen />} />
+        {/* Guide: public, no onboarding required (LEIA Step 03). Wrapped in Suspense
+            because GuideScreen is lazy() and these routes sit outside layout boundaries. */}
+        <Route path="/f/:slug/guide/:article" element={<Suspense fallback={<div className="state" style={{ paddingTop: 60 }}><span className="ms" style={{ fontSize: 48 }}>hourglass_empty</span></div>}><GuideScreen /></Suspense>} />
+        <Route path="/f/:slug/guide" element={<Suspense fallback={<div className="state" style={{ paddingTop: 60 }}><span className="ms" style={{ fontSize: 48 }}>hourglass_empty</span></div>}><GuideScreen /></Suspense>} />
         <Route element={<RequireOnboarding />}>
           <Route element={<AppLayout />}>
             <Route index element={<NowScreen />} />
@@ -97,6 +110,7 @@ export function App(): JSX.Element {
             <Route path="squad" element={<SquadScreen />} />
           </Route>
           <Route element={<StackLayout />}>
+            <Route path="trip" element={<TripRoute />} />
             <Route path="lockin" element={<LockInScreen />} />
             <Route path="route" element={<RouteScreen />} />
             <Route path="squad/signin" element={<SignInScreen />} />
@@ -135,6 +149,8 @@ export function App(): JSX.Element {
         <Route path="/admin" element={<AdminGate />}>
           <Route element={<AdminLayout />}>
             <Route index element={<AdminFestivalsScreen />} />
+            <Route path="guide" element={<AdminGuideScreen />} />
+            <Route path="prototypes" element={<AdminPrototypePreview />} />
             <Route path="festivals/:id/map" element={<AdminMapEditorScreen />} />
             <Route path="lineup" element={<AdminLineupScreen />} />
             <Route path="data-sources" element={<AdminDataSourceScreen />} />

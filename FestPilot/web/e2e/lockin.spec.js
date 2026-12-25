@@ -1,18 +1,18 @@
 import { test, expect } from "./fixtures.js";
-// Live Tomorrowland Belgium 2026 "W1" weekend id (stable D1 row) so the day scopes to one weekend.
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+import { FESTIVAL_ID, W1 } from "./test-ids.mjs";
 
 // Phase 2 / Gate 2.3: the full plan-building flow — favorite clashing acts on the timetable, then
 // Lock in (#12c) resolves them one at a time, the celebration (#13) confirms, and My Plan (#21)
 // renders the clash-free timeline.
 test.describe("Phase 2 — lock-in clash resolver → my plan", () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript((w1) => {
+    const ids = { fid: FESTIVAL_ID, w1: W1 };
+    await page.addInitScript((p) => {
       localStorage.setItem(
         "fp.store.v1",
-        JSON.stringify({ v: 1, onboarding: { festivalId: "x", weekendIds: [w1], dayKeys: [], completed: true }, favorites: {}, plans: {} })
+        JSON.stringify({ v: 1, onboarding: { festivalId: p.fid, weekendIds: [p.w1], dayKeys: [], completed: true }, favorites: {}, plans: {} })
       );
-    }, W1);
+    }, ids);
   });
 
   test("resolves clashes and builds a clash-free My Plan", async ({ page }) => {

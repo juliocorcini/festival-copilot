@@ -10,12 +10,36 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const PORT = 4174;
 
+// SW-mutating specs write to dist/sw.js at runtime. If they run in parallel with other
+// specs, the preview server serves the mutated file and triggers update-banner in
+// unrelated tests (cross-test contamination). These run AFTER main tests, in serial.
+const SW_MUTATING_SPECS = [
+  "pwa-upgrade-local.spec.ts",
+  "sw-upgrade.spec.ts",
+];
+
+// Production-only specs (hit festpilot.pages.dev) — excluded from local runner.
+// Each has a local equivalent: *-local.spec.ts.
+const PROD_ONLY_SPECS = [
+  "qa-trip.spec.ts",
+  "pwa-upgrade.spec.ts",
+  "prod-smoke.spec.ts",
+  "qa-guide-belgium.spec.ts",
+  "qa-guide-smoke.spec.ts",
+  "qa-nav-regression.spec.ts",
+  "guide-p0-prod.spec.ts",
+  "p1-lineup-only.spec.ts",
+];
+
 export default defineConfig({
+  globalSetup: "./e2e/global-setup.mjs",
   testDir: "./e2e",
+  testIgnore: [
+    "*.prod-backup",
+    ...PROD_ONLY_SPECS,
+  ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  // Specs exercise the live lineup/map API; cap parallelism and retry once so transient
-  // network timeouts under load don't flake the gate (each spec passes deterministically alone).
   retries: 1,
   workers: 2,
   reporter: [["list"]],
@@ -25,7 +49,24 @@ export default defineConfig({
     trace: "on-first-retry",
     ...devices["Pixel 7"],
   },
-  projects: [{ name: "mobile-chromium", use: { ...devices["Pixel 7"] } }],
+  projects: [
+    {
+      name: "mobile-chromium",
+      use: { ...devices["Pixel 7"] },
+      // Exclude both production specs AND SW-mutating specs from main parallel run.
+      // Project-level testIgnore replaces root-level, so include everything here.
+      testIgnore: ["*.prod-backup", ...PROD_ONLY_SPECS, ...SW_MUTATING_SPECS],
+    },
+    {
+      // SW-mutating specs run serially AFTER main tests to prevent dist/sw.js contamination.
+      name: "sw-mutation",
+      use: { ...devices["Pixel 7"] },
+      testMatch: SW_MUTATING_SPECS,
+      testIgnore: ["*.prod-backup", ...PROD_ONLY_SPECS],
+      dependencies: ["mobile-chromium"],
+      fullyParallel: false,
+    },
+  ],
   webServer: {
     command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,

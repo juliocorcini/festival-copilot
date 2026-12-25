@@ -11,7 +11,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { AppHeader } from "../app/AppHeader";
 import { useFavorites, useOnboarding, usePlan } from "../data/localStore";
 import { useTravelPref } from "../app/settings";
-import { useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup } from "../data/useLineup";
+import { festivalDataState } from "../domain/dataState";
 import {
   buildPlanTimeline,
   FILLABLE_THRESHOLD_MIN,
@@ -46,6 +47,11 @@ import { stageColor, timeInZone } from "../lib/format";
 import { toast } from "../lib/toast";
 import { useT, useLocale, type TranslateFn, type MessageKey } from "../i18n";
 import { useTravelMatrix } from "../data/useTravelMatrix";
+import { useLanguage } from "../app/settings";
+import {
+  detectPlanTransportConflicts,
+  PlanTransportConflictBanner,
+} from "../components/TransportConflict";
 import { ErrorState, LoadingState } from "../ui/states";
 import { ArtistPhoto } from "../ui/ArtistPhoto";
 import { Sheet } from "../ui/Sheet";
@@ -96,8 +102,16 @@ export function MyPlanScreen(): JSX.Element {
   const navigate = useNavigate();
   const t = useT();
   const locale = useLocale();
+  const { language } = useLanguage();
   const [params, setParams] = useSearchParams();
   const { onboarding } = useOnboarding();
+
+  // Trip section: full TripSection when ?section=trip, redirects to /trip standalone route.
+  const section = params.get("section");
+  if (section === "trip") {
+    navigate("/trip", { replace: true });
+    return <></>;
+  }
   const { keys: favKeys } = useFavorites(lineup?.festival.id);
   const travel = useTravelMatrix(lineup);
   const { travelPref } = useTravelPref();
@@ -130,6 +144,11 @@ export function MyPlanScreen(): JSX.Element {
     [slots, blocks, travel, now, travelPref]
   );
 
+  const planTransportConflicts = useMemo(
+    () => detectPlanTransportConflicts(slots, travel),
+    [slots, travel],
+  );
+
   const photoByKey = useMemo(() => imageByActKey(lineup?.performances ?? []), [lineup]);
 
   // Every set on this day (not just favorites) is a possible add/swap candidate; scoped to the
@@ -157,6 +176,14 @@ export function MyPlanScreen(): JSX.Element {
         <ErrorState message={error ?? t("plan.loadError")} onRetry={reload} />
       </>
     );
+  }
+
+  // P1/DEC-052: redirect to lineup when timetable is not published (no real set times to plan with).
+  // Plans are preserved — the user can return when timetable arrives.
+  const planDataState = festivalDataState(lineup.hasLineup, lineup.hasTimetable);
+  if (planDataState !== "timetable") {
+    navigate("/lineup", { replace: true });
+    return <LoadingState />;
   }
 
   const title = day ? `${day.weekdayLong} ${dayOfMonth(day.startMs, tz)}` : t("plan.title");
@@ -405,6 +432,9 @@ export function MyPlanScreen(): JSX.Element {
         </div>
       ) : (
         <div className="plan-scroll">
+          {planTransportConflicts.length > 0 && (
+            <PlanTransportConflictBanner slots={slots} travel={travel} lang={language} />
+          )}
           <div className="plan-tl">
             <div className="plan-tl-line" />
             {timelineNodes}

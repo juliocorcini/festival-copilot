@@ -1,0 +1,644 @@
+/**
+ * Admin guide editorial review screen.
+ *
+ * Shows all articles (including drafts) for a guide edition, with:
+ * - Category grouping and counts
+ * - Per-article status badge (draft/review/approved)
+ * - Bilingual content preview (EN/PT/Both side-by-side)
+ * - Search + status/kind/validity filters
+ * - Detail panel: full content with fragment metadata, sources, validity
+ * - CAS conflict warning for rev2+ articles
+ * - Status actions: approve / retire / restore with confirmation dialog
+ * - Valid_until editor
+ * - PREVIEW badge — clearly marks all content as unpublished drafts
+ * - Resilient error handling — edition selector never hidden by errors
+ *
+ * Data fetched from GET /admin/guides/:editionSlug (includeAll=true, no-store).
+ * No auto-approval — every status change is explicit, confirmed, and CAS-guarded.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { adminGet, adminSend } from "./adminApi";
+import { AdminHeader, AdminLoading } from "./AdminUi";
+
+// --- Types matching the server PublicGuideCatalog shape (with drafts included) ---
+
+interface GuideSource {
+  url: string;
+}
+
+interface GuideBlock {
+  heading?: { en: string; pt: string };
+  text: { en: string; pt: string };
+  // Admin-only fragment metadata (from includeAll)
+  kind?: string;
+  status?: string;
+  sourceIds?: string[];
+  validUntil?: string | null;
+  verifiedAt?: string | null;
+}
+
+interface GuideArticle {
+  slug: string;
+  category: string;
+  title: { en: string; pt: string };
+  summary: { en: string; pt: string };
+  summaryKind: string;
+  status: string;
+  keywords: string | null;
+  action: string;
+  blocks: GuideBlock[];
+  callout?: { kind: string; title: { en: string; pt: string }; text: { en: string; pt: string } };
+  pageContent?: { en: string; pt: string };
+  sourceIds: string[];
+  related: string | null;
+  next: string | null;
+  revision: number;
+  validUntil: string | null;
+}
+
+interface GuideCategory {
+  id: string;
+  name: { en: string; pt: string };
+}
+
+interface GuideCatalog {
+  edition: string;
+  revision: number;
+  categories: GuideCategory[];
+  articles: GuideArticle[];
+  sources: Record<string, GuideSource>;
+}
+
+// --- Component ---
+
+type Lang = "en" | "pt" | "both";
+
+const STATUS_BADGE: Record<string, { label: string; color: string }> = {
+  draft: { label: "DRAFT", color: "#888" },
+  review: { label: "REVIEW", color: "#c8a020" },
+  approved: { label: "APPROVED", color: "#2a8" },
+};
+
+const KIND_EMOJI: Record<string, string> = {
+  official: "🏛", julio: "👤", community: "👥", historical: "📜", practical: "🔧",
+};
+
+/** CAS test fixture slugs — excluded from canonical article counts and default view. */
+const CAS_FIXTURE_PREFIXES = ["cas-"];
+function isCasFixture(slug: string): boolean {
+  return CAS_FIXTURE_PREFIXES.some((p) => slug.startsWith(p));
+}
+
+interface EditionOption { slug: string; revision: number; updatedAtUtc: string }
+interface ConfirmAction { slug: string; action: string; revision: number; label: string }
+
+export function AdminGuideScreen(): JSX.Element {
+  const [editions, setEditions] = useState<EditionOption[]>([]);
+  const [edition, setEdition] = useState<string>("");
+  const [catalog, setCatalog] = useState<GuideCatalog | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [lang, setLang] = useState<Lang>("en");
+  const [busy, setBusy] = useState(false);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [showCas, setShowCas] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<string | null>(null);
+  const [filterKind, setFilterKind] = useState<string | null>(null);
+  const [filterValidity, setFilterValidity] = useState<"all" | "expired" | "permanent" | "seasonal">("all");
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+
+  // Load available editions on mount
+  useEffect(() => {
+    adminGet<{ editions: { slug: string; revision: number; updatedAtUtc: string }[] }>("/guide-editions")
+      .then((data) => {
+        setEditions(data.editions);
+        if (data.editions.length > 0 && !edition) setEdition(data.editions[0].slug);
+      })
+      .catch(() => { /* editions fetch failed — user can type manually */ });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const loadCatalog = useCallback(async () => {
+    if (!edition) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await adminGet<GuideCatalog>(`/guides/${edition}`);
+      setCatalog(data);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to load guide");
+    } finally {
+      setLoading(false);
+    }
+  }, [edition]);
+
+  useEffect(() => { void loadCatalog(); }, [loadCatalog]);
+
+  const catMap = useMemo(() => {
+    const m = new Map<string, GuideCategory>();
+    for (const c of catalog?.categories ?? []) m.set(c.id, c);
+    return m;
+  }, [catalog]);
+
+  const canonicalArticles = useMemo(() =>
+    (catalog?.articles ?? []).filter((a) => !isCasFixture(a.slug)),
+  [catalog]);
+
+  const casArticles = useMemo(() =>
+    (catalog?.articles ?? []).filter((a) => isCasFixture(a.slug)),
+  [catalog]);
+
+  const displayArticles = showCas ? (catalog?.articles ?? []) : canonicalArticles;
+
+  const filtered = useMemo(() => {
+    let list = displayArticles;
+
+    if (filterStatus) list = list.filter((a) => a.status === filterStatus);
+    if (filterKind) list = list.filter((a) => a.summaryKind === filterKind);
+
+    const now = new Date().toISOString();
+    if (filterValidity === "expired") list = list.filter((a) => a.validUntil && a.validUntil < now);
+    if (filterValidity === "permanent") list = list.filter((a) => !a.validUntil);
+    if (filterValidity === "seasonal") list = list.filter((a) => a.validUntil && a.validUntil >= now);
+
+    const q = search.toLowerCase().trim();
+    if (q) {
+      list = list.filter((a) =>
+        a.title.en.toLowerCase().includes(q) ||
+        a.title.pt.toLowerCase().includes(q) ||
+        a.slug.includes(q) ||
+        (a.keywords ?? "").toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }, [displayArticles, search, filterStatus, filterKind, filterValidity]);
+
+  const statusCounts = useMemo(() => {
+    const c = { draft: 0, review: 0, approved: 0, total: 0 };
+    for (const a of canonicalArticles) {
+      c.total++;
+      if (a.status in c) (c as Record<string, number>)[a.status]++;
+    }
+    return c;
+  }, [canonicalArticles]);
+
+  const kindCounts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const a of canonicalArticles) {
+      const k = a.summaryKind || "unknown";
+      c[k] = (c[k] || 0) + 1;
+    }
+    return c;
+  }, [canonicalArticles]);
+
+  const selected = useMemo(() => {
+    if (!selectedSlug || !catalog) return null;
+    return catalog.articles.find((a) => a.slug === selectedSlug) ?? null;
+  }, [selectedSlug, catalog]);
+
+  const requestAction = (slug: string, action: string, revision: number, label: string): void => {
+    setConfirmAction({ slug, action, revision, label });
+  };
+
+  const executeAction = async (): Promise<void> => {
+    if (!confirmAction) return;
+    const { slug, action, revision } = confirmAction;
+    setBusy(true);
+    setActionMsg(null);
+    setConfirmAction(null);
+    try {
+      await adminSend(`/guides/${edition}/articles/${slug}/${action}`, "POST", { expectedRevision: revision });
+      setActionMsg(`✓ ${action} applied to ${slug}`);
+      await loadCatalog();
+    } catch (err: unknown) {
+      setActionMsg(`✗ ${err instanceof Error ? err.message : "failed"}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doSetValidUntil = async (slug: string, revision: number, validUntil: string | null): Promise<void> => {
+    setBusy(true);
+    setActionMsg(null);
+    try {
+      await adminSend(`/guides/${edition}/articles/${slug}`, "PUT", { expectedRevision: revision, validUntil });
+      setActionMsg(`✓ valid_until updated for ${slug}`);
+      await loadCatalog();
+    } catch (err: unknown) {
+      setActionMsg(`✗ ${err instanceof Error ? err.message : "failed"}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Resilient rendering: edition selector always visible, error/loading shown inline
+  const hasArticles = canonicalArticles.length > 0;
+
+  return (
+    <div>
+      <AdminHeader
+        eyebrow="Editorial"
+        title="Guide review"
+        action={
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <span className="pill" style={{ background: "#c8a020", color: "#000" }}>
+              ⚠ PREVIEW — not published
+            </span>
+            {hasArticles && (
+              <button className="btn btn-ghost btn-sm" onClick={() => {
+                const cycle: Lang[] = ["en", "pt", "both"];
+                setLang(cycle[(cycle.indexOf(lang) + 1) % cycle.length]);
+              }}>
+                {lang === "en" ? "🇬🇧 EN" : lang === "pt" ? "🇧🇷 PT" : "🇬🇧/🇧🇷 Both"}
+              </button>
+            )}
+            <button className="btn btn-ghost btn-sm" onClick={() => void loadCatalog()}>↻ Refresh</button>
+          </div>
+        }
+      />
+
+      {/* Edition selector — ALWAYS visible */}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+        <label style={{ fontSize: 13, fontWeight: 600 }}>Edition:</label>
+        {editions.length > 0 ? (
+          <select
+            value={edition}
+            onChange={(e) => { setEdition(e.target.value); setSelectedSlug(null); setError(null); setConfirmAction(null); }}
+            style={{ padding: "4px 8px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--glass)", color: "var(--ink)", fontSize: 13 }}
+          >
+            {editions.map((ed) => (
+              <option key={ed.slug} value={ed.slug}>
+                {ed.slug} (rev {ed.revision}){ed.revision === 0 ? " — no guide" : ""}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span style={{ fontSize: 13, color: "var(--ink-sub)" }}>
+            {loading ? "Loading editions…" : "No editions found"}
+          </span>
+        )}
+        {hasArticles && (
+          <label style={{ fontSize: 12, cursor: "pointer", color: "var(--ink-sub)" }}>
+            <input type="checkbox" checked={showCas} onChange={(e) => setShowCas(e.target.checked)} style={{ marginRight: 4 }} />
+            Show CAS fixtures ({casArticles.length})
+          </label>
+        )}
+      </div>
+
+      {/* Inline states: loading / error / empty edition */}
+      {loading && <AdminLoading />}
+      {!loading && error && (
+        <div style={{ padding: 16, borderRadius: 8, background: "rgba(200,50,50,0.1)", border: "1px solid #c33", marginBottom: 12 }}>
+          <div style={{ fontWeight: 600, color: "#c33", marginBottom: 4 }}>Error loading guide</div>
+          <div style={{ fontSize: 13, color: "var(--ink-sub)" }}>{error}</div>
+          <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => void loadCatalog()}>Retry</button>
+        </div>
+      )}
+      {!loading && !error && catalog && !hasArticles && (
+        <div style={{ padding: 24, borderRadius: 8, background: "rgba(0,0,0,0.05)", textAlign: "center", marginBottom: 12 }}>
+          <div style={{ fontSize: 48, marginBottom: 8 }}>📭</div>
+          <div style={{ fontWeight: 600, fontSize: 15 }}>No articles for "{edition}"</div>
+          <div style={{ fontSize: 13, color: "var(--ink-sub)", marginTop: 4 }}>
+            This edition has no guide content yet. Import articles or switch to another edition.
+          </div>
+        </div>
+      )}
+
+      {/* Everything below only renders when we have articles */}
+      {hasArticles && (
+        <>
+          {/* Stats bar */}
+          <div style={{ display: "flex", gap: 16, padding: "8px 0", fontSize: 13, color: "var(--ink-sub)", flexWrap: "wrap" }}>
+            <span>Canonical: <b>{statusCounts.total}</b></span>
+            <span style={{ color: "#888" }}>Draft: <b>{statusCounts.draft}</b></span>
+            <span style={{ color: "#c8a020" }}>Review: <b>{statusCounts.review}</b></span>
+            <span style={{ color: "#2a8" }}>Approved: <b>{statusCounts.approved}</b></span>
+            <span>Categories: <b>{catalog!.categories.length}</b></span>
+            <span>Sources: <b>{Object.keys(catalog!.sources).length}</b></span>
+            {casArticles.length > 0 && <span style={{ color: "#666" }}>CAS fixtures: {casArticles.length}</span>}
+          </div>
+
+          {/* Filter chips */}
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+            <span style={{ fontSize: 11, color: "var(--ink-sub)", alignSelf: "center" }}>Status:</span>
+            {(["draft", "review", "approved"] as const).map((s) => (
+              <button key={s} onClick={() => setFilterStatus(filterStatus === s ? null : s)} style={{
+                padding: "2px 10px", borderRadius: 12, fontSize: 11, fontWeight: 600, cursor: "pointer",
+                border: filterStatus === s ? "2px solid var(--accent)" : "1px solid var(--border)",
+                background: filterStatus === s ? "var(--accent)" : "transparent",
+                color: filterStatus === s ? "#000" : (STATUS_BADGE[s]?.color ?? "var(--ink)"),
+              }}>
+                {s.toUpperCase()} ({statusCounts[s as keyof typeof statusCounts]})
+              </button>
+            ))}
+            <span style={{ marginLeft: 8, fontSize: 11, color: "var(--ink-sub)", alignSelf: "center" }}>Kind:</span>
+            {Object.entries(kindCounts).map(([k, n]) => (
+              <button key={k} onClick={() => setFilterKind(filterKind === k ? null : k)} style={{
+                padding: "2px 10px", borderRadius: 12, fontSize: 11, cursor: "pointer",
+                border: filterKind === k ? "2px solid var(--accent)" : "1px solid var(--border)",
+                background: filterKind === k ? "var(--accent)" : "transparent",
+                color: filterKind === k ? "#000" : "var(--ink-sub)",
+              }}>
+                {KIND_EMOJI[k] ?? "?"} {k} ({n})
+              </button>
+            ))}
+            <span style={{ marginLeft: 8, fontSize: 11, color: "var(--ink-sub)", alignSelf: "center" }}>Validity:</span>
+            {(["all", "expired", "permanent", "seasonal"] as const).map((v) => (
+              <button key={v} onClick={() => setFilterValidity(v)} style={{
+                padding: "2px 10px", borderRadius: 12, fontSize: 11, cursor: "pointer",
+                border: filterValidity === v ? "2px solid var(--accent)" : "1px solid var(--border)",
+                background: filterValidity === v ? "var(--accent)" : "transparent",
+                color: filterValidity === v ? "#000" : "var(--ink-sub)",
+              }}>
+                {v}
+              </button>
+            ))}
+          </div>
+
+          {/* Search */}
+          <input
+            type="search"
+            placeholder="Search articles by title, slug, or keyword…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ width: "100%", padding: "8px 12px", marginBottom: 12, borderRadius: 8, border: "1px solid var(--border)", background: "var(--glass)", color: "var(--ink)" }}
+          />
+
+          {actionMsg && (
+            <div style={{ padding: "8px 12px", marginBottom: 12, borderRadius: 8, background: actionMsg.startsWith("✓") ? "#1a3" : "#c33", color: "#fff", fontSize: 13 }}>
+              {actionMsg}
+            </div>
+          )}
+
+          {/* Confirmation dialog */}
+          {confirmAction && (
+            <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <div style={{ background: "var(--bg, #1a1a1a)", border: "1px solid var(--border)", borderRadius: 12, padding: 24, maxWidth: 420, width: "90%" }}>
+                <h3 style={{ margin: "0 0 12px", fontSize: 16 }}>Confirm: {confirmAction.label}</h3>
+                <div style={{ fontSize: 13, marginBottom: 16, color: "var(--ink-sub)" }}>
+                  <div>Article: <code>{confirmAction.slug}</code></div>
+                  <div>Action: <b>{confirmAction.action}</b></div>
+                  <div>Using revision: {confirmAction.revision} (CAS-guarded)</div>
+                  <div style={{ marginTop: 8 }}>This action cannot be undone automatically. The article's revision will increment.</div>
+                </div>
+                <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                  <button className="btn btn-ghost btn-sm" onClick={() => setConfirmAction(null)}>Cancel</button>
+                  <button className="btn btn-sm" style={{ background: confirmAction.action === "retire" ? "#c33" : "#2a8", color: "#fff" }} onClick={() => void executeAction()}>
+                    Confirm {confirmAction.action}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {filtered.length > 0 && filtered.length < canonicalArticles.length && (
+            <div style={{ fontSize: 11, color: "var(--ink-sub)", marginBottom: 6 }}>Showing {filtered.length} of {canonicalArticles.length}</div>
+          )}
+
+          <div style={{ display: "grid", gridTemplateColumns: selected ? "1fr 1fr" : "1fr", gap: 16 }}>
+            {/* Article list */}
+            <div>
+              {filtered.length === 0 && <p style={{ color: "var(--ink-sub)" }}>No articles match current filters</p>}
+              {filtered.map((a) => {
+                const cat = catMap.get(a.category);
+                const badge = STATUS_BADGE[a.status] ?? STATUS_BADGE.draft;
+                const isSelected = a.slug === selectedSlug;
+                return (
+                  <div
+                    key={a.slug}
+                    data-testid={`guide-admin-row-${a.slug}`}
+                    onClick={() => { setSelectedSlug(isSelected ? null : a.slug); setConfirmAction(null); }}
+                    style={{
+                      padding: "10px 14px", marginBottom: 6, borderRadius: 8,
+                      border: isSelected ? "2px solid var(--accent)" : "1px solid var(--border)",
+                      background: isSelected ? "var(--glass-active, rgba(255,255,255,0.08))" : "var(--glass)",
+                      cursor: "pointer", fontSize: 13,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                      <span style={{ fontWeight: 600 }}>{lang === "pt" ? a.title.pt : a.title.en}</span>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: badge.color, textTransform: "uppercase" }}>{badge.label}</span>
+                    </div>
+                    <div style={{ fontSize: 11, color: "var(--ink-sub)", marginTop: 2 }}>
+                      {cat ? (lang === "pt" ? cat.name.pt : cat.name.en) : a.category} · {a.slug} · rev {a.revision} · {a.blocks.length} blocks
+                      {a.validUntil && <> · expires {a.validUntil.substring(0, 10)}</>}
+                      {a.revision > 1 && (
+                        <span style={{ marginLeft: 4, padding: "1px 6px", borderRadius: 4, background: "#c8a020", color: "#000", fontSize: 10, fontWeight: 700 }}>
+                          REV {a.revision}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Detail panel */}
+            {selected && (
+              <ArticleDetail
+                article={selected}
+                lang={lang}
+                sources={catalog!.sources}
+                catMap={catMap}
+                busy={busy}
+                onAction={requestAction}
+                onSetValidUntil={doSetValidUntil}
+              />
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ArticleDetail({
+  article: a,
+  lang,
+  sources,
+  catMap,
+  busy,
+  onAction,
+  onSetValidUntil,
+}: {
+  article: GuideArticle;
+  lang: Lang;
+  sources: Record<string, GuideSource>;
+  catMap: Map<string, GuideCategory>;
+  busy: boolean;
+  onAction: (slug: string, action: string, revision: number, label: string) => void;
+  onSetValidUntil: (slug: string, revision: number, validUntil: string | null) => Promise<void>;
+}): JSX.Element {
+  const [validInput, setValidInput] = useState(a.validUntil?.substring(0, 10) ?? "");
+  const cat = catMap.get(a.category);
+  const badge = STATUS_BADGE[a.status] ?? STATUS_BADGE.draft;
+  const t = (bi: { en: string; pt: string }) => (lang === "pt" ? bi.pt : lang === "en" ? bi.en : bi.en);
+  const isBoth = lang === "both";
+
+  return (
+    <div style={{ padding: 16, borderRadius: 10, border: "1px solid var(--border)", background: "var(--glass)", maxHeight: "80vh", overflowY: "auto" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+        <h3 style={{ margin: 0 }}>{isBoth ? `${a.title.en} / ${a.title.pt}` : t(a.title)}</h3>
+        <span style={{ fontSize: 12, fontWeight: 700, color: badge.color }}>{badge.label}</span>
+      </div>
+
+      {/* Meta */}
+      <div style={{ fontSize: 12, color: "var(--ink-sub)", marginBottom: 12 }}>
+        <div>Slug: <code>{a.slug}</code> · Revision: {a.revision} · Kind: {KIND_EMOJI[a.summaryKind] ?? "?"} {a.summaryKind}</div>
+        {/* CAS warning for rev2+ articles */}
+        {a.revision > 1 && (
+          <div style={{ padding: "6px 10px", marginTop: 6, marginBottom: 6, borderRadius: 6, background: "rgba(200,160,32,0.15)", border: "1px solid #c8a020", fontSize: 12 }}>
+            <span style={{ fontWeight: 700, color: "#c8a020" }}>⚠ CAS Protection</span> — edited {a.revision - 1} time{a.revision > 2 ? "s" : ""}.
+            Any update uses <code>expectedRevision={a.revision}</code>.
+          </div>
+        )}
+        <div>Category: {cat ? `${cat.name.en} / ${cat.name.pt}` : a.category}</div>
+        <div>Action: {a.action} · Keywords: {a.keywords ?? "—"}</div>
+        {a.related && <div>Related: {a.related}</div>}
+        {a.next && <div>Next: {a.next}</div>}
+        <div>Valid until: {a.validUntil ?? "∞ (no expiration)"}</div>
+        <div>Sources: {a.sourceIds.length > 0 ? a.sourceIds.map((id) => {
+          const src = sources[id];
+          return src ? <a key={id} href={src.url} target="_blank" rel="noreferrer" style={{ marginRight: 8 }}>[{id}]</a> : <span key={id}>[{id}?]</span>;
+        }) : "none"}</div>
+      </div>
+
+      {/* Summary */}
+      {isBoth ? (
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+          <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.1)", fontSize: 13 }}>
+            <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Summary (EN)</div>
+            {a.summary.en}
+          </div>
+          <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.1)", fontSize: 13 }}>
+            <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Summary (PT)</div>
+            {a.summary.pt}
+          </div>
+        </div>
+      ) : (
+        <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.1)", marginBottom: 10, fontSize: 13 }}>
+          <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Summary ({lang.toUpperCase()})</div>
+          {t(a.summary)}
+        </div>
+      )}
+
+      {/* Callout */}
+      {a.callout && (
+        isBoth ? (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+            <div style={{ padding: 10, borderRadius: 6, border: "1px solid var(--accent)", fontSize: 13 }}>
+              <div style={{ fontWeight: 600, fontSize: 11, color: "var(--accent)", marginBottom: 4 }}>Callout EN ({a.callout.kind})</div>
+              <div style={{ fontWeight: 600 }}>{a.callout.title.en}</div>
+              <div>{a.callout.text.en}</div>
+            </div>
+            <div style={{ padding: 10, borderRadius: 6, border: "1px solid var(--accent)", fontSize: 13 }}>
+              <div style={{ fontWeight: 600, fontSize: 11, color: "var(--accent)", marginBottom: 4 }}>Callout PT ({a.callout.kind})</div>
+              <div style={{ fontWeight: 600 }}>{a.callout.title.pt}</div>
+              <div>{a.callout.text.pt}</div>
+            </div>
+          </div>
+        ) : (
+          <div style={{ padding: 10, borderRadius: 6, border: "1px solid var(--accent)", marginBottom: 10, fontSize: 13 }}>
+            <div style={{ fontWeight: 600, fontSize: 11, color: "var(--accent)", marginBottom: 4 }}>Callout ({a.callout.kind})</div>
+            <div style={{ fontWeight: 600 }}>{t(a.callout.title)}</div>
+            <div>{t(a.callout.text)}</div>
+          </div>
+        )
+      )}
+
+      {/* Fragments with metadata */}
+      {a.blocks.length > 0 && (
+        <div style={{ marginBottom: 10 }}>
+          <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>
+            Fragments ({a.blocks.length})
+          </div>
+          {a.blocks.map((b, i) => {
+            const isExpired = b.validUntil ? new Date(b.validUntil) < new Date() : false;
+            return (
+              <div key={i} style={{
+                padding: 8, borderRadius: 6, background: "rgba(0,0,0,0.05)", marginBottom: 6, fontSize: 13,
+                borderLeft: isExpired ? "3px solid #c33" : b.validUntil === null ? "3px solid #666" : "3px solid var(--border)",
+              }}>
+                {/* Fragment header with metadata */}
+                {b.kind && (
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "var(--ink-sub)", marginBottom: 4 }}>
+                    <span>
+                      #{i} {KIND_EMOJI[b.kind] ?? "?"} {b.kind} · {b.status ?? "—"}
+                      {b.sourceIds && b.sourceIds.length > 0 && <> · sources: {b.sourceIds.map((sid) => {
+                        const src = sources[sid];
+                        return src ? <a key={sid} href={src.url} target="_blank" rel="noreferrer" style={{ marginLeft: 4 }}>[{sid}]</a> : <span key={sid} style={{ marginLeft: 4 }}>[{sid}?]</span>;
+                      })}</>}
+                    </span>
+                    <span>
+                      {b.validUntil ? (isExpired ? `⚠ expired ${b.validUntil.substring(0, 10)}` : `expires ${b.validUntil.substring(0, 10)}`) : "∞"}
+                      {b.verifiedAt && <> · verified {b.verifiedAt.substring(0, 10)}</>}
+                    </span>
+                  </div>
+                )}
+                {isBoth ? (
+                  <>
+                    {b.heading && <div style={{ fontWeight: 600, marginBottom: 2 }}>{b.heading.en} / {b.heading.pt}</div>}
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                      <div style={{ whiteSpace: "pre-wrap", fontSize: 12 }}><span style={{ fontSize: 10, color: "var(--ink-sub)" }}>EN</span><br/>{b.text.en}</div>
+                      <div style={{ whiteSpace: "pre-wrap", fontSize: 12 }}><span style={{ fontSize: 10, color: "var(--ink-sub)" }}>PT</span><br/>{b.text.pt}</div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {b.heading && <div style={{ fontWeight: 600, marginBottom: 2 }}>{t(b.heading)}</div>}
+                    <div style={{ whiteSpace: "pre-wrap" }}>{t(b.text)}</div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Page content */}
+      {a.pageContent && (
+        <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.08)", marginBottom: 10, fontSize: 13 }}>
+          <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Page content ({lang === "both" ? "EN" : lang.toUpperCase()})</div>
+          <div style={{ whiteSpace: "pre-wrap" }}>{t(a.pageContent)}</div>
+        </div>
+      )}
+
+      {/* Valid until editor */}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12, marginTop: 12, fontSize: 13 }}>
+        <label>Valid until:</label>
+        <input
+          type="date"
+          value={validInput}
+          onChange={(e) => setValidInput(e.target.value)}
+          style={{ padding: 4, borderRadius: 4, border: "1px solid var(--border)" }}
+        />
+        <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void onSetValidUntil(a.slug, a.revision, validInput ? `${validInput}T23:59:59Z` : null)}>Save</button>
+        <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setValidInput(""); void onSetValidUntil(a.slug, a.revision, null); }}>Clear (∞)</button>
+      </div>
+
+      {/* Status actions — with confirmation */}
+      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+        {a.status !== "approved" && (
+          <button className="btn btn-sm" style={{ background: "#2a8", color: "#fff" }} disabled={busy}
+            title={`Approve with expectedRevision=${a.revision}`}
+            onClick={() => onAction(a.slug, "approve", a.revision, "Approve article")}>
+            ✓ Approve
+          </button>
+        )}
+        {a.status === "approved" && (
+          <button className="btn btn-sm" style={{ background: "#c33", color: "#fff" }} disabled={busy}
+            onClick={() => onAction(a.slug, "retire", a.revision, "Retire article")}>
+            ✗ Retire
+          </button>
+        )}
+        {a.status !== "draft" && (
+          <button className="btn btn-ghost btn-sm" disabled={busy}
+            onClick={() => onAction(a.slug, "restore", a.revision, "Restore to draft")}>
+            ↺ Restore to draft
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

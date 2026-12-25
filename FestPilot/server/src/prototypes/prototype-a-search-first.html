@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>FestPilot Guide — Search-first (preview)</title>
+  <style>
+    :root {
+      --bg: #0F0D09;
+      --accent: #E8A838;
+      --accent-dim: #C48B2A;
+      --text: #D4C5A0;
+      --text-strong: #F0E6D2;
+      --muted: #9A8B70;
+      --glass: rgba(255, 255, 255, 0.05);
+      --glass-border: rgba(255, 255, 255, 0.12);
+      --glass-highlight: rgba(255, 255, 255, 0.08);
+      --danger: #E85D4C;
+      --ok: #6BCB8B;
+      --warn-bg: rgba(232, 168, 56, 0.12);
+      --warn-border: rgba(232, 168, 56, 0.35);
+      --radius: 16px;
+      --radius-sm: 12px;
+      --touch: 44px;
+      --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      font-size: 100%;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: var(--font);
+      background: radial-gradient(ellipse 120% 80% at 50% -20%, rgba(232, 168, 56, 0.14), transparent 55%), var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+  @media (min-width: 320px) { body { font-size: 16px; } }
+  @media (min-width: 390px) { body { font-size: 16px; } }
+  @media (min-width: 430px) { body { font-size: 17px; } }
+
+    .app-shell {
+      max-width: 430px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: env(safe-area-inset-bottom, 0);
+    }
+
+    .banner {
+      background: var(--warn-bg);
+      border-bottom: 1px solid var(--warn-border);
+      color: var(--text-strong);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      text-align: center;
+      padding: 10px 12px;
+      flex-shrink: 0;
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 16px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: var(--touch);
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+    }
+
+    .status-pill.offline { border-color: rgba(232, 93, 76, 0.5); color: #F5B0A8; }
+    .status-pill.online { color: var(--ok); }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    header.top {
+      padding: 0 16px 12px;
+      flex-shrink: 0;
+    }
+
+  .top-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .brand {
+      flex: 1;
+      font-weight: 700;
+      font-size: 1.125rem;
+      color: var(--text-strong);
+      letter-spacing: -0.02em;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: var(--touch);
+      min-height: var(--touch);
+      padding: 0;
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-sm);
+      background: var(--glass);
+      color: var(--accent);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .icon-btn:active { background: var(--glass-highlight); }
+    .icon-btn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+    .search-wrap {
+      position: relative;
+    }
+
+    .search-wrap svg.search-icon {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 22px;
+      height: 22px;
+      stroke: var(--muted);
+      fill: none;
+      stroke-width: 2;
+      pointer-events: none;
+    }
+
+    #search-input {
+      width: 100%;
+      min-height: 52px;
+      padding: 12px 48px 12px 46px;
+      font-size: 1.0625rem;
+      font-family: inherit;
+      color: var(--text-strong);
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius);
+      outline: none;
+      box-shadow: var(--shadow);
+    }
+
+    #search-input::placeholder { color: var(--muted); }
+    #search-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(232, 168, 56, 0.25);
+    }
+
+    .search-clear {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: none;
+    }
+
+    .search-wrap.has-value .search-clear { display: inline-flex; }
+
+    main {
+      flex: 1;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 0 16px 24px;
+    }
+
+    h2.section-title {
+      margin: 20px 0 10px;
+      font-size: 0.6875rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .card-grid { display: flex; flex-direction: column; gap: 10px; }
+
+    .article-card {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      width: 100%;
+      min-height: var(--touch);
+      padding: 14px;
+      text-align: left;
+      font-family: inherit;
+      color: inherit;
+      cursor: pointer;
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius);
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .article-card:active { background: var(--glass-highlight); }
+
+    .card-body { flex: 1; min-width: 0; }
+
+    .card-title-pt {
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--text-strong);
+      margin: 0 0 2px;
+      line-height: 1.3;
+    }
+
+    .card-title-en {
+      font-size: 0.8125rem;
+      color: var(--muted);
+      margin: 0 0 8px;
+      line-height: 1.25;
+    }
+
+    .card-summary {
+      margin: 0;
+      font-size: 0.9375rem;
+      color: var(--text);
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-action {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: var(--touch);
+      height: var(--touch);
+      border-radius: var(--radius-sm);
+      background: rgba(232, 168, 56, 0.12);
+      color: var(--accent);
+    }
+
+    .card-action svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+    .category-block { margin-bottom: 8px; }
+
+    .category-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      min-height: var(--touch);
+      padding: 12px 14px;
+      margin: 0;
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius);
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-strong);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .category-head .chev {
+      transition: transform 0.2s ease;
+      color: var(--accent);
+    }
+
+    .category-block.open .category-head .chev { transform: rotate(180deg); }
+
+    .category-articles {
+      display: none;
+      padding: 10px 0 4px;
+    }
+
+    .category-block.open .category-articles { display: block; }
+
+    /* Detail */
+    .detail-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .detail h1 {
+      margin: 0 0 4px;
+      font-size: 1.375rem;
+      color: var(--text-strong);
+      line-height: 1.25;
+    }
+
+    .detail .title-en {
+      margin: 0 0 16px;
+      font-size: 0.9375rem;
+      color: var(--muted);
+    }
+
+    .short-answer {
+      margin: 0 0 20px;
+      padding: 14px 16px;
+      border-left: 3px solid var(--accent);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      background: rgba(232, 168, 56, 0.08);
+      font-size: 1.0625rem;
+      color: var(--text-strong);
+    }
+
+    .block {
+      margin-bottom: 18px;
+      padding: 14px 16px;
+      border-radius: var(--radius);
+      border: 1px solid var(--glass-border);
+      background: var(--glass);
+    }
+
+    .block h3 {
+      margin: 0 0 8px;
+      font-size: 0.9375rem;
+      color: var(--accent);
+    }
+
+    .block p { margin: 0 0 8px; font-size: 0.9375rem; }
+    .block p:last-child { margin-bottom: 0; }
+
+    .callout {
+      margin: 20px 0;
+      padding: 14px 16px;
+      border-radius: var(--radius);
+      border: 1px dashed var(--accent);
+      background: rgba(232, 168, 56, 0.1);
+    }
+
+    .callout strong { color: var(--accent); }
+
+    .sources ul {
+      margin: 8px 0 0;
+      padding-left: 1.2rem;
+    }
+
+    .sources a {
+      color: var(--accent);
+      word-break: break-all;
+    }
+
+    .detail-actions {
+      display: flex;
+      gap: 10px;
+      margin: 20px 0;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: var(--touch);
+      padding: 0 18px;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 0.9375rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--glass-border);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-dim));
+      color: #1a1408;
+      border-color: transparent;
+    }
+
+    .btn-ghost {
+      background: var(--glass);
+      color: var(--text-strong);
+    }
+
+    .related .article-card { margin-bottom: 8px; }
+
+    .empty-state {
+      text-align: center;
+      padding: 32px 16px;
+      color: var(--muted);
+    }
+
+    .hidden { display: none !important; }
+
+    /* Auth gate */
+    .auth-screen {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 390px;
+      padding: 24px;
+      border-radius: var(--radius);
+      border: 1px solid var(--glass-border);
+      background: var(--glass);
+      box-shadow: var(--shadow);
+    }
+
+    .auth-card h1 {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+      color: var(--text-strong);
+    }
+
+    .auth-card p { margin: 0 0 16px; font-size: 0.9375rem; color: var(--muted); }
+
+    .auth-card input {
+      width: 100%;
+      min-height: var(--touch);
+      margin-bottom: 12px;
+      padding: 12px 14px;
+      font-size: 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--glass-border);
+      background: rgba(0, 0, 0, 0.25);
+      color: var(--text-strong);
+    }
+
+    /* Help overlay */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(8, 6, 4, 0.75);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .sheet {
+      width: 100%;
+      max-width: 430px;
+      max-height: 85dvh;
+      overflow: auto;
+      padding: 20px;
+      border-radius: var(--radius) var(--radius) 0 0;
+      background: #16120c;
+      border: 1px solid var(--glass-border);
+    }
+
+    .sheet h2 { margin: 0 0 12px; color: var(--text-strong); font-size: 1.125rem; }
+    .sheet p, .sheet li { font-size: 0.9375rem; }
+
+    /* High contrast / sunlight */
+    @media (prefers-contrast: more) {
+      :root {
+        --text: #E8DDB8;
+        --text-strong: #FFF8E8;
+        --glass-border: rgba(255, 255, 255, 0.22);
+      }
+    }
+
+    /* 200% text zoom: reflow, no horizontal clip on main actions */
+    @media (min-resolution: 1.5dppx) {
+      .article-card { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="banner" style="margin: -24px -24px 16px; border-radius: var(--radius) var(--radius) 0 0;">⚠️ Prévia editorial — rascunhos, não publicado</div>
+      <h1>FestPilot Guide — prévia privada</h1>
+      <p>Protótipo autenticado para revisão editorial. Sem login real — use qualquer token de prévia.</p>
+      <label for="preview-token" class="sr-only" style="position:absolute;left:-9999px;">Token de prévia</label>
+      <input id="preview-token" type="password" autocomplete="current-password" placeholder="Token de prévia" value="festpilot-preview" />
+      <button type="button" class="btn btn-primary" style="width:100%" id="auth-enter">Entrar na prévia</button>
+    </div>
+  </div>
+
+  <div id="app" class="app-shell hidden" aria-hidden="true">
+    <div class="banner" role="status">⚠️ Prévia editorial — rascunhos, não publicado</div>
+    <div class="status-bar">
+      <span id="offline-indicator" class="status-pill online" role="status" aria-live="polite">
+        <span class="dot"></span>
+        <span id="offline-label">Conteúdo em cache — consulta local</span>
+      </span>
+      <span class="status-pill" id="saved-count-pill">★ <span id="saved-count">0</span> salvos</span>
+    </div>
+
+    <header class="top">
+      <div class="top-row">
+        <div class="brand">Guia FestPilot</div>
+        <button type="button" class="icon-btn" id="btn-saved" aria-label="Artigos salvos" title="Salvos">
+          <svg viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btn-help" aria-label="Ajuda" title="Ajuda">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+      </div>
+      <div class="search-wrap" id="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" id="search-input" enterkeyhint="search" placeholder="Buscar no guia (PT / EN)…" autocomplete="off" autocorrect="off" spellcheck="false" />
+        <button type="button" class="icon-btn search-clear" id="search-clear" aria-label="Limpar busca">
+          <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="main-scroll">
+      <div id="view-home">
+        <h2 class="section-title" id="featured-heading">Destaques</h2>
+        <div id="featured-list" class="card-grid"></div>
+        <h2 class="section-title" id="categories-heading">Categorias</h2>
+        <div id="categories-list"></div>
+        <div id="search-results-section" class="hidden">
+          <h2 class="section-title">Resultados</h2>
+          <div id="search-results" class="card-grid"></div>
+          <p id="search-empty" class="empty-state hidden">Nenhum artigo corresponde à sua busca. Tente outra palavra em português ou inglês.</p>
+        </div>
+      </div>
+
+      <div id="view-saved" class="hidden">
+        <h2 class="section-title">Artigos salvos</h2>
+        <div id="saved-list" class="card-grid"></div>
+        <p id="saved-empty" class="empty-state hidden">Você ainda não salvou artigos. Toque em “Salvar” na página de um artigo.</p>
+      </div>
+
+      <article id="view-detail" class="detail hidden">
+        <div class="detail-header">
+          <button type="button" class="icon-btn" id="btn-back" aria-label="Voltar">
+            <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+        </div>
+        <h1 id="detail-title-pt"></h1>
+        <p class="title-en" id="detail-title-en"></p>
+        <p class="short-answer" id="detail-short"></p>
+        <div id="detail-blocks"></div>
+        <div class="callout" id="detail-callout"></div>
+        <section class="block sources">
+          <h3>Fontes</h3>
+          <ul id="detail-sources"></ul>
+        </section>
+        <div class="detail-actions">
+          <button type="button" class="btn btn-primary" id="btn-save-article">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+            <span id="save-label">Salvar</span>
+          </button>
+          <button type="button" class="btn btn-ghost" id="btn-share">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            Compartilhar link
+          </button>
+        </div>
+        <section class="related">
+          <h2 class="section-title">Próximo / relacionado</h2>
+          <div id="related-list"></div>
+        </section>
+      </article>
+    </main>
+  </div>
+
+  <div id="help-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="sheet">
+      <h2 id="help-title">Ajuda — Guia FestPilot</h2>
+      <ul>
+        <li><strong>Busca:</strong> filtra por título, palavras-chave e sinônimos em PT e EN (ignora acentos).</li>
+        <li><strong>Intenções, não localização:</strong> todos os temas aparecem para todos — planeje metrô em SP mesmo nos EUA.</li>
+        <li><strong>Links:</strong> <code>#slug-do-artigo</code> abre o artigo direto.</li>
+        <li><strong>Offline:</strong> o indicador no topo mostra quando não há rede; o texto do guia nesta prévia é local.</li>
+        <li><strong>Salvos:</strong> ficam neste navegador (localStorage).</li>
+      </ul>
+      <button type="button" class="btn btn-primary" style="width:100%;margin-top:16px" id="help-close">Fechar</button>
+    </div>
+  </div>
+
+  <script>
+(function () {
+  "use strict";
+
+  var STORAGE_AUTH = "fp.prototype.guide.auth";
+  var STORAGE_SAVED = "fp.prototype.guide.saved";
+  var STORAGE_SCROLL = "fp.prototype.guide.scroll";
+  var STORAGE_QUERY = "fp.prototype.guide.query";
+
+  var CATEGORIES = [
+    { id: "tickets-documents", labelPt: "Ingressos e documentos" },
+    { id: "get-ready", labelPt: "Prepare-se" },
+    { id: "arrival-return", labelPt: "Chegada e volta" },
+    { id: "hotel-dreamville", labelPt: "Hotel e DreamVille" },
+    { id: "at-festival", labelPt: "No festival" },
+    { id: "explore-brazil", labelPt: "Explore o Brasil" }
+  ];
+
+  var ARTICLES = [
+    {
+      slug: "tent-package",
+      featured: true,
+      categories: ["hotel-dreamville"],
+      action: "check",
+      titlePt: "Minha barraca já vem montada?",
+      titleEn: "Is a tent included in my package?",
+      summaryPt: "No Magnificent Greens 1P, leve a sua. VidaNova 2P e Easy Tent 2P já têm barraca montada.",
+      summaryEn: "Bring a tent for Magnificent Greens 1P. VidaNova 2P and Easy Tent 2P include one.",
+      keywords: ["dreamville", "barraca", "tent", "magnificent greens", "vidanova", "easy tent", "camping"],
+      aliases: ["accommodation", "pacote", "hospedagem camping"],
+      blocks: [
+        { headingPt: "Magnificent Greens 1P", bodyPt: "Escolha o espaço na área indicada. Inclua barraca, itens de dormir e bagagem no custo.", bodyEn: "Pick a spot in the assigned area. Budget for your own tent, sleeping gear and baggage." },
+        { headingPt: "VidaNova 2P", bodyPt: "Barraca para dois no Magnificent Greens com colchão inflável de casal. Confira o que levar de roupa de cama.", bodyEn: "A tent for two in Magnificent Greens with a double air mattress. Check what bedding to bring." },
+        { headingPt: "Easy Tent 2P", bodyPt: "Colchão de casal, dois sacos de dormir, luz, espelho e cadeado. Se quiser levar a barraca para casa, reserve espaço na mala.", bodyEn: "Double air mattress, two sleeping bags, light, mirror and lock. Leave room in your luggage if you plan to take the tent home." }
+      ],
+      calloutPt: "Mais conforto na Mística: para glamping, veja a Mística. A Spectacular Easy Tent 2P tem tomada de 220 V para dispositivos móveis.",
+      calloutEn: "More amenities in Mística: for glamping, check Mística. Spectacular Easy Tent 2P has a 220 V outlet for mobile devices.",
+      sources: [
+        { label: "Magnificent Greens", url: "https://brasil.tomorrowland.com/en/tickets/ticket-accommodation/dreamville-packages/magnificent-greens-packages/magnificent-greens/" },
+        { label: "VidaNova", url: "https://brasil.tomorrowland.com/en/tickets/ticket-accommodation/dreamville-packages/magnificent-greens-packages/vida-nova-package/" },
+        { label: "Easy Tent", url: "https://brasil.tomorrowland.com/en/tickets/ticket-accommodation/dreamville-packages/easy-tent-packages/easy-tent-package/" }
+      ],
+      related: ["gathering", "hotel-area", "weather"]
+    },
+    {
+      slug: "last-entry",
+      featured: true,
+      categories: ["tickets-documents", "at-festival"],
+      action: "schedule",
+      titlePt: "Até que horas posso entrar?",
+      titleEn: "How late can I get in?",
+      summaryPt: "A entrada termina às 22h na sexta e no sábado, e às 21h no domingo.",
+      summaryEn: "Entry closes at 22:00 on Friday and Saturday, and at 21:00 on Sunday.",
+      keywords: ["entrada", "horário", "entry", "gate", "wristband", "pulseira", "ingresso"],
+      aliases: ["última entrada", "late entry", "terms"],
+      blocks: [
+        { headingPt: "Horários de corte", bodyPt: "Planeje chegar antes do fechamento dos portões nos três dias de festival. Confirme no site oficial se houver alteração de programação.", bodyEn: "Plan to arrive before gate closure on all three festival days. Confirm on the official site if the schedule changes." }
+      ],
+      calloutPt: "Revise os termos de venda e as páginas práticas do festival antes do dia — regras podem ser atualizadas.",
+      calloutEn: "Review sales terms and practical festival pages before the day — rules may be updated.",
+      sources: [
+        { label: "At the festival", url: "https://brasil.tomorrowland.com/en/practical/at-the-festival/" },
+        { label: "Terms & conditions", url: "https://brasil.tomorrowland.com/en/sales/sales-dates/terms-conditions/" },
+        { label: "At DreamVille", url: "https://brasil.tomorrowland.com/en/practical/at-dreamville/" }
+      ],
+      related: ["gathering", "tent-package", "weather"]
+    },
+    {
+      slug: "gru-paulista",
+      featured: true,
+      categories: ["arrival-return"],
+      action: "route",
+      titlePt: "GRU à Paulista de trem?",
+      titleEn: "GRU to Paulista by train?",
+      summaryPt: "Vá de Expresso Aeroporto até a Luz. Pegue a Linha 4 Amarela sentido Vila Sônia e desça na Paulista.",
+      summaryEn: "Take the airport express to Luz, then yellow Line 4 towards Vila Sônia. Get off at Paulista.",
+      keywords: ["aeroporto", "guarulhos", "GRU", "metro", "metrô", "CPTM", "Paulista", "trem", "train", "airport"],
+      aliases: ["transporte", "chegada são paulo"],
+      blocks: [
+        { headingPt: "No desembarque", bodyPt: "Para a estação Aeroporto Guarulhos, veja se há AeroGRU ou traslado gratuito de ônibus.", bodyEn: "Follow signs to Aeroporto Guarulhos station. Check whether AeroGRU or the free airport shuttle is running." },
+        { headingPt: "Na estação", bodyPt: "Pegue o Expresso Aeroporto da CPTM rumo a Palmeiras-Barra Funda. O trem comum da Linha 13 Jade até Engenheiro Goulart exige mais uma troca.", bodyEn: "Take the CPTM Expresso Aeroporto towards Palmeiras-Barra Funda. The regular Line 13 Jade train to Engenheiro Goulart needs another transfer." },
+        { headingPt: "Perto do hotel", bodyPt: "A Paulista tem ligação interna com a Consolação, da Linha 2 Verde. Confira a melhor saída.", bodyEn: "At Paulista, an indoor passage connects to Consolação on green Line 2. Check which exit is nearest your address." }
+      ],
+      calloutPt: "Malas ou voo tarde? Compare ônibus e carro por aplicativo. Confira o piso de embarque e o terminal.",
+      calloutEn: "Heavy bags or late flight? Compare an airport bus and a ride app. Confirm the pickup floor and terminal.",
+      sources: [
+        { label: "GRU — trem", url: "https://www.gru.com.br/pt/passageiro/como-chegar-sair/trem" },
+        { label: "Metrô mapa", url: "https://metro.sp.gov.br/sua-viagem/mapa-da-rede/" },
+        { label: "GRU — ônibus", url: "https://www.gru.com.br/pt/passageiro/como-chegar-sair/onibus/" }
+      ],
+      related: ["hotel-area", "day-one", "dining"]
+    },
+    {
+      slug: "beach",
+      featured: false,
+      categories: ["explore-brazil"],
+      action: "map",
+      titlePt: "Qual praia fica perto de São Paulo?",
+      titleEn: "Which beach is near São Paulo?",
+      summaryPt: "Para um dia, eu escolheria Santos ou Guarujá. Com mais tempo, iria ao litoral norte. Minha favorita é Ilhabela.",
+      summaryEn: "For one day I'd pick Santos or Guarujá. With more time, head to the north coast. Ilhabela is my favourite.",
+      keywords: ["praia", "beach", "Santos", "Guarujá", "Ilhabela", "Ubatuba", "litoral"],
+      aliases: ["dia extra", "folga"],
+      blocks: [
+        { headingPt: "Santos ou Guarujá?", bodyPt: "Para almoçar e andar na orla, eu iria a Santos. Para um dia de praia no Guarujá, confira as condições da água e o trânsito na volta.", bodyEn: "For lunch and a walk by the sea, I'd go to Santos. For a beach day in Guarujá, check the water conditions and traffic on the way back." },
+        { headingPt: "Ilhabela e Ubatuba", bodyPt: "Reserve mais de duas horas da capital até o litoral norte. Para Ilhabela, vá a São Sebastião e pegue a balsa. Veja a fila antes de sair.", bodyEn: "Allow more than two hours from São Paulo to the north coast. For Ilhabela, drive to São Sebastião, then take the ferry. Check the wait before you leave." }
+      ],
+      calloutPt: "Se puder, durma por lá — reserve uma noite para o litoral e deixe uma folga antes de um voo internacional.",
+      calloutEn: "Stay overnight if you can — give the coast a night of its own. Leave a buffer before an international flight.",
+      sources: [
+        { label: "Santos (mapa)", url: "https://www.google.com/maps/search/?api=1&query=Santos%20SP%2C%20Brasil" },
+        { label: "Ilhabela ferry", url: "https://semil.sp.gov.br/travessias/travessias-automoveis/sao-sebastiao-ilhabela/" }
+      ],
+      related: ["day-one", "dining", "gru-paulista"]
+    },
+    {
+      slug: "weather",
+      featured: true,
+      categories: ["get-ready"],
+      action: "check",
+      titlePt: "Vou precisar de agasalho em Itu?",
+      titleEn: "Will I need a hoodie in Itu?",
+      summaryPt: "Eu levaria. Prepare-se para uma tarde quente e uma noite fresca, principalmente se for dormir de barraca.",
+      summaryEn: "Yes, I'd take one. Pack for a warm afternoon and a cool night, especially if you'll be sleeping in a tent.",
+      keywords: ["clima", "weather", "agasalho", "hoodie", "frio", "calor", "Itu", "mala", "packing"],
+      aliases: ["roupa", "what to wear"],
+      blocks: [
+        { headingPt: "Dia vs noite", bodyPt: "Abril e maio em Itu costumam ter tardes quentes e madrugadas mais frescas — leve camadas.", bodyEn: "April and May in Itu often bring warm afternoons and cooler nights — pack layers." }
+      ],
+      calloutPt: "Combine com o artigo de temperaturas históricas para calibrar a mala.",
+      calloutEn: "Pair with the historical temperatures article to fine-tune your bag.",
+      sources: [
+        { label: "Climatempo — Itu", url: "https://www.climatempo.com.br/climatologia/464/itu-sp" },
+        { label: "Weather — Itu April", url: "https://weatherandclimate.com/brazil/itu/april" }
+      ],
+      related: ["temperatures", "tent-package", "last-entry"]
+    },
+    {
+      slug: "temperatures",
+      featured: false,
+      categories: ["get-ready"],
+      action: "data",
+      titlePt: "Já fez quanto frio ou calor?",
+      titleEn: "How cold or hot has it been?",
+      summaryPt: "As mesmas três datas em Itu de 2015 a 2025. Cada célula traz máxima e mínima estimadas em °C.",
+      summaryEn: "The same three dates in Itu from 2015 to 2025. Each cell shows the estimated high and low in °C.",
+      keywords: ["temperatura", "histórico", "máxima", "mínima", "degrees", "climate"],
+      aliases: ["previsão", "weather data"],
+      blocks: [
+        { headingPt: "Como usar", bodyPt: "Use como referência, não como previsão exata. Confira fontes meteorológicas perto da viagem.", bodyEn: "Use as a reference, not an exact forecast. Check weather sources closer to your trip." }
+      ],
+      calloutPt: "Dados históricos ajudam a decidir camadas para barraca e para o trecho noturno no festival.",
+      calloutEn: "Historical data helps you choose layers for tent nights and late sets at the festival.",
+      sources: [
+        { label: "Weather — Itu May", url: "https://weatherandclimate.com/brazil/itu/may" },
+        { label: "Climatempo — Itu", url: "https://www.climatempo.com.br/climatologia/464/itu-sp" }
+      ],
+      related: ["weather", "tent-package", "gathering"]
+    },
+    {
+      slug: "day-one",
+      featured: false,
+      categories: ["explore-brazil"],
+      action: "map",
+      titlePt: "O que fazer em um dia em SP?",
+      titleEn: "Only one day in São Paulo?",
+      summaryPt: "Eu passaria o dia na Avenida Paulista. Comece no MASP, atravesse até o Trianon e termine com a vista do Sesc Paulista.",
+      summaryEn: "I'd spend it on Avenida Paulista. Start at MASP, cross to Trianon and finish with a view from Sesc Paulista.",
+      keywords: ["São Paulo", "Paulista", "MASP", "Trianon", "Sesc", "turismo", "one day"],
+      aliases: ["roteiro", "city"],
+      blocks: [
+        { headingPt: "Domingo, 25 de abril", bodyPt: "Veja se o Ruas Abertas vai funcionar no domingo antes do festival. Se a avenida abrir para pedestres, reserve tempo para músicos e barracas de comida.", bodyEn: "Check whether Ruas Abertas is running on the Sunday before the festival. When the avenue opens to pedestrians, leave time for music and food stalls." },
+        { headingPt: "MASP e Trianon", bodyPt: "Comece pelo prédio vermelho do museu. Atravesse até o Parque Trianon para uma pausa sob as árvores.", bodyEn: "Start at the red museum building. Cross to Parque Trianon for a quick break under the trees." },
+        { headingPt: "Uma vista do alto", bodyPt: "Consulte o Sesc Avenida Paulista para saber os horários e como reservar o mirante antes de fazer a caminhada.", bodyEn: "Check Sesc Avenida Paulista for the current viewing deck schedule and booking process before you make the walk." }
+      ],
+      calloutPt: "Só vai estar aqui durante a semana? Confira a terça — o MASP informa gratuidade às terças na programação atual.",
+      calloutEn: "Only here on weekdays? Tuesday is a good date to check. MASP currently lists free Tuesdays.",
+      sources: [
+        { label: "MASP — visit", url: "https://masp.org.br/visite/" },
+        { label: "Parque Trianon", url: "https://www.google.com/maps/search/?api=1&query=Parque%20Trianon%20SP%2C%20Brasil" }
+      ],
+      related: ["dining", "gru-paulista", "beach"]
+    },
+    {
+      slug: "dining",
+      featured: false,
+      categories: ["explore-brazil"],
+      action: "map",
+      titlePt: "Onde jantar em grupo?",
+      titleEn: "Where can a group eat together?",
+      summaryPt: "Minhas escolhas são o Barbacoa para churrasco e o Coco Bambu para dividir pratos. Pergunte quantas pessoas cada prato serve.",
+      summaryEn: "My picks are Barbacoa for barbecue and Coco Bambu for dishes to share. Ask how many people a dish serves before ordering.",
+      keywords: ["restaurante", "jantar", "grupo", "rodízio", "Barbacoa", "Coco Bambu", "food"],
+      aliases: ["comer", "dinner"],
+      blocks: [
+        { headingPt: "Rodízio", bodyPt: "Busque \"rodízio\" no Google Maps e acrescente sushi, pizza ou churrasco. Pergunte pelas bebidas, sobremesas e extras.", bodyEn: "Search Google Maps for \"rodízio\" plus sushi, pizza or churrasco. Ask about drinks, desserts and extras." },
+        { headingPt: "Barbacoa", bodyPt: "Confira o preço por pessoa e pergunte se todos à mesa precisam escolher a mesma modalidade.", bodyEn: "Ask for the current price per person and whether everyone at the table needs to choose the same option." },
+        { headingPt: "Coco Bambu", bodyPt: "Eu peço o Camarão Internacional. Pergunte \"Serve quantas pessoas?\" para saber se dá para dividir.", bodyEn: "I order Camarão Internacional. Ask \"Serve quantas pessoas?\" to see how many can share." }
+      ],
+      calloutPt: "Se quiser só um café, salve o Botanikafé nos Jardins e o Fitó na Pinacoteca. O Flor Café mudou para o Museu da Língua Portuguesa.",
+      calloutEn: "If you only want coffee, save Botanikafé in Jardins and Fitó at the Pinacoteca. Flor Café moved to the Museu da Língua Portuguesa.",
+      sources: [
+        { label: "Rodízio SP", url: "https://www.google.com/maps/search/?api=1&query=rod%C3%ADzio%20S%C3%A3o%20Paulo%2C%20Brasil" },
+        { label: "Coco Bambu", url: "https://www.google.com/maps/search/?api=1&query=Coco%20Bambu%20S%C3%A3o%20Paulo%2C%20Brasil" }
+      ],
+      related: ["day-one", "hotel-area", "gru-paulista"]
+    },
+    {
+      slug: "gathering",
+      featured: false,
+      categories: ["at-festival", "hotel-dreamville"],
+      action: "squad",
+      titlePt: "Por que ir ao Gathering?",
+      titleEn: "Why make time for The Gathering?",
+      summaryPt: "Quinta, 29 de abril, é minha noite favorita. É a única festa em que toda a minha turma consegue dançar junta antes de se dividir pelos palcos.",
+      summaryEn: "Thursday, 29 April, is my favourite night. We all get to dance together before we split up across the stages.",
+      keywords: ["gathering", "abertura", "DreamVille", "Global Journey", "festa", "turma", "squad"],
+      aliases: ["opening party", "quinta"],
+      blocks: [
+        { headingPt: "Junte a turma antes de sair", bodyPt: "DreamVille e Global Journey incluem essa festa de abertura. Conheça os vizinhos e apresente os amigos que até então só se conheciam pelo grupo.", bodyEn: "DreamVille and Global Journey include this opening party. Meet your neighbours and introduce friends who only know each other from the group chat." },
+        { headingPt: "Uma pista para todo mundo", bodyPt: "Na sexta, um quer techno, outro vai ao Mainstage — o Gathering é o momento de estar todos no mesmo lugar.", bodyEn: "Everyone gives it their all. By Friday one friend wants techno, another heads for the Mainstage and you're trying to find each other again." }
+      ],
+      calloutPt: "Antes de ir para a pista, confiram as regras de cada área sobre bebidas no camping.",
+      calloutEn: "Before we hit the dance floor, check the current drink rules for each area before heading to the party.",
+      sources: [
+        { label: "At DreamVille", url: "https://brasil.tomorrowland.com/en/practical/at-dreamville/" },
+        { label: "Global Journey hotels", url: "https://brasil.tomorrowland.com/en/tickets/global-journey/hotel-packages/" }
+      ],
+      related: ["tent-package", "last-entry", "weather"]
+    },
+    {
+      slug: "hotel-area",
+      featured: false,
+      categories: ["hotel-dreamville", "tickets-documents"],
+      action: "check",
+      titlePt: "Onde vale reservar o hotel?",
+      titleEn: "Which hotel area should I choose?",
+      summaryPt: "Comece pelo ponto de desembarque da volta. Some o custo até o hotel, mesmo se você ficar perto de Itu.",
+      summaryEn: "Start with the stop on your return ticket. Price the last ride to the hotel, even if you are staying near Itu.",
+      keywords: ["hotel", "shuttle", "ônibus", "Berrini", "Indaiatuba", "Campinas", "voucher", "hospedagem"],
+      aliases: ["acomodação", "global journey", "documentos voucher"],
+      blocks: [
+        { headingPt: "São Paulo / Berrini", bodyPt: "Se o voucher indicar o Hilton Morumbi, compare a caminhada desde o Grand Hyatt, Sheraton WTC e outros na Berrini. Confira o caminho de volta à noite.", bodyEn: "If your voucher says Hilton Morumbi, compare the walk from Grand Hyatt, Sheraton São Paulo WTC, Gran Estanplaza Berrini or Wyndham. Check the route back at night." },
+        { headingPt: "Indaiatuba e Sorocaba", bodyPt: "Confirme a reserva diretamente com o hotel. Em Sorocaba, busque restaurantes e lojas por perto.", bodyEn: "Confirm directly with the hotel. In Sorocaba I'd look for places to eat and shop close by." },
+        { headingPt: "Campinas", bodyPt: "Boa base se você chega por VCP. Some todas as corridas entre o hotel e a parada do ônibus, inclusive as da volta.", bodyEn: "A good base if you fly into VCP. Add up every ride from the hotel to the shuttle stop, including the way back." }
+      ],
+      calloutPt: "Pergunte ao hotel: a diária inclui ida e volta ao festival? Qual é o último horário de retorno?",
+      calloutEn: "Ask the hotel: is the festival shuttle included daily? What time is the last return bus?",
+      sources: [
+        { label: "Berrini", url: "https://www.google.com/maps/search/?api=1&query=Avenida%20Engenheiro%20Luiz%20Carlos%20Berrini%20SP%2C%20Brasil" },
+        { label: "Indaiatuba", url: "https://www.google.com/maps/search/?api=1&query=Indaiatuba%20SP%2C%20Brasil" }
+      ],
+      related: ["gru-paulista", "tent-package", "dining"]
+    }
+  ];
+
+  var bySlug = {};
+  ARTICLES.forEach(function (a) { bySlug[a.slug] = a; });
+
+  var state = {
+    view: "home",
+    returnView: "home",
+    detailSlug: null,
+    searchQuery: "",
+    openCategories: {},
+    contentAvailable: true
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function normalize(str) {
+    if (!str) return "";
+    return str
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^\w\s]/g, " ");
+  }
+
+  function articleHaystack(article) {
+    return normalize([
+      article.titlePt,
+      article.titleEn,
+      article.summaryPt,
+      article.summaryEn,
+      (article.keywords || []).join(" "),
+      (article.aliases || []).join(" ")
+    ].join(" "));
+  }
+
+  function matchQuery(article, qNorm) {
+    if (!qNorm) return true;
+    return articleHaystack(article).indexOf(qNorm) !== -1;
+  }
+
+  function actionIcon(action) {
+    var icons = {
+      check: '<svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+      route: '<svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>',
+      map: '<svg viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>',
+      schedule: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+      data: '<svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+      squad: '<svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+    };
+    return icons[action] || icons.check;
+  }
+
+  function renderCard(article) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "article-card";
+    btn.setAttribute("data-slug", article.slug);
+    btn.innerHTML =
+      '<div class="card-body">' +
+        '<p class="card-title-pt">' + escapeHtml(article.titlePt) + '</p>' +
+        '<p class="card-title-en">' + escapeHtml(article.titleEn) + '</p>' +
+        '<p class="card-summary">' + escapeHtml(article.summaryPt) + '</p>' +
+      '</div>' +
+      '<div class="card-action" aria-hidden="true">' + actionIcon(article.action) + '</div>';
+    btn.addEventListener("click", function () { openArticle(article.slug); });
+    return btn;
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function getSavedSlugs() {
+    try {
+      var raw = localStorage.getItem(STORAGE_SAVED);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function setSavedSlugs(list) {
+    localStorage.setItem(STORAGE_SAVED, JSON.stringify(list));
+    updateSavedCount();
+  }
+
+  function updateSavedCount() {
+    var n = getSavedSlugs().length;
+    $("saved-count").textContent = String(n);
+  }
+
+  function isSaved(slug) {
+    return getSavedSlugs().indexOf(slug) !== -1;
+  }
+
+  function toggleSave(slug) {
+    var list = getSavedSlugs();
+    var i = list.indexOf(slug);
+    if (i === -1) list.push(slug);
+    else list.splice(i, 1);
+    setSavedSlugs(list);
+    updateSaveButton();
+    if (state.view === "saved") renderSaved();
+  }
+
+  function updateSaveButton() {
+    if (!state.detailSlug) return;
+    var saved = isSaved(state.detailSlug);
+    $("save-label").textContent = saved ? "Salvo" : "Salvar";
+    $("btn-save-article").setAttribute("aria-pressed", saved ? "true" : "false");
+  }
+
+  function renderFeatured() {
+    var root = $("featured-list");
+    root.innerHTML = "";
+    var q = normalize(state.searchQuery);
+    var list = ARTICLES.filter(function (a) { return a.featured && matchQuery(a, q); });
+    if (state.searchQuery) {
+      $("featured-heading").classList.add("hidden");
+      root.classList.add("hidden");
+      return;
+    }
+    $("featured-heading").classList.remove("hidden");
+    root.classList.remove("hidden");
+    list.forEach(function (a) { root.appendChild(renderCard(a)); });
+  }
+
+  function renderCategories() {
+    var root = $("categories-list");
+    root.innerHTML = "";
+    var q = normalize(state.searchQuery);
+    var searching = !!state.searchQuery;
+
+    if (searching) {
+      root.classList.add("hidden");
+      $("categories-heading").classList.add("hidden");
+      return;
+    }
+    root.classList.remove("hidden");
+    $("categories-heading").classList.remove("hidden");
+
+    CATEGORIES.forEach(function (cat) {
+      var articles = ARTICLES.filter(function (a) {
+        return a.categories.indexOf(cat.id) !== -1;
+      });
+      if (!articles.length) return;
+
+      var block = document.createElement("div");
+      block.className = "category-block" + (state.openCategories[cat.id] ? " open" : "");
+
+      var head = document.createElement("button");
+      head.type = "button";
+      head.className = "category-head";
+      head.innerHTML = '<span>' + escapeHtml(cat.labelPt) + '</span><span class="chev" aria-hidden="true">▾</span>';
+      head.addEventListener("click", function () {
+        state.openCategories[cat.id] = !state.openCategories[cat.id];
+        renderCategories();
+      });
+
+      var inner = document.createElement("div");
+      inner.className = "category-articles";
+      articles.forEach(function (a) { inner.appendChild(renderCard(a)); });
+
+      block.appendChild(head);
+      block.appendChild(inner);
+      root.appendChild(block);
+    });
+  }
+
+  function renderSearchResults() {
+    var section = $("search-results-section");
+    var root = $("search-results");
+    var empty = $("search-empty");
+    var q = normalize(state.searchQuery);
+    if (!q) {
+      section.classList.add("hidden");
+      return;
+    }
+    section.classList.remove("hidden");
+    root.innerHTML = "";
+    var hits = ARTICLES.filter(function (a) { return matchQuery(a, q); });
+    if (!hits.length) {
+      empty.classList.remove("hidden");
+      return;
+    }
+    empty.classList.add("hidden");
+    hits.forEach(function (a) { root.appendChild(renderCard(a)); });
+  }
+
+  function renderHome() {
+    renderFeatured();
+    renderCategories();
+    renderSearchResults();
+  }
+
+  function renderSaved() {
+    var root = $("saved-list");
+    var empty = $("saved-empty");
+    root.innerHTML = "";
+    var slugs = getSavedSlugs();
+    if (!slugs.length) {
+      empty.classList.remove("hidden");
+      return;
+    }
+    empty.classList.add("hidden");
+    slugs.forEach(function (slug) {
+      var a = bySlug[slug];
+      if (a) root.appendChild(renderCard(a));
+    });
+  }
+
+  function persistListState() {
+    sessionStorage.setItem(STORAGE_SCROLL, String($("main-scroll").scrollTop));
+    sessionStorage.setItem(STORAGE_QUERY, state.searchQuery);
+  }
+
+  function restoreListState() {
+    var q = sessionStorage.getItem(STORAGE_QUERY);
+    if (q != null) {
+      state.searchQuery = q;
+      $("search-input").value = q;
+      syncSearchWrap();
+    }
+    var st = parseInt(sessionStorage.getItem(STORAGE_SCROLL) || "0", 10);
+    requestAnimationFrame(function () {
+      $("main-scroll").scrollTop = st;
+    });
+  }
+
+  function openArticle(slug) {
+    var article = bySlug[slug];
+    if (!article) return;
+    if (state.view === "home" || state.view === "saved") {
+      state.returnView = state.view;
+      persistListState();
+    }
+    state.detailSlug = slug;
+    state.view = "detail";
+    if (location.hash !== "#" + slug) {
+      history.pushState({ view: "detail", slug: slug }, "", "#" + slug);
+    }
+    showViews();
+    renderDetail(article);
+    $("main-scroll").scrollTop = 0;
+  }
+
+  function renderDetail(article) {
+    if (!state.contentAvailable) {
+      $("detail-short").textContent = "Conteúdo indisponível no momento. Verifique sua conexão e tente recarregar a prévia.";
+      return;
+    }
+    $("detail-title-pt").textContent = article.titlePt;
+    $("detail-title-en").textContent = article.titleEn;
+    $("detail-short").textContent = article.summaryPt;
+
+    var blocks = $("detail-blocks");
+    blocks.innerHTML = "";
+    article.blocks.forEach(function (b) {
+      var el = document.createElement("div");
+      el.className = "block";
+      el.innerHTML = "<h3>" + escapeHtml(b.headingPt) + "</h3><p>" + escapeHtml(b.bodyPt) + "</p>";
+      blocks.appendChild(el);
+    });
+
+    $("detail-callout").innerHTML = "<strong>💡 Dica</strong><br>" + escapeHtml(article.calloutPt);
+
+    var ul = $("detail-sources");
+    ul.innerHTML = "";
+    article.sources.forEach(function (s) {
+      var li = document.createElement("li");
+      var a = document.createElement("a");
+      a.href = s.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = s.label;
+      li.appendChild(a);
+      ul.appendChild(li);
+    });
+
+    var rel = $("related-list");
+    rel.innerHTML = "";
+    (article.related || []).forEach(function (rs) {
+      var ra = bySlug[rs];
+      if (ra) rel.appendChild(renderCard(ra));
+    });
+
+    updateSaveButton();
+  }
+
+  function closeDetail() {
+    state.detailSlug = null;
+    state.view = state.returnView || "home";
+    history.pushState({ view: state.view }, "", state.view === "saved" ? "#saved" : "#");
+    showViews();
+    if (state.view === "home") {
+      renderHome();
+      restoreListState();
+    } else {
+      renderSaved();
+    }
+  }
+
+  function showViews() {
+    $("view-home").classList.toggle("hidden", state.view !== "home");
+    $("view-saved").classList.toggle("hidden", state.view !== "saved");
+    $("view-detail").classList.toggle("hidden", state.view !== "detail");
+    $("search-wrap").classList.toggle("hidden", state.view === "detail");
+  }
+
+  function syncSearchWrap() {
+    $("search-wrap").classList.toggle("has-value", !!$("search-input").value);
+  }
+
+  function setOfflineUI(online) {
+    var pill = $("offline-indicator");
+    var label = $("offline-label");
+    if (online) {
+      pill.classList.remove("offline");
+      pill.classList.add("online");
+      label.textContent = "Conteúdo em cache — consulta local";
+      state.contentAvailable = true;
+    } else {
+      pill.classList.remove("online");
+      pill.classList.add("offline");
+      label.textContent = "Sem rede — texto local disponível; links externos podem falhar";
+      state.contentAvailable = true;
+    }
+  }
+
+  function parseRoute() {
+    var hash = (location.hash || "").replace(/^#/, "");
+    if (hash === "saved") {
+      state.view = "saved";
+      state.detailSlug = null;
+      return;
+    }
+    if (hash && bySlug[hash]) {
+      state.view = "detail";
+      state.detailSlug = hash;
+      return;
+    }
+    state.view = "home";
+    state.detailSlug = null;
+  }
+
+  function onHashRoute() {
+    parseRoute();
+    showViews();
+    if (state.view === "detail" && state.detailSlug) {
+      renderDetail(bySlug[state.detailSlug]);
+    } else if (state.view === "saved") {
+      renderSaved();
+    } else {
+      renderHome();
+      restoreListState();
+    }
+  }
+
+  function enterApp() {
+    localStorage.setItem(STORAGE_AUTH, "1");
+    $("auth-screen").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    $("app").setAttribute("aria-hidden", "false");
+    updateSavedCount();
+    onHashRoute();
+  }
+
+  $("auth-enter").addEventListener("click", enterApp);
+  $("preview-token").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") enterApp();
+  });
+
+  if (localStorage.getItem(STORAGE_AUTH) === "1") {
+    $("auth-screen").classList.add("hidden");
+    $("app").classList.remove("hidden");
+  }
+
+  $("search-input").addEventListener("input", function (e) {
+    state.searchQuery = e.target.value.trim();
+    syncSearchWrap();
+    renderHome();
+  });
+
+  $("search-clear").addEventListener("click", function () {
+    $("search-input").value = "";
+    state.searchQuery = "";
+    syncSearchWrap();
+    $("search-input").focus();
+    renderHome();
+  });
+
+  $("btn-back").addEventListener("click", closeDetail);
+  $("btn-saved").addEventListener("click", function () {
+    persistListState();
+    state.view = "saved";
+    state.detailSlug = null;
+    history.pushState({ view: "saved" }, "", "#saved");
+    showViews();
+    renderSaved();
+    $("main-scroll").scrollTop = 0;
+  });
+
+  $("btn-save-article").addEventListener("click", function () {
+    if (state.detailSlug) toggleSave(state.detailSlug);
+  });
+
+  $("btn-share").addEventListener("click", function () {
+    if (!state.detailSlug) return;
+    var url = location.origin + location.pathname + "#" + state.detailSlug;
+    if (navigator.share) {
+      navigator.share({ title: document.title, url: url }).catch(function () {});
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(url);
+      $("btn-share").textContent = "Link copiado!";
+      setTimeout(function () { $("btn-share").innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg> Compartilhar link'; }, 1500);
+    }
+  });
+
+  $("btn-help").addEventListener("click", function () { $("help-overlay").classList.remove("hidden"); });
+  $("help-close").addEventListener("click", function () { $("help-overlay").classList.add("hidden"); });
+  $("help-overlay").addEventListener("click", function (e) {
+    if (e.target === $("help-overlay")) $("help-overlay").classList.add("hidden");
+  });
+
+  window.addEventListener("popstate", onHashRoute);
+  window.addEventListener("hashchange", onHashRoute);
+
+  window.addEventListener("online", function () { setOfflineUI(true); });
+  window.addEventListener("offline", function () { setOfflineUI(false); });
+  setOfflineUI(navigator.onLine);
+
+  if (localStorage.getItem(STORAGE_AUTH) === "1") {
+    onHashRoute();
+    updateSavedCount();
+  }
+})();
+  </script>
+</body>
+</html>

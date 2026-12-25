@@ -8,6 +8,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { StackHeader } from "../../app/StackHeader";
 import { api } from "../../data/api";
 import { useGroup } from "../../data/groups";
+import { useT } from "../../i18n";
 import { useGroupPresence, useLocationSharing } from "../../data/presence";
 import { getPreciseMinutes, setSharingOptIn } from "../../data/shareOptIn";
 import type { ShareMode } from "../../data/types";
@@ -29,6 +30,7 @@ const OPTIONS: ModeOption[] = [
 ];
 
 export function VisibilityScreen(): JSX.Element {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { group } = useGroup(id);
@@ -60,7 +62,7 @@ export function VisibilityScreen(): JSX.Element {
 
   return (
     <>
-      <StackHeader title="How you appear" backTo={`/squad/${id}/where`} />
+      <StackHeader title={t("where.howYouAppear")} backTo={`/squad/${id}/where`} />
       <div className="screen visibility-screen">
         <div className="label">Sharing with {group?.name ?? "your squad"}</div>
 

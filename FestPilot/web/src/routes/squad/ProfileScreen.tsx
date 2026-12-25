@@ -8,10 +8,12 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { StackHeader } from "../../app/StackHeader";
 import { DOT_COLORS, initialsOf, useIdentity } from "../../data/identity";
+import { useT } from "../../i18n";
 import { useProfile } from "../../data/localStore";
 import { compressAvatar } from "../../ui/imageCompress";
 
 export function ProfileScreen(): JSX.Element {
+  const t = useT();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = params.get("next") || "/squad";
@@ -73,7 +75,7 @@ export function ProfileScreen(): JSX.Element {
 
   return (
     <>
-      <StackHeader title="Your profile" backTo="/squad" />
+      <StackHeader title={t("squad.yourProfile")} backTo="/squad" />
       <div className="screen">
         <div style={{ padding: "2px 2px 4px" }}>
           <h1 className="poster" style={{ fontSize: 28, lineHeight: 1.05, margin: 0 }}>

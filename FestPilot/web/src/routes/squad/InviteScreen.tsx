@@ -7,6 +7,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import QRCode from "qrcode";
 import { StackHeader } from "../../app/StackHeader";
 import { useGroup } from "../../data/groups";
+import { useT } from "../../i18n";
 import { LoadingState, ErrorState } from "../../ui/states";
 
 function inviteLink(token: string): string {
@@ -15,6 +16,7 @@ function inviteLink(token: string): string {
 }
 
 export function InviteScreen(): JSX.Element {
+  const t = useT();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { group, status } = useGroup(id);
@@ -66,7 +68,7 @@ export function InviteScreen(): JSX.Element {
   if (status === "error" || !group || !token) {
     return (
       <>
-        <StackHeader title="Invite" backTo="/squad" />
+        <StackHeader title={t("squad.invite")} backTo="/squad" />
         <ErrorState message="Could not load the invite. Try again from the squad screen." />
       </>
     );
@@ -74,7 +76,7 @@ export function InviteScreen(): JSX.Element {
 
   return (
     <>
-      <StackHeader title="Invite" backTo="/squad" />
+      <StackHeader title={t("squad.invite")} backTo="/squad" />
       <div className="screen invite-screen">
         <h1 className="poster" style={{ fontSize: 26, lineHeight: 1.1, textAlign: "center", margin: 0 }}>
           Bring the squad in

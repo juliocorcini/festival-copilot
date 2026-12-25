@@ -1,6 +1,36 @@
 # FestPilot — Project Status
 
-> Last updated: 2026-07-08 (**UX hardening batch deployed** — z-index fix, one-finger zoom, safety alerts global, meeting point overlap, outside-banner persist. **v0.58.0** deployed (web). Tests: **web 569 · tsc/build clean**. Pushed to origin master.)
+> Last updated: 2026-12-24 (**LEIA parallel integration — SA1-SA5 complete**. Release candidate `release-candidate-00-05` branch, SHA `3563d43`. Production PWA: `festpilot.pages.dev` (deploy `806f3b42`). Tests: **702 unit + 23 E2E Playwright (16 new QA)**.)
+
+## LEIA Parallel Integration (2026-12-24) — IN PROGRESS
+
+Branch: `release-candidate-00-05` (commits `29cf870` → `3563d43` over `8dac54f`)
+
+### Delivered (SA1-SA5 integrated)
+- **SA1 Guide/Editorial/09**: Cache isolation by edition+mode+token fingerprint, clearGuideCache on token/edition change, isFetchAborted skips error UI on aborts, setup banner hidden when onboarding completed, admin CRUD routes (PUT/POST) with atomic CAS/409
+- **SA2 Nav/Lineup/Favorites**: Permanent Lineup tab, dynamic indicator via --tab-count CSS var, day grouping, "Pick more favorites" CTA, "Other artists" label, swipe queue audited (correct)
+- **SA3 LEIA 06/07**: TripSection (travel/checklist/budget/day-of), TripCard (now screen), PearlsCalculator (currency/presets), TransportConflict (stage conflict detection)
+- **SA4 LEIA 08 Offline/Privacy**: SW hardened (strict allowlist, deny /admin/ /guides/ auth/no-store), DESIGN.md (immutable manifests), offlineStore.ts (IDB schema/atomic snapshot/rollback)
+- **SA5 QA/Audit**: 3 E2E test files (api-smoke, guide-smoke, nav-regression), 16/16 PASS, security audit clean
+- **CAS fix**: Atomic SQL WHERE revision=? with meta.changes (not read-then-write); approved edits demote to review; enum/JSON validation
+- **i18n**: nav.lineup, lineup.pickMoreFavorites/Sub, lineup.otherArtists (EN+PT)
+- **Cache-Control**: no-store header on admin GET /guides/:editionSlug
+
+### Backlog (registered)
+- **GUIDE-REVIEW**: 10 articles in `brain/documents/guide-review-batch-1.md` awaiting Julio's approval (none auto-approved)
+- **GUIDE-SEARCH-EMPTY**: Search UI only shows when hasContent; with 0 approved articles users can't search (SA5 finding)
+- **BELGIUM-NO-GUIDE**: Belgium gets 404 "Guide fetch failed:404"; treat as honest no-guide state
+- **P1-TRIP-CTA**: Trip accessible as standalone `/trip` route, needs CTA from home/guide for lineup-only editions
+- **TRIP-INTEGRATION**: Wire TripSection into MyPlanScreen, TripCard into NowScreen, /trip route in App.tsx
+- **TRANSPORT-INTEGRATION**: Wire TransportConflict into MyPlanScreen timeline (Belgium only)
+- **I18N-TRIP**: ~18 trip/pearls/transport i18n keys pending (SA3 report)
+- **MIGRATION-VALID-UNTIL**: guide_article.valid_until column needed (additive, non-destructive)
+- **OFFLINE-UI**: Offline download UI deferred until real proof without network
+- **WORKER-DEPLOY**: Server admin CRUD routes (CAS/409) ready but NOT yet deployed to worker
+- **SA5-FIXTURE**: Remove __fp_guide_test=1 fixture from production tests; use D1 isolated auth/real data
+- **ARTIST-IMAGES**: 41/118 Brasil artists missing images (source data limitation, not client bug)
+
+---
 
 ## Leva 3 — Plan Sync, Insert Fix & UX Polish (2026-07-08) — ✅ COMPLETE (v0.57.0)
 

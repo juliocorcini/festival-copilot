@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { StackHeader } from "../../app/StackHeader";
 import { api } from "../../data/api";
+import { useT } from "../../i18n";
 import {
   PRECISE_MAX,
   PRECISE_MIN,
@@ -30,6 +31,7 @@ const MODES: { mode: ShareMode; label: string }[] = [
 ];
 
 export function LocationPrivacyScreen(): JSX.Element {
+  const t = useT();
   const optedIn = useSharingOptIn();
   const defaultMode = useDefaultShareMode();
   const minutes = usePreciseMinutes();
@@ -52,7 +54,7 @@ export function LocationPrivacyScreen(): JSX.Element {
 
   return (
     <>
-      <StackHeader title="Location & privacy" backTo="/settings" />
+      <StackHeader title={t("where.locationPrivacy")} backTo="/settings" />
       <div className="screen privacy-screen">
         <div className="glass privacy-row">
           <span className="ms" style={{ color: "var(--ok)" }} aria-hidden="true">share_location</span>

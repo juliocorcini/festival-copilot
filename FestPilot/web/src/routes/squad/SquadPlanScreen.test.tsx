@@ -54,7 +54,7 @@ vi.mock("../../data/localStore", () => ({
 }));
 
 vi.mock("../../data/useLineup", () => ({
-  useLineup: () => ({
+  useLineupLegacy: () => ({
     status: "ready" as const,
     lineup: {
       festival: { id: "f1", name: "Tomorrowland", slug: "tml", timezone: "Europe/Brussels", revision: 1, withTimetable: true },

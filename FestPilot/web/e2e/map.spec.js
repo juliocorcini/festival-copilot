@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures.js";
+import { FESTIVAL_ID } from "./test-ids.mjs";
 
 // Phase 0 visual smoke: the De Schorre map base renders, the topbar shows the venue +
 // stage count, the day/night segment is present, the stages are a crisp tappable vector overlay
@@ -7,19 +8,22 @@ import { test, expect } from "./fixtures.js";
 test.describe("Phase 0 — map bring-up", () => {
   // Skip first-run onboarding so deep links render directly (Phase 2 gate).
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => {
+    const fid = FESTIVAL_ID;
+    await page.addInitScript((id) => {
       localStorage.setItem(
         "fp.store.v1",
-        JSON.stringify({ v: 1, onboarding: { festivalId: "x", weekendIds: [], dayKeys: [], completed: true }, favorites: {}, plans: {} })
+        JSON.stringify({ v: 1, onboarding: { festivalId: id, weekendIds: [], dayKeys: [], completed: true }, favorites: {}, plans: {} })
       );
-    });
+    }, fid);
   });
 
   test("renders the georeferenced map with overlay and controls", async ({ page }) => {
     await page.goto("/map");
     const base = page.locator("img.base");
     await expect(base).toBeVisible();
-    await expect.poll(async () => base.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+    // The webp image (~500KB) can take a moment to decode, especially under gate load (CI=1,
+    // no retries). Poll with a generous timeout so the base raster has time to fully load.
+    await expect.poll(async () => base.evaluate((img) => img.naturalWidth), { timeout: 20_000 }).toBeGreaterThan(0);
 
     await expect(page.locator(".topbar .title strong")).toHaveText("De Schorre");
     await expect(page.locator(".topbar .title span")).toContainText("stages");

@@ -33,7 +33,7 @@ function block(id: string, kind: PlanBlock["kind"], startMin: number, endMin: nu
   return { id, kind, label, startMs: startMin * MIN, endMs: endMin * MIN };
 }
 
-describe("buildPlanTimeline", () => {
+describe("[FP06-PLAN] buildPlanTimeline", () => {
   it("classifies done/now/upcoming and inserts walk + break gaps", () => {
     const slots = [
       slot("a", 0, 90, "s1", "MAINSTAGE"),

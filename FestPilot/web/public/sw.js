@@ -1,27 +1,27 @@
-/* FestPilot service worker (hand-written, no build step).
- * Strategy (TripPilot pattern):
- *  - navigations  -> network-first, fall back to the cached app shell (offline SPA).
- *  - /api reads    -> network-first, fall back to cache (lineup/map readable offline).
- *  - static assets -> cache-first + background refresh (stale-while-revalidate).
- * VERSION is derived from the `?v=` registration query (APP_VERSION), so each release ships a fresh
- * worker + cache namespace and the in-app "Check for updates" can detect a genuinely new version.
+/* FestPilot service worker — release candidate 00-05.
+ * STRICT ALLOWLIST: caches only the app shell, same-origin /assets|/icons|/maps,
+ * and artist photos from known CDN hosts.
+ * NO API caching, NO staged prime, NO cross-origin responses besides photos.
+ * Online-first; offline shell fallback for navigations.
+ *
+ * VERSION from ?v= registration query so each release gets fresh caches.
  */
-const SW_VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
-const VERSION = `festpilot-${SW_VERSION}`;
-const SHELL_CACHE = `${VERSION}-shell`;
-const ASSET_CACHE = `${VERSION}-assets`;
-const API_CACHE = `${VERSION}-api`;
-// Artist photos (DEC-067 / IMG-4) get a dedicated cache so they survive an app-shell/asset refresh
-// and stay available offline. They're cross-origin (opaque) and immutable per URL (they carry a
-// `?width=`), so we cache even opaque responses and cap the count to keep storage bounded.
-const PHOTO_CACHE = `${VERSION}-photos`;
-// Favorites' photos (DEC-067 / IMG-5) live in a separate, never-evicted cache so the LRU above can
-// never drop them — the user's own picks are guaranteed to render offline ("from my own phone").
-const PHOTO_KEEP_CACHE = `${VERSION}-photos-keep`;
-const MAX_PHOTOS = 300;
-const PHOTO_HOSTS = new Set(["artist-lineup-cdn.tomorrowland.com"]);
+var SW_VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
+var VERSION = "festpilot-" + SW_VERSION;
+var SHELL_CACHE = VERSION + "-shell";
+var ASSET_CACHE = VERSION + "-assets";
+var PHOTO_CACHE = VERSION + "-photos";
+var PHOTO_KEEP_CACHE = VERSION + "-photos-keep";
+var MAX_PHOTOS = 300;
 
-const SHELL = [
+// Known, trusted photo CDN hosts (https only, exact hostname).
+var PHOTO_HOSTS = new Set([
+  "artist-lineup-cdn.tomorrowland.com",
+  "images.tomorrowland.com",
+  "media.resources.festicket.com",
+]);
+
+var SHELL = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
@@ -33,53 +33,175 @@ const SHELL = [
   "/maps/tomorrowland-deschorre-transform.json",
 ];
 
-self.addEventListener("install", (event) => {
-  // No skipWaiting here: a new worker parks in `waiting` so the app can offer an honest
-  // "update ready — reload?" prompt. The very first install (no active worker) activates
-  // immediately anyway, so first-load offline still works.
-  event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL)));
+// Deny-list: URLs that MUST NEVER be cached (privacy, admin preview, auth).
+var DENY_CACHE_PATTERNS = [
+  /\/admin\//,
+  /\/guides\//,
+  /\/auth\//,
+  /token/i,
+  /invite/i,
+  /\/account/,
+  /\/position/,
+  /\/presence/,
+  /\/location/,
+  /ws:\/\//,
+  /wss:\/\//,
+  /\/groups\/[^/]+\/members/,
+  /\/private/,
+  /\.env/,
+  /secret/i,
+];
+
+// Serialize cache.put / delete to avoid concurrent corruption.
+var _cacheLock = Promise.resolve();
+
+function withCacheLock(fn) {
+  var run = _cacheLock.then(fn);
+  _cacheLock = run.catch(function () {});
+  return run;
+}
+
+function isDenied(url) {
+  var full = url.pathname + url.search;
+  return DENY_CACHE_PATTERNS.some(function (p) { return p.test(full); });
+}
+
+function hasAuth(req) {
+  return Boolean(req.headers && req.headers.get("authorization"));
+}
+
+function isPrivateResponse(res) {
+  var cc = res.headers.get("cache-control") || "";
+  return /private|no-store/i.test(cc);
+}
+
+/** True only for allowlisted same-origin static paths (no query string). */
+function isAllowlistedSameOrigin(url) {
+  if (url.origin !== self.location.origin) return false;
+  if (url.search) return false;
+  var p = url.pathname;
+  if (p === "/" || p === "/index.html" || p === "/manifest.webmanifest") return true;
+  if (p.indexOf("/assets/") === 0) return true;
+  if (p.indexOf("/icons/") === 0) return true;
+  if (p.indexOf("/maps/") === 0) return true;
+  return false;
+}
+
+function isCacheablePhotoUrl(url) {
+  return url.protocol === "https:" && PHOTO_HOSTS.has(url.hostname);
+}
+
+function isCacheablePhoto(req, url) {
+  if (!isCacheablePhotoUrl(url)) return false;
+  if (url.search) return false;
+  if (isDenied(url)) return false;
+  if (hasAuth(req)) return false;
+  return true;
+}
+
+function isCacheableAsset(req, url) {
+  if (!isAllowlistedSameOrigin(url)) return false;
+  if (isDenied(url)) return false;
+  if (hasAuth(req)) return false;
+  return true;
+}
+
+/**
+ * All checks required before cache.put — allowlist, method, status, headers.
+ * Cross-origin API and unknown hosts are never cacheable here.
+ */
+function canCacheResponse(req, res, url) {
+  if (req.method !== "GET") return false;
+  if (hasAuth(req)) return false;
+  if (!res || res.status !== 200) return false;
+  if (res.redirected) return false;
+  if (isPrivateResponse(res)) return false;
+  if (isDenied(url)) return false;
+
+  if (isCacheablePhoto(req, url)) return true;
+  if (url.origin === self.location.origin && isAllowlistedSameOrigin(url)) return true;
+  return false;
+}
+
+function safeCachePut(cache, req, res) {
+  var url = new URL(req.url);
+  if (!canCacheResponse(req, res, url)) return Promise.resolve();
+  return withCacheLock(function () {
+    return cache.put(req, res.clone());
+  });
+}
+
+self.addEventListener("install", function (event) {
+  event.waitUntil(caches.open(SHELL_CACHE).then(function (c) { return c.addAll(SHELL); }));
 });
 
-self.addEventListener("message", (event) => {
+self.addEventListener("activate", function (event) {
+  event.waitUntil(
+    caches.keys()
+      .then(function (keys) {
+        return Promise.all(
+          keys.filter(function (k) {
+            return k.startsWith("festpilot-") && !k.startsWith(VERSION);
+          }).map(function (k) { return caches.delete(k); })
+        );
+      })
+      .then(function () { return self.clients.claim(); })
+  );
+});
+
+self.addEventListener("message", function (event) {
   if (!event.data) return;
   if (event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
     return;
   }
-  // IMG-5: the app asks to pin a favorite's photos (detail + list widths) so they're kept offline.
   if (event.data.type === "KEEP_PHOTOS" && Array.isArray(event.data.urls)) {
     event.waitUntil(keepPhotos(event.data.urls));
+    return;
+  }
+  if (event.data.type === "CLEAR_OFFLINE_CACHES") {
+    event.waitUntil(clearFestpilotCaches());
+    return;
   }
 });
 
-// Fetch and store favorite photos in the never-evicted keep cache. Already-kept URLs are skipped,
-// and an offline failure is swallowed (it'll be pinned next time the act is favorited online).
-async function keepPhotos(urls) {
-  const cache = await caches.open(PHOTO_KEEP_CACHE);
+async function clearFestpilotCaches() {
+  var keys = await caches.keys();
   await Promise.all(
-    urls.map(async (url) => {
-      if (await cache.match(url)) return;
-      try {
-        const res = await fetch(url, { mode: "no-cors" });
-        if (res && (res.ok || res.type === "opaque")) await cache.put(url, res.clone());
-      } catch {
-        /* offline — pin it on the next online favorite */
-      }
+    keys.filter(function (k) { return k.startsWith("festpilot-"); }).map(function (k) {
+      return withCacheLock(function () { return caches.delete(k); });
     })
   );
 }
 
-// Tapping a local reminder (E25/DEC-105) focuses an open tab, or opens the app if none is open.
-// `data.url` (when set) routes to a specific screen; otherwise it lands on the home.
-self.addEventListener("notificationclick", (event) => {
+async function keepPhotos(urls) {
+  var cache = await caches.open(PHOTO_KEEP_CACHE);
+  await Promise.all(
+    urls.map(async function (url) {
+      try {
+        var parsed = new URL(url, self.location.origin);
+        if (!isCacheablePhoto({ headers: new Headers() }, parsed)) return;
+      } catch (e) { return; }
+      if (await cache.match(url)) return;
+      try {
+        var res = await fetch(url, { mode: "no-cors", credentials: "omit", redirect: "error" });
+        if (res && (res.ok || res.type === "opaque") && !isPrivateResponse(res)) {
+          await safeCachePut(cache, new Request(url), res);
+        }
+      } catch (e) { /* offline or redirect — do not cache */ }
+    })
+  );
+}
+
+self.addEventListener("notificationclick", function (event) {
   event.notification.close();
-  const target = (event.notification.data && event.notification.data.url) || "/";
+  var target = (event.notification.data && event.notification.data.url) || "/";
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if ("focus" in client) {
-          if (target !== "/" && "navigate" in client) client.navigate(target).catch(() => {});
-          return client.focus();
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clients) {
+      for (var i = 0; i < clients.length; i++) {
+        if ("focus" in clients[i]) {
+          if (target !== "/" && "navigate" in clients[i]) clients[i].navigate(target).catch(function () {});
+          return clients[i].focus();
         }
       }
       return self.clients.openWindow ? self.clients.openWindow(target) : undefined;
@@ -87,100 +209,85 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener("fetch", (event) => {
-  const req = event.request;
+self.addEventListener("fetch", function (event) {
+  var req = event.request;
   if (req.method !== "GET") return;
-  const url = new URL(req.url);
+  var url = new URL(req.url);
+
+  if (isDenied(url)) return;
+  if (hasAuth(req)) return;
 
   if (req.mode === "navigate") {
-    event.respondWith(networkFirst(req, SHELL_CACHE, "/index.html"));
+    event.respondWith(networkFirstNav(req));
     return;
   }
-  if (url.pathname.startsWith("/api/") || url.hostname.endsWith("workers.dev")) {
-    event.respondWith(networkFirst(req, API_CACHE));
-    return;
-  }
-  if (isPhotoRequest(req, url)) {
+
+  if (isCacheablePhoto(req, url)) {
     event.respondWith(cacheFirstPhoto(req));
     return;
   }
-  event.respondWith(cacheFirst(req, ASSET_CACHE));
+
+  if (isCacheableAsset(req, url)) {
+    event.respondWith(cacheFirstAsset(req));
+    return;
+  }
+
+  // Cross-origin API, unknown hosts, /guides, etc. — network only, no cache.
 });
 
-// A request is an artist photo if it hits a known photo CDN, or is any cross-origin image (so other
-// festivals' photo hosts are covered without a hardcoded list). Same-origin images (map, icons) are
-// app assets and stay in ASSET_CACHE.
-function isPhotoRequest(req, url) {
-  return (
-    PHOTO_HOSTS.has(url.hostname) ||
-    (req.destination === "image" && url.origin !== self.location.origin)
-  );
-}
-
-async function networkFirst(req, cacheName, fallbackPath) {
-  const cache = await caches.open(cacheName);
+async function networkFirstNav(req) {
+  var cache = await caches.open(SHELL_CACHE);
   try {
-    const res = await fetch(req);
-    if (res && res.ok) cache.put(req, res.clone());
+    var res = await fetch(req);
     return res;
   } catch (err) {
-    const cached = await cache.match(req);
+    var cached = await cache.match(req);
     if (cached) return cached;
-    if (fallbackPath) {
-      const shell = await cache.match(fallbackPath);
-      if (shell) return shell;
-    }
+    var shell = await cache.match("/index.html");
+    if (shell) return shell;
     throw err;
   }
 }
 
-async function cacheFirst(req, cacheName) {
-  const cache = await caches.open(cacheName);
-  const cached = await cache.match(req);
+async function cacheFirstAsset(req) {
+  var url = new URL(req.url);
+  if (!isCacheableAsset(req, url)) return fetch(req);
+
+  var cache = await caches.open(ASSET_CACHE);
+  var cached = await cache.match(req);
   if (cached) {
-    fetch(req)
-      .then((res) => {
-        if (res && res.ok) cache.put(req, res.clone());
-      })
-      .catch(() => {});
+    fetch(req).then(function (res) {
+      if (canCacheResponse(req, res, url)) safeCachePut(cache, req, res);
+    }).catch(function () {});
     return cached;
   }
-  const res = await fetch(req);
-  if (res && res.ok) cache.put(req, res.clone());
+  var res = await fetch(req);
+  if (canCacheResponse(req, res, url)) await safeCachePut(cache, req, res);
   return res;
 }
 
-// Cache-first for artist photos (IMG-4). A photo is immutable per URL, so a cache hit returns it
-// directly with no background refresh. Misses fetch, then cache the response even when it's opaque
-// (cross-origin no-cors): opaque bodies aren't readable but ARE displayable in an <img>, which is
-// all we need offline. After each new store, evict the oldest entries past the cap.
 async function cacheFirstPhoto(req) {
-  // Kept favorites win (IMG-5): they're served from the durable cache and never need the network.
-  const kept = await caches.open(PHOTO_KEEP_CACHE).then((c) => c.match(req));
+  var url = new URL(req.url);
+  if (!isCacheablePhoto(req, url)) return fetch(req);
+
+  var kept = await caches.open(PHOTO_KEEP_CACHE).then(function (c) { return c.match(req); });
   if (kept) return kept;
-  const cache = await caches.open(PHOTO_CACHE);
-  const cached = await cache.match(req);
+  var cache = await caches.open(PHOTO_CACHE);
+  var cached = await cache.match(req);
   if (cached) return cached;
-  const res = await fetch(req);
-  if (res && (res.ok || res.type === "opaque")) {
-    await cache.put(req, res.clone());
-    await enforcePhotoCap(cache);
+  try {
+    var res = await fetch(req, { credentials: "omit", redirect: "error" });
+    if (res && res.ok && canCacheResponse(req, res, url)) {
+      await safeCachePut(cache, req, res);
+      await withCacheLock(function () { return enforcePhotoCap(cache); });
+    }
+    return res;
+  } catch (err) {
+    throw err;
   }
-  return res;
 }
 
-// Keep the photo cache bounded by count. `cache.keys()` preserves insertion order, so the oldest
-// entries are first — drop them until we're back under MAX_PHOTOS.
 async function enforcePhotoCap(cache) {
-  const keys = await cache.keys();
-  for (let i = 0; i < keys.length - MAX_PHOTOS; i++) await cache.delete(keys[i]);
+  var keys = await cache.keys();
+  for (var i = 0; i < keys.length - MAX_PHOTOS; i++) await cache.delete(keys[i]);
 }

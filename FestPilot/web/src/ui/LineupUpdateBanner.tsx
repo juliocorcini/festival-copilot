@@ -10,7 +10,7 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useFavorites, useOnboarding } from "../data/localStore";
-import { useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup } from "../data/useLineup";
 import { uniqueActs } from "../domain/lineup";
 import { hasLineupChanges, lineupChangesSince } from "../domain/lineupDiff";
 

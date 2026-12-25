@@ -18,7 +18,7 @@ import { useDeviceLocation } from "./useDeviceLocation";
 import { poiMeta } from "./poiMeta";
 import { useMyGroups } from "../data/groups";
 import { useGroupPresence } from "../data/presence";
-import { useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup } from "../data/useLineup";
 import { usePois } from "../data/usePois";
 import type { PoiDto, PoiType } from "../data/types";
 import { imageByActKey, toPlannableSets } from "../domain/lineup";

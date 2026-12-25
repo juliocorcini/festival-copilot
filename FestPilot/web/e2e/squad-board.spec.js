@@ -1,13 +1,13 @@
-import { test, expect } from "./fixtures.js";
+import { test, expect, API_URL } from "./fixtures.js";
+import { W1, FESTIVAL_ID as SEED_FESTIVAL_ID } from "./test-ids.mjs";
 
 /**
  * Gate 4.4 — group board (UC-39, DEC-013). Drives the real flow against the live Worker:
  * post a pinned note (#23.7 → board) → edit → pin → remove. Lightweight notes, not chat.
  */
-const API = "https://festpilot.trippilot.workers.dev";
+const API = API_URL;
 
-let FESTIVAL_ID = "01KVVF5VERH4AB28NAM6NM65VD";
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+let FESTIVAL_ID = SEED_FESTIVAL_ID;
 
 function ulid() {
   const ENC = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -16,15 +16,7 @@ function ulid() {
   return s;
 }
 
-test.beforeAll(async ({ request }) => {
-  try {
-    const res = await request.get(`${API}/api/festivals`);
-    const data = await res.json();
-    if (data.festivals?.[0]?.id) FESTIVAL_ID = data.festivals[0].id;
-  } catch {
-    /* keep the hardcoded id */
-  }
-});
+// FESTIVAL_ID comes from test-ids (global-setup resolves the real festival, never festivals[0]).
 
 async function makeUser(request, name, color = "#0EA5E9") {
   const tok = `anon.${ulid()}`;

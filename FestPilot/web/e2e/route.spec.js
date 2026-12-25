@@ -1,5 +1,5 @@
 import { test, expect } from "./fixtures.js";
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+import { FESTIVAL_ID, W1 } from "./test-ids.mjs";
 
 // Phase 3 / Gate 3.2-3.3: stage-to-stage routing (#29 B7.4/B7.5). With no locked plan the screen
 // runs in ad-hoc mode (origin/destination default to the first two stages, real coords from the
@@ -7,12 +7,13 @@ const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
 // GPS-free walking guidance. The "leave by" math is covered by domain/route + domain/nowNext units.
 test.describe("Phase 3 — stage routing", () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript((w1) => {
+    const ids = { fid: FESTIVAL_ID, w1: W1 };
+    await page.addInitScript((p) => {
       localStorage.setItem(
         "fp.store.v1",
-        JSON.stringify({ v: 1, onboarding: { festivalId: "x", weekendIds: [w1], dayKeys: [], completed: true }, favorites: {}, plans: {} })
+        JSON.stringify({ v: 1, onboarding: { festivalId: p.fid, weekendIds: [p.w1], dayKeys: [], completed: true }, favorites: {}, plans: {} })
       );
-    }, W1);
+    }, ids);
   });
 
   test("routes between two stages and toggles walking guidance", async ({ page }) => {

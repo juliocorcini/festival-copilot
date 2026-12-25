@@ -28,7 +28,7 @@ export interface IngestResult {
   error?: string;
 }
 
-export async function ingest(deps: IngestDeps): Promise<IngestResult> {
+export async function ingest(deps: IngestDeps & { force?: boolean }): Promise<IngestResult> {
   const now = deps.now ?? (() => new Date());
   const startedAtUtc = now().toISOString();
   let sourceId: string | null = null;
@@ -53,7 +53,7 @@ export async function ingest(deps: IngestDeps): Promise<IngestResult> {
     });
 
     const last = await deps.store.getLastHashes(sourceId);
-    if (last && last.configHash === configHash && last.stagesHash === stagesHash) {
+    if (!deps.force && last && last.configHash === configHash && last.stagesHash === stagesHash) {
       await deps.store.recordRun({
         sourceId,
         status: "no_changes",

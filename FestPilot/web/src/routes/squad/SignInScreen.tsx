@@ -7,9 +7,11 @@
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { StackHeader } from "../../app/StackHeader";
 import { useIdentity } from "../../data/identity";
+import { useT } from "../../i18n";
 import { ErrorState } from "../../ui/states";
 
 export function SignInScreen(): JSX.Element {
+  const t = useT();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = params.get("next") || "/squad";
@@ -24,7 +26,7 @@ export function SignInScreen(): JSX.Element {
 
   return (
     <>
-      <StackHeader title="Sign in" backTo="/squad" />
+      <StackHeader title={t("squad.signInTitle")} backTo="/squad" />
       <div className="screen">
         <div style={{ padding: "2px 2px 8px" }}>
           <h1 className="poster" style={{ fontSize: 30, lineHeight: 1.05, margin: 0 }}>

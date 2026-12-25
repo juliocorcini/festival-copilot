@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useFavorites, useOnboarding, usePlan } from "../../data/localStore";
-import { useLineup } from "../../data/useLineup";
+import { useLineupLegacy as useLineup } from "../../data/useLineup";
 import { favoriteSets, imageByActKey, nearbySets } from "../../domain/lineup";
 import { latestFeasibleDeparture } from "../../domain/partialSet";
 import { useTravelMatrix } from "../../data/useTravelMatrix";
@@ -27,8 +27,10 @@ import { EmptyState, ErrorState, LoadingState } from "../../ui/states";
 import { Sheet } from "../../ui/Sheet";
 import { SharePlanSheet } from "../share/SharePlanSheet";
 import type { TravelMatrix } from "../../domain/types";
+import { useT } from "../../i18n";
 
 export function LockInScreen(): JSX.Element {
+  const t = useT();
   const { status, lineup, error, reload } = useLineup();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -104,13 +106,19 @@ export function LockInScreen(): JSX.Element {
     savedFor.current = dayKey;
     plan.save(snapshot.locked);
     const count = snapshot.locked.length;
-    toast.success(`Plan locked in · ${count} artist${count === 1 ? "" : "s"}`);
+    toast.success(count === 1 ? t("lockin.toastLockedOne", { count }) : t("lockin.toastLockedMany", { count }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot, dayKey]);
 
   if (status === "loading" || !snapshot) return <LoadingState />;
   if (status === "error" || !lineup) {
     return <ErrorState message={error ?? "Could not load the lineup."} onRetry={reload} />;
+  }
+
+  // P1/DEC-052: Lock-in requires real timetable data (set times). Redirect when unavailable.
+  if (!lineup.hasTimetable) {
+    navigate("/lineup", { replace: true });
+    return <LoadingState />;
   }
 
   const dayName = snapshot.locked[0]
@@ -129,8 +137,8 @@ export function LockInScreen(): JSX.Element {
         </div>
         <EmptyState
           icon="favorite"
-          title="No favorites yet"
-          message="Heart a few acts in the Timetable or Lineup, then lock in a clash-free day."
+          title={t("lockin.noFavsTitle")}
+          message={t("lockin.noFavsMsg")}
         />
       </div>
     );
@@ -140,6 +148,7 @@ export function LockInScreen(): JSX.Element {
     return (
       <>
         <Celebration
+          t={t}
           slots={snapshot.locked}
           dayName={dayName}
           tz={tz}
@@ -203,11 +212,11 @@ export function LockInScreen(): JSX.Element {
       <div className="lk-bar">
         <div className="lk-bar-left">
           <button className="lk-link" onClick={() => setShowClashes(true)}>
-            <span className="ms" style={{ fontSize: 16 }}>list</span> All clashes
+            <span className="ms" style={{ fontSize: 16 }}>list</span> {t("lockin.allClashes")}
           </button>
           {canUndo && (
             <button className="lk-link lk-undo" onClick={undo}>
-              <span className="ms" style={{ fontSize: 16 }}>undo</span> Undo
+              <span className="ms" style={{ fontSize: 16 }}>undo</span> {t("ob.undo")}
             </button>
           )}
         </div>
@@ -216,13 +225,13 @@ export function LockInScreen(): JSX.Element {
         </button>
       </div>
 
-      {giveUp && <GiveUpBanner giveUp={giveUp} onUndo={undo} onDismiss={() => setGiveUp(null)} />}
+      {giveUp && <GiveUpBanner t={t} giveUp={giveUp} onUndo={undo} onDismiss={() => setGiveUp(null)} />}
 
       <div className="lk-progress">
         <div className="lk-progress-head">
-          <span>LOCK IN</span>
+          <span>{t("lockin.lockIn")}</span>
           <span>
-            {snapshot.decisionsResolved + 1} of {Math.max(snapshot.decisionsTotal, snapshot.decisionsResolved + 1)} time slots
+            {t("lockin.timeSlots", { current: snapshot.decisionsResolved + 1, total: Math.max(snapshot.decisionsTotal, snapshot.decisionsResolved + 1) })}
           </span>
         </div>
         <div className="progress-pill">
@@ -234,7 +243,7 @@ export function LockInScreen(): JSX.Element {
         <div className="poster lk-window">
           {dayLabel(new Date(decision.startMs).toISOString(), tz)} · {timeInZone(new Date(decision.startMs).toISOString(), tz)} – {timeInZone(new Date(decision.endMs).toISOString(), tz)}
         </div>
-        <div className="lk-clash-title">{options.length} favorites clash — pick one</div>
+        <div className="lk-clash-title">{t("lockin.clashPick", { count: options.length })}</div>
       </div>
 
       <div className="lk-options">
@@ -262,13 +271,13 @@ export function LockInScreen(): JSX.Element {
         })}
 
         <button className="add-btn" onClick={() => setShowAdd(true)}>
-          <span className="ms" style={{ fontSize: 18 }}>add</span> Add another artist around this time
+          <span className="ms" style={{ fontSize: 18 }}>add</span> {t("lockin.addArtist")}
         </button>
       </div>
 
       <div className="lk-foot">
         <button className="btn btn-primary lk-lock" onClick={() => lockIn(null)} disabled={!selected}>
-          {selected ? `Lock in ${selected.label}` : "Pick one"}
+          {selected ? t("lockin.lockInBtn", { name: selected.label }) : t("lockin.pickOne")}
         </button>
         <button
           className="lk-cut"
@@ -282,10 +291,11 @@ export function LockInScreen(): JSX.Element {
       </div>
 
       {showClashes && (
-        <ClashesSheet snapshot={snapshot} tz={tz} onClose={() => setShowClashes(false)} />
+        <ClashesSheet t={t} snapshot={snapshot} tz={tz} onClose={() => setShowClashes(false)} />
       )}
       {showAdd && (
         <AddSheet
+          t={t}
           window={{ startMs: decision.startMs, endMs: decision.endMs }}
           tz={tz}
           nearby={nearby}
@@ -338,10 +348,12 @@ function gaveUpText(gaveUp: string[]): string {
 }
 
 function GiveUpBanner({
+  t,
   giveUp,
   onUndo,
   onDismiss,
 }: {
+  t: ReturnType<typeof useT>;
   giveUp: { picked: string; gaveUp: string[] };
   onUndo: () => void;
   onDismiss: () => void;
@@ -351,11 +363,11 @@ function GiveUpBanner({
     <div className="lk-giveup glass" role="status">
       <span className="ms lk-giveup-ico">history</span>
       <div className="lk-giveup-main">
-        <div className="lk-giveup-title">Locked {giveUp.picked}</div>
-        {dropped && <div className="lk-giveup-sub">You gave up {dropped}</div>}
+        <div className="lk-giveup-title">{t("lockin.locked", { name: giveUp.picked })}</div>
+        {dropped && <div className="lk-giveup-sub">{t("lockin.gaveUp", { name: dropped })}</div>}
       </div>
       <button className="lk-giveup-undo" onClick={onUndo}>
-        <span className="ms" style={{ fontSize: 15 }}>undo</span> Undo
+        <span className="ms" style={{ fontSize: 15 }}>undo</span> {t("ob.undo")}
       </button>
       <button className="ms lk-giveup-x" aria-label="Dismiss" onClick={onDismiss}>close</button>
     </div>
@@ -363,6 +375,7 @@ function GiveUpBanner({
 }
 
 function Celebration({
+  t,
   slots,
   dayName,
   tz,
@@ -372,6 +385,7 @@ function Celebration({
   onPlanEdit,
   onShare,
 }: {
+  t: ReturnType<typeof useT>;
   slots: PlanSlot[];
   dayName: string;
   tz: string;
@@ -381,6 +395,7 @@ function Celebration({
   onPlanEdit: () => void;
   onShare: () => void;
 }): JSX.Element {
+  const count = slots.length;
   return (
     <div className="celebrate">
       <div className="glow-ring">
@@ -388,15 +403,15 @@ function Celebration({
           <span className="ms" style={{ fontSize: 56, color: "var(--accent)" }}>check</span>
         </div>
       </div>
-      <div className="poster celebrate-title">LOCKED IN!</div>
+      <div className="poster celebrate-title">{t("lockin.lockedIn")}</div>
       <div className="celebrate-sub">
-        Your plan is set. {slots.length} artist{slots.length === 1 ? "" : "s"}, 0 conflicts.
+        {count === 1 ? t("lockin.planSetOne", { count }) : t("lockin.planSetMany", { count })}
       </div>
 
       {onUndo && (
         <button className="lk-celebrate-undo" onClick={onUndo}>
           <span className="ms" style={{ fontSize: 15 }}>undo</span>
-          {giveUp ? `Undo — bring back ${gaveUpText(giveUp.gaveUp) || giveUp.picked}` : "Undo last pick"}
+          {giveUp ? t("lockin.undoBringBack", { name: gaveUpText(giveUp.gaveUp) || giveUp.picked }) : t("lockin.undoLast")}
         </button>
       )}
 
@@ -414,36 +429,38 @@ function Celebration({
       </div>
 
       <div className="celebrate-actions">
-        <button className="btn btn-primary" onClick={onView}>View My Plan</button>
-        <button className="btn btn-ghost" onClick={onShare}>Share</button>
+        <button className="btn btn-primary" onClick={onView}>{t("lockin.viewMyPlan")}</button>
+        <button className="btn btn-ghost" onClick={onShare}>{t("lockin.share")}</button>
       </div>
       <button className="lk-celebrate-undo" onClick={onPlanEdit}>
         <span className="ms" style={{ fontSize: 15 }}>add_circle</span>
-        Add breaks &amp; plans
+        {t("lockin.addBreaks")}
       </button>
     </div>
   );
 }
 
 function ClashesSheet({
+  t,
   snapshot,
   tz,
   onClose,
 }: {
+  t: ReturnType<typeof useT>;
   snapshot: ResolverSnapshot;
   tz: string;
   onClose: () => void;
 }): JSX.Element {
   const windows = previewRemainingClashes(snapshot);
   return (
-    <Sheet onClose={onClose} label="All clashes">
+    <Sheet onClose={onClose} label={t("lockin.allClashes")}>
       <div className="sheet-head">
-        <div className="poster sheet-title">All clashes</div>
+        <div className="poster sheet-title">{t("lockin.allClashes")}</div>
         <button className="ms sheet-x" onClick={onClose}>close</button>
       </div>
       <div className="sheet-body">
         {windows.length === 0 ? (
-          <p className="lk-note">No clashes left — you're all set.</p>
+          <p className="lk-note">{t("lockin.noClashesLeft")}</p>
         ) : (
           windows.map((w, i) => (
             <div key={`${w.startMs}-${i}`} className="row">
@@ -452,18 +469,19 @@ function ClashesSheet({
                 <div className="lk-clash-row-title">
                   {timeInZone(new Date(w.startMs).toISOString(), tz)} – {timeInZone(new Date(w.endMs).toISOString(), tz)}
                 </div>
-                <div className="lk-opt-meta">{w.optionCount} favorites overlap{i === 0 ? " · resolving now" : ""}</div>
+                <div className="lk-opt-meta">{t("lockin.favsOverlap", { count: w.optionCount })}{i === 0 ? ` ${t("lockin.resolvingNow")}` : ""}</div>
               </div>
             </div>
           ))
         )}
-        <p className="lk-note">This is a preview — picking a longer set can absorb a later clash.</p>
+        <p className="lk-note">{t("lockin.clashPreviewNote")}</p>
       </div>
     </Sheet>
   );
 }
 
 function AddSheet({
+  t,
   window,
   tz,
   nearby,
@@ -471,6 +489,7 @@ function AddSheet({
   onAdd,
   onClose,
 }: {
+  t: ReturnType<typeof useT>;
   window: { startMs: number; endMs: number };
   tz: string;
   nearby: PlannableSet[];
@@ -484,27 +503,27 @@ function AddSheet({
     ? nearby.filter((set) => set.label.toLowerCase().includes(query.trim().toLowerCase()))
     : nearby;
   return (
-    <Sheet onClose={onClose} label="Add an artist">
+    <Sheet onClose={onClose} label={t("lockin.addArtistTitle")}>
       <div className="sheet-head">
-        <div className="poster sheet-title">Add an artist</div>
+        <div className="poster sheet-title">{t("lockin.addArtistTitle")}</div>
         <button className="ms sheet-x" onClick={onClose}>close</button>
       </div>
       <div className="win-tag">
-        Playing around <b>{timeInZone(new Date(window.startMs).toISOString(), tz)} – {timeInZone(new Date(window.endMs).toISOString(), tz)}</b>
+        {t("lockin.playingAround")} <b>{timeInZone(new Date(window.startMs).toISOString(), tz)} – {timeInZone(new Date(window.endMs).toISOString(), tz)}</b>
       </div>
       <div className="search">
         <span className="ms" style={{ color: "var(--muted)", fontSize: 20 }}>search</span>
         <input
-          placeholder="Search any artist…"
+          placeholder={t("lockin.searchArtist")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search any artist"
+          aria-label={t("lockin.searchArtist")}
         />
       </div>
       <div className="sheet-body">
-        <div className="sheet-section">NEARBY THIS TIME</div>
+        <div className="sheet-section">{t("lockin.nearbyThisTime")}</div>
         {filtered.length === 0 ? (
-          <p className="lk-note">No other acts around this slot.</p>
+          <p className="lk-note">{t("lockin.noOtherActs")}</p>
         ) : (
           filtered.map((set) => (
             <div key={set.id} className="row">
@@ -520,11 +539,11 @@ function AddSheet({
                   {set.stageName} · {timeInZone(new Date(set.startMs).toISOString(), tz)} – {timeInZone(new Date(set.endMs).toISOString(), tz)}
                 </div>
               </div>
-              <button className="addpill" onClick={() => onAdd(set)}>Add</button>
+              <button className="addpill" onClick={() => onAdd(set)}>{t("lockin.add")}</button>
             </div>
           ))
         )}
-        <p className="lk-note">Only acts playing near this slot are shown — so the choice still makes sense.</p>
+        <p className="lk-note">{t("lockin.nearbyNote")}</p>
       </div>
     </Sheet>
   );

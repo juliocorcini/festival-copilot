@@ -1,9 +1,9 @@
 import { test, expect } from "./fixtures.js";
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+import { FESTIVAL_ID, W1 } from "./test-ids.mjs";
 
 const seed = (favorites) => ({
   v: 1,
-  onboarding: { festivalId: "x", weekendIds: [W1], dayKeys: [], completed: true },
+  onboarding: { festivalId: FESTIVAL_ID, weekendIds: [W1], dayKeys: [], completed: true },
   favorites,
   plans: {},
 });
@@ -31,6 +31,9 @@ test.describe("R6 — now & next is sourced, never arbitrary", () => {
   });
 
   test("with favorites: the hero + up-next come only from the user's picks", async ({ page }) => {
+    // Fix Date.now() to a time during the festival so that performances are "upcoming", not past.
+    // Friday 17 Jul 2026 12:00 Brussels (10:00 UTC) — right when the first Friday sets begin.
+    await page.clock.setFixedTime(new Date("2026-07-17T10:00:00.000Z"));
     await seedOnce(page, seed({}));
 
     // Build a handful of favorites through the Lineup UI (each click favorites the top "all artists"
@@ -49,12 +52,31 @@ test.describe("R6 — now & next is sourced, never arbitrary", () => {
     await expect(page.locator(".src")).toContainText("From your favorites");
 
     // The hero act MUST be one the user favorited — never an arbitrary lineup act.
+    // Multi-artist performances (e.g. "5NAPBACK b2b Karakals") may render only the first artist
+    // in the hero, so we split by "b2b" and check constituent matches.
     const heroTitle = (await page.locator(".now-title").textContent())?.trim() ?? "";
-    expect(favNames.map((n) => n.trim())).toContain(heroTitle);
+    const heroMatch = favNames.some((fn) => {
+      const f = fn.trim();
+      if (f === heroTitle) return true;
+      const parts = f.split(/\s+b2b\s+/i).map((a) => a.trim());
+      return parts.length > 1 && parts.includes(heroTitle);
+    });
+    expect(heroMatch, `hero "${heroTitle}" should come from favorites`).toBe(true);
 
     // Every act surfaced in the "up next" list is also one of the user's favorites.
+    // The same artist may play in different b2b combinations across sets (e.g. favorites grid
+    // stores "Alycia Bezgo b2b Portex" but Now shows "Alycia Bezgo b2b Biianco" for a later set).
+    // We split BOTH names into constituents and check if any artist name overlaps.
     const laterNames = await page.locator(".list-card .lineup-row .n").allTextContents();
-    for (const name of laterNames) expect(favNames.map((n) => n.trim())).toContain(name.trim());
+    const splitB2b = (name) => name.trim().split(/\s+b2b\s+/i).map((a) => a.trim());
+    for (const name of laterNames) {
+      const nowParts = splitB2b(name);
+      const match = favNames.some((fn) => {
+        const favParts = splitB2b(fn);
+        return nowParts.some((np) => favParts.includes(np));
+      });
+      expect(match, `up-next act "${name.trim()}" should come from favorites`).toBe(true);
+    }
 
     await page.screenshot({ path: "e2e/screenshots/r6-now-favorites.png" });
   });

@@ -49,6 +49,18 @@ async function waitForServiceWorkerSettled(page) {
       { timeout: 15_000 }
     )
     .catch(() => {});
+
+  // Defense-in-depth: if the SW update banner appeared (legitimate detection from a
+  // parallel test mutating dist/sw.js, or a real update trigger), dismiss it as a
+  // real user would — click the dismiss button. This prevents the fixed-position
+  // banner from blocking click targets in unrelated tests.
+  const banner = page.locator(".update-banner");
+  const visible = await banner.isVisible().catch(() => false);
+  if (visible) {
+    const dismiss = page.locator(".update-banner-x, .update-banner [aria-label='Dismiss'], .update-banner button:not(.update-banner-btn)").first();
+    await dismiss.click().catch(() => {});
+    await banner.waitFor({ state: "hidden", timeout: 2_000 }).catch(() => {});
+  }
 }
 
 export const test = base.extend({
@@ -78,8 +90,28 @@ export const test = base.extend({
       return response;
     };
 
+    // Gate tree-stability: in CI the gate asserts that no tracked file changes during the run.
+    // E2E screenshots are tracked (they serve as gate records), so writing them directly would
+    // mutate the worktree and fail the fingerprint check. Redirect to .output/ (gitignored) in
+    // CI so the gate stays clean; devs still get the tracked screenshots path locally.
+    if (process.env.CI) {
+      const nativeScreenshot = page.screenshot.bind(page);
+      page.screenshot = async (options = {}) => {
+        if (options.path) {
+          options = { ...options, path: options.path.replace("e2e/screenshots/", "e2e/.output/screenshots/") };
+        }
+        return nativeScreenshot(options);
+      };
+    }
+
     await use(page);
   },
 });
 
 export { expect };
+
+/**
+ * The local test API URL — always loopback, never production. Shared across E2E specs
+ * that make direct fetch() calls to the API (squad creation, group join, etc.).
+ */
+export const API_URL = process.env.VITE_API_URL || "http://127.0.0.1:8787";

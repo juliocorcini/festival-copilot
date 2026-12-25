@@ -8,6 +8,7 @@ import { Navigate, useLocation, useNavigate, useParams } from "react-router-dom"
 import { StackHeader } from "../../app/StackHeader";
 import { api } from "../../data/api";
 import { useGroup } from "../../data/groups";
+import { useT } from "../../i18n";
 import type { PickedSpot } from "./MeetSpotScreen";
 
 interface WhenOption {
@@ -25,6 +26,7 @@ const WHEN_OPTIONS: WhenOption[] = [
 ];
 
 export function MeetDetailsScreen(): JSX.Element {
+  const t = useT();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { state } = useLocation();
@@ -70,7 +72,7 @@ export function MeetDetailsScreen(): JSX.Element {
 
   return (
     <>
-      <StackHeader title="Meeting point" />
+      <StackHeader title={t("meet.meetingPoint")} />
       <div className="screen meet-details">
         <button className="glass meet-spot-summary" onClick={() => navigate(`/squad/${id}/meet`)}>
           <span className="ms" style={{ color: "var(--accent)" }}>place</span>

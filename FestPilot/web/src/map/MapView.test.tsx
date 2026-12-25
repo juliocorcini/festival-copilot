@@ -59,6 +59,13 @@ beforeEach(async () => {
   // The lineup now lives in a shared module cache (R3) — start each test cold so renders refetch.
   const { __resetLineupCache } = await import("../data/lineupCache");
   __resetLineupCache();
+  // Legacy shim resolves from persisted storage (Step 01); seed the V1 store so MapView's
+  // useLineupLegacy can find the festival ID without calling api.listFestivals.
+  localStorage.setItem("fp.store.v1", JSON.stringify({
+    v: 1, profile: null,
+    onboarding: { festivalId: "f1", weekendIds: ["w1"], dayKeys: ["FRIDAY"], completed: true },
+    favorites: {}, plans: {},
+  }));
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(transform) }));
 });
 afterEach(() => {

@@ -9,7 +9,7 @@ import { StackHeader } from "../../app/StackHeader";
 import { api, slotToShareInput } from "../../data/api";
 import { useGroup } from "../../data/groups";
 import { useFavorites, usePlan, loadStore } from "../../data/localStore";
-import { useLineup } from "../../data/useLineup";
+import { useLineupLegacy as useLineup } from "../../data/useLineup";
 import { stageColor, timeInZone } from "../../lib/format";
 import { useT } from "../../i18n";
 import { toast } from "../../lib/toast";

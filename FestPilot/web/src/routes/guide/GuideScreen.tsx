@@ -1,0 +1,704 @@
+/**
+ * Guide module (Steps 03–05 — LEIA).
+ *
+ * Routes:
+ *   /f/:slug/guide          → guide index (categories, search, featured)
+ *   /f/:slug/guide/:article → single article detail
+ *
+ * Step 05 integrates the real catalog from the API. When the catalog is not
+ * available (loading/error/empty), a graceful "coming soon" state is shown
+ * with a setup banner. No onboarding required.
+ *
+ * Search runs locally in EN and PT (guideSearch.ts). The guide context is
+ * separate from music: a `guide:slug` edition key tracks guide-only progress.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import { StackHeader } from "../../app/StackHeader";
+import { useT } from "../../i18n";
+import { useLanguage } from "../../app/settings";
+import { useGuide } from "../../data/useGuide";
+import { useOnboarding } from "../../data/localStore";
+import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../domain/guide";
+import { useEditionProgress } from "../../data/companionStore";
+import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
+
+// ---------------------------------------------------------------------------
+// Step 03 backward compat: test-only articles behind localStorage flag
+// ---------------------------------------------------------------------------
+
+function isGuideTestMode(): boolean {
+  try {
+    return localStorage.getItem("__fp_guide_test") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function getTestArticles(): Record<string, { title: Record<string, string>; body: Record<string, string> }> {
+  if (!isGuideTestMode()) return {};
+  return {
+    "getting-started": {
+      title: { en: "Getting started at the festival", pt: "Começando no festival" },
+      body: {
+        en: "Welcome to the festival guide! This is a test article for the minimal guide module. The full catalog with real content will be available soon.",
+        pt: "Bem-vindo ao guia do festival! Este é um artigo de teste do módulo mínimo do guia. O catálogo completo com conteúdo real estará disponível em breve.",
+      },
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Entry point
+// ---------------------------------------------------------------------------
+
+export function GuideScreen(): JSX.Element {
+  const { slug, article } = useParams<{ slug: string; article?: string }>();
+  if (article) {
+    return <GuideArticleView slug={slug!} articleSlug={article} />;
+  }
+  return <GuideIndex slug={slug!} />;
+}
+
+// ---------------------------------------------------------------------------
+// Guide Index
+// ---------------------------------------------------------------------------
+
+const PHASE_SESSION_KEY = "fp.guide.phase";
+const QUERY_SESSION_KEY = "fp.guide.query";
+const SCROLL_SESSION_KEY = "fp.guide.scroll";
+
+function GuideIndex({ slug }: { slug: string }): JSX.Element {
+  const t = useT();
+  const navigate = useNavigate();
+  const { language } = useLanguage();
+  const lang = language === "pt" ? "pt" : "en";
+  const { catalog, loading, error, search, isPreview } = useGuide(slug);
+  const { onboarding } = useOnboarding();
+  const { progress } = useEditionProgress(`guide:${slug}`);
+  const showSetupBanner = !onboarding?.completed;
+
+  // Persist phase, query, scroll via sessionStorage
+  const [activePhase, setActivePhase] = useState<string>(() => {
+    try { return sessionStorage.getItem(PHASE_SESSION_KEY) ?? "all"; } catch { return "all"; }
+  });
+  const [query, setQuery] = useState<string>(() => {
+    try { return sessionStorage.getItem(QUERY_SESSION_KEY) ?? ""; } catch { return ""; }
+  });
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try { sessionStorage.setItem(PHASE_SESSION_KEY, activePhase); } catch { /* noop */ }
+  }, [activePhase]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem(QUERY_SESSION_KEY, query); } catch { /* noop */ }
+  }, [query]);
+
+  const articles = catalog?.articles ?? [];
+  const categories = catalog?.categories ?? [];
+
+  // Restore scroll AFTER articles load (not on empty mount)
+  const scrollRestoredRef = useRef(false);
+  useEffect(() => {
+    if (!scrollRestoredRef.current && articles.length > 0) {
+      try {
+        const saved = sessionStorage.getItem(SCROLL_SESSION_KEY);
+        if (saved && scrollRef.current) {
+          scrollRef.current.scrollTop = parseInt(saved, 10);
+        }
+      } catch { /* noop */ }
+      scrollRestoredRef.current = true;
+    }
+  }, [articles.length]);
+
+  // Save scroll on unmount
+  useEffect(() => {
+    const el = scrollRef.current;
+    return () => {
+      try { if (el) sessionStorage.setItem(SCROLL_SESSION_KEY, String(el.scrollTop)); } catch { /* noop */ }
+    };
+  }, []);
+  const savedSlugs = progress.savedArticleSlugs;
+
+  // Search (global, independent of phase)
+  const searchResults = useMemo(() => {
+    if (!query.trim()) return null;
+    return search(query);
+  }, [query, search]);
+
+  const searchArticles = useMemo(() => {
+    if (!searchResults) return null;
+    return searchResults
+      .map((r) => articles.find((a) => a.slug === r.slug))
+      .filter(Boolean) as GuideArticle[];
+  }, [searchResults, articles]);
+
+  // Group articles by phase
+  const articlesByPhase = useMemo(() => {
+    const map = new Map<string, GuideArticle[]>();
+    for (const phase of GUIDE_PHASES) {
+      map.set(phase.id, []);
+    }
+    for (const a of articles) {
+      const phase = phaseForCategory(a.categoryId);
+      if (phase) {
+        map.get(phase.id)!.push(a);
+      }
+    }
+    return map;
+  }, [articles]);
+
+  // Group articles by category (for sub-grouping within phase)
+  const byCategory = useMemo(() => {
+    const map = new Map<string, GuideArticle[]>();
+    for (const a of articles) {
+      const list = map.get(a.categoryId) ?? [];
+      list.push(a);
+      map.set(a.categoryId, list);
+    }
+    return map;
+  }, [articles]);
+
+  // Featured: saved articles or first 4
+  const featured = useMemo(() => {
+    if (savedSlugs.length > 0) {
+      return articles.filter((a) => savedSlugs.includes(a.slug)).slice(0, 4);
+    }
+    return articles.slice(0, 4);
+  }, [articles, savedSlugs]);
+
+  const hasContent = articles.length > 0;
+  const isSearching = searchArticles !== null;
+
+  // B5: Scroll active tab into view when phase changes
+  useEffect(() => {
+    const el = document.getElementById(`tab-${activePhase}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [activePhase]);
+
+  // Active phase definition
+  const currentPhase = GUIDE_PHASES.find((p) => p.id === activePhase);
+
+  return (
+    <>
+      <StackHeader title={t("guide.title")} backTo="/" />
+      <div className="screen" ref={scrollRef} style={{ padding: "0 16px 24px" }}>
+        {/* Draft preview banner */}
+        {isPreview && (
+          <div
+            style={{
+              background: "var(--warn, #f59e0b)", color: "#000", padding: "8px 14px",
+              borderRadius: 8, marginBottom: 12, fontSize: 13, fontWeight: 600, textAlign: "center",
+            }}
+            data-testid="guide-preview-banner"
+          >
+            ⚠️ {t("guide.previewBanner")} ({slug})
+          </div>
+        )}
+
+        {showSetupBanner && (
+          <button
+            className="glass info-note"
+            style={{ marginBottom: 16, cursor: "pointer", width: "100%", textAlign: "left" }}
+            onClick={() => navigate("/onboarding")}
+            data-testid="guide-setup-banner"
+          >
+            <span className="ms" aria-hidden="true" style={{ color: "var(--accent)", fontSize: 18 }}>festival</span>
+            <div>{t("guide.publicBanner")}</div>
+          </button>
+        )}
+
+        {/* Search — always visible, global (independent of phase) */}
+        {hasContent && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ position: "relative" }}>
+              <span className="ms" aria-hidden="true" style={{ position: "absolute", left: 12, top: 10, fontSize: 20, color: "var(--muted)" }}>search</span>
+              <input
+                type="search"
+                data-testid="guide-search"
+                enterKeyHint="search"
+                autoComplete="off"
+                placeholder={t("guide.searchPlaceholder")}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); (e.target as HTMLInputElement).blur(); } }}
+                style={{
+                  width: "100%", padding: "10px 12px 10px 40px", borderRadius: 12,
+                  border: "1px solid var(--border)", background: "var(--surface)",
+                  fontSize: 15, color: "var(--ink)", outline: "none",
+                  boxSizing: "border-box", minHeight: 44,
+                }}
+              />
+              {query && (
+                <button
+                  onClick={() => setQuery("")}
+                  aria-label="Clear search"
+                  style={{ position: "absolute", right: 8, top: 8, background: "none", border: "none", cursor: "pointer", padding: 4, minWidth: 44, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center" }}
+                >
+                  <span className="ms" aria-hidden="true" style={{ fontSize: 20, color: "var(--muted)" }}>close</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Phase tabs — sticky, always visible when not searching */}
+        {hasContent && !isSearching && (
+          <div
+            role="tablist"
+            data-testid="guide-phase-tabs"
+            style={{
+              display: "flex", gap: 4, marginBottom: 16, overflowX: "auto",
+              position: "sticky", top: 0, zIndex: 10,
+              background: "var(--bg)", padding: "8px 0 4px",
+              WebkitOverflowScrolling: "touch",
+            }}
+          >
+            <PhaseTab
+              id="tab-all"
+              active={activePhase === "all"}
+              onClick={() => setActivePhase("all")}
+              icon="apps"
+              label={t("guide.allPhases")}
+            />
+            {GUIDE_PHASES.map((phase) => (
+              <PhaseTab
+                key={phase.id}
+                id={`tab-${phase.id}`}
+                active={activePhase === phase.id}
+                onClick={() => setActivePhase(phase.id)}
+                icon={phase.icon}
+                label={t(phase.labelKey as Parameters<typeof t>[0])}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Content area with tabpanel role */}
+        <div role="tabpanel" aria-labelledby={`tab-${activePhase}`}>
+        {/* Search results (global, across all phases) */}
+        {isSearching ? (
+          searchArticles!.length > 0 ? (
+            <div data-testid="guide-search-results" aria-live="polite">
+              <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>
+                {t("guide.searchResults")} ({searchArticles!.length})
+              </h2>
+              <ArticleList articles={searchArticles!} slug={slug} lang={lang} />
+            </div>
+          ) : (
+            <div className="state" style={{ paddingTop: 32 }} data-testid="guide-no-results" aria-live="polite">
+              <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>search_off</span>
+              <h2>{t("guide.noResults")}</h2>
+              <p>{t("guide.noResultsHint")}</p>
+            </div>
+          )
+        ) : (
+          <>
+            {/* Loading / Error */}
+            {loading && (
+              <div className="state" style={{ paddingTop: 32 }}>
+                <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>hourglass_empty</span>
+                <p>{t("guide.loading")}</p>
+              </div>
+            )}
+
+            {error && !loading && (
+              <div className="state" style={{ paddingTop: 32 }}>
+                <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>cloud_off</span>
+                <p>{error}</p>
+              </div>
+            )}
+
+            {/* Phase intro (when a specific phase is selected) */}
+            {currentPhase && (
+              <div style={{ marginBottom: 16, padding: "10px 14px", borderRadius: 8, background: "var(--surface)", fontSize: 13, lineHeight: 1.5, color: "var(--muted)" }}>
+                {lang === "pt" ? currentPhase.introPt : currentPhase.introEn}
+              </div>
+            )}
+
+            {/* "All" view: saved + phases */}
+            {activePhase === "all" ? (
+              <>
+                {/* Saved */}
+                {featured.length > 0 && (
+                  <div style={{ marginBottom: 24 }}>
+                    <h2 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>
+                      {savedSlugs.length > 0 ? t("guide.saved") : t("guide.featured")}
+                    </h2>
+                    <ArticleList articles={featured} slug={slug} lang={lang} />
+                  </div>
+                )}
+                {/* All phases with sub-categories */}
+                {GUIDE_PHASES.map((phase) => {
+                  const phaseArts = articlesByPhase.get(phase.id) ?? [];
+                  if (phaseArts.length === 0) return null;
+                  return (
+                    <div key={phase.id} style={{ marginBottom: 20 }} data-testid={`guide-phase-${phase.id}`}>
+                      <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6, color: "var(--accent)", display: "flex", alignItems: "center", gap: 6 }}>
+                        <span className="ms" aria-hidden="true" style={{ fontSize: 18 }}>{phase.icon}</span>
+                        {t(phase.labelKey as Parameters<typeof t>[0])}
+                        <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>({phaseArts.length})</span>
+                      </h2>
+                      <ArticleList articles={phaseArts.slice(0, 3)} slug={slug} lang={lang} />
+                      {phaseArts.length > 3 && (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          style={{ marginTop: 4, fontSize: 12 }}
+                          onClick={() => setActivePhase(phase.id)}
+                        >
+                          {lang === "pt" ? `Ver todos (${phaseArts.length})` : `See all (${phaseArts.length})`} →
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </>
+            ) : (
+              /* Specific phase: show all articles grouped by category */
+              <>
+                {currentPhase && currentPhase.categoryIds.map((catId) => {
+                  const catArticles = byCategory.get(catId) ?? [];
+                  if (catArticles.length === 0) return null;
+                  const cat = categories.find((c) => c.id === catId);
+                  return (
+                    <div key={catId} style={{ marginBottom: 20 }}>
+                      <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
+                        {cat ? (cat.name[lang] || cat.name.en) : catId}
+                      </h3>
+                      <ArticleList articles={catArticles} slug={slug} lang={lang} />
+                    </div>
+                  );
+                })}
+              </>
+            )}
+
+            {/* Empty state: no published content yet */}
+            {!hasContent && !loading && !error && (
+              <div className="state">
+                <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>auto_stories</span>
+                <h2>{t("guide.title")}</h2>
+                <p>{t("guide.comingSoon")}</p>
+              </div>
+            )}
+          </>
+        )}
+        </div>{/* tabpanel */}
+      </div>
+    </>
+  );
+}
+
+/** Phase tab button — 44px min touch target, Material icon + label. */
+function PhaseTab({ id, active, onClick, icon, label }: { id?: string; active: boolean; onClick: () => void; icon: string; label: string }): JSX.Element {
+  return (
+    <button
+      id={id}
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      style={{
+        display: "flex", alignItems: "center", gap: 4, padding: "6px 12px",
+        borderRadius: 20, border: active ? "2px solid var(--accent)" : "1px solid var(--border)",
+        background: active ? "var(--accent)" : "var(--surface)",
+        color: active ? "#fff" : "var(--ink)", fontSize: 13, fontWeight: 600,
+        cursor: "pointer", whiteSpace: "nowrap", minHeight: 44, flexShrink: 0,
+        transition: "all 0.15s ease",
+      }}
+    >
+      <span className="ms" aria-hidden="true" style={{ fontSize: 16 }}>{icon}</span>
+      {label}
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Article list component
+// ---------------------------------------------------------------------------
+
+function ArticleList({ articles, slug, lang }: { articles: GuideArticle[]; slug: string; lang: "en" | "pt" }): JSX.Element {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      {articles.map((a) => {
+        const action = ACTION_REGISTRY[a.actionId as GuideActionId];
+        return (
+          <Link
+            key={a.slug}
+            to={`/f/${slug}/guide/${a.slug}`}
+            style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--border)", minHeight: 44 }}
+            data-testid={`guide-article-${a.slug}`}
+          >
+            <span className="ms" aria-hidden="true" style={{ fontSize: 20, color: "var(--accent)", flexShrink: 0 }}>
+              {action?.icon ?? "article"}
+            </span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontWeight: 600, fontSize: 14, color: "var(--ink)", lineHeight: 1.3 }}>
+                {a.title[lang] || a.title.en}
+              </span>
+              <span style={{ display: "block", fontSize: 12, color: "var(--muted)", lineHeight: 1.3, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {a.summary[lang] || a.summary.en}
+              </span>
+            </span>
+            <span className="ms" aria-hidden="true" style={{ color: "var(--muted)", fontSize: 18 }}>chevron_right</span>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Article detail view
+// ---------------------------------------------------------------------------
+
+function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: string }): JSX.Element {
+  const t = useT();
+  const { language } = useLanguage();
+  const lang = language === "pt" ? "pt" : "en";
+  const { catalog, articleBySlug, loading, isPreview } = useGuide(slug);
+  const { progress, saveArticle, removeArticle } = useEditionProgress(`guide:${slug}`);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+
+  // Focus management: scroll to top and focus title on article mount
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    titleRef.current?.focus({ preventScroll: true });
+  }, [articleSlug]);
+
+  const article = articleBySlug(articleSlug);
+  const isSaved = progress.savedArticleSlugs.includes(articleSlug);
+
+  // Step 03 test article fallback
+  const testArticles = getTestArticles();
+  const testArticle = testArticles[articleSlug];
+
+  const handleSave = useCallback(() => {
+    if (isSaved) {
+      removeArticle(articleSlug);
+    } else {
+      saveArticle(articleSlug);
+    }
+  }, [isSaved, articleSlug, saveArticle, removeArticle]);
+
+  const handleShare = useCallback(async () => {
+    const origin = window.location.origin;
+    const url = `${origin}/f/${slug}/guide/${articleSlug}`;
+    const title = article ? (article.title[lang] || article.title.en) : articleSlug;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, url });
+      } catch {
+        // User cancelled — not an error.
+      }
+    } else if (navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch {
+        // Clipboard not available — silent fallback.
+        fallbackCopy(url);
+      }
+    } else {
+      fallbackCopy(url);
+    }
+  }, [slug, articleSlug, article, lang]);
+
+  // Real article from catalog
+  if (article) {
+    const sources = catalog?.sources ?? {};
+    const nextArticle = article.next ? articleBySlug(article.next) : undefined;
+    const relatedArticle = article.related ? articleBySlug(article.related) : undefined;
+
+    return (
+      <>
+        <StackHeader title={article.title[lang] || article.title.en} backTo={`/f/${slug}/guide`} />
+        <div className="screen" style={{ padding: 16 }} data-testid="guide-article-detail">
+          {/* Draft preview banner */}
+          {isPreview && (
+            <div
+              style={{
+                background: "var(--warn, #f59e0b)", color: "#000", padding: "8px 14px",
+                borderRadius: 8, marginBottom: 12, fontSize: 13, fontWeight: 600, textAlign: "center",
+              }}
+              data-testid="guide-preview-banner"
+            >
+            ⚠️ {t("guide.previewBanner")} ({slug})
+          </div>
+        )}
+          {/* Question — focused on mount for screen reader / keyboard navigation */}
+          <h1 ref={titleRef} tabIndex={-1} style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.2, marginBottom: 8, outline: "none" }}>
+            {article.title[lang] || article.title.en}
+          </h1>
+
+          {/* Summary (the answer) */}
+          <p style={{ fontSize: 15, lineHeight: 1.6, color: "var(--ink)", marginBottom: 20, fontWeight: 500 }}>
+            {article.summary[lang] || article.summary.en}
+          </p>
+
+          {/* Body blocks */}
+          {article.blocks.map((block, i) => (
+            <div key={i} style={{ marginBottom: 16 }}>
+              {block.heading && (
+                <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4, color: "var(--accent)" }}>
+                  {block.heading[lang] || block.heading.en}
+                </h3>
+              )}
+              <p style={{ fontSize: 14, lineHeight: 1.6, color: "var(--ink)" }}>
+                {block.text[lang] || block.text.en}
+              </p>
+            </div>
+          ))}
+
+          {/* Callout (Julio's tip) */}
+          {article.callout && (
+            <div
+              className="glass"
+              style={{ padding: 14, marginBottom: 16, borderLeft: "3px solid var(--accent)" }}
+              data-testid="guide-callout"
+            >
+              <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4, color: "var(--accent)" }}>
+                💡 {article.callout.title[lang] || article.callout.title.en}
+              </div>
+              <p style={{ fontSize: 13, lineHeight: 1.5, color: "var(--ink)", margin: 0 }}>
+                {article.callout.text[lang] || article.callout.text.en}
+              </p>
+            </div>
+          )}
+
+          {/* Sources */}
+          {article.sourceIds.length > 0 && (
+            <div style={{ marginBottom: 16 }}>
+              <h4 style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 6, textTransform: "uppercase" }}>
+                {t("guide.sources")}
+              </h4>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                {article.sourceIds.map((sid) => {
+                  const src = sources[sid];
+                  if (!src) return null;
+                  return (
+                    <a
+                      key={sid}
+                      href={src.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ fontSize: 12, color: "var(--accent)", wordBreak: "break-all" }}
+                      data-testid={`guide-source-${sid}`}
+                    >
+                      {new URL(src.url).hostname.replace("www.", "")} ↗
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Action buttons */}
+          <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
+            <button className="btn btn-ghost" onClick={handleSave} data-testid="guide-save">
+              <span className="ms" aria-hidden="true">{isSaved ? "bookmark" : "bookmark_border"}</span>
+              {isSaved ? t("guide.unsave") : t("guide.save")}
+            </button>
+            <button className="btn btn-ghost" onClick={handleShare} data-testid="guide-share">
+              <span className="ms" aria-hidden="true">share</span>
+              {t("guide.share")}
+            </button>
+          </div>
+
+          {/* Next / Related */}
+          {(nextArticle || relatedArticle) && (
+            <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--border)" }}>
+              {nextArticle && (
+                <Link
+                  to={`/f/${slug}/guide/${nextArticle.slug}`}
+                  style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", padding: "8px 0", minHeight: 44 }}
+                  data-testid="guide-next"
+                >
+                  <span className="ms" aria-hidden="true" style={{ color: "var(--accent)" }}>arrow_forward</span>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>
+                    {nextArticle.title[lang] || nextArticle.title.en}
+                  </span>
+                </Link>
+              )}
+              {relatedArticle && relatedArticle.slug !== nextArticle?.slug && (
+                <Link
+                  to={`/f/${slug}/guide/${relatedArticle.slug}`}
+                  style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", padding: "8px 0", minHeight: 44 }}
+                  data-testid="guide-related"
+                >
+                  <span className="ms" aria-hidden="true" style={{ color: "var(--muted)" }}>link</span>
+                  <span style={{ fontSize: 14, color: "var(--muted)" }}>
+                    {relatedArticle.title[lang] || relatedArticle.title.en}
+                  </span>
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  // Step 03 test article fallback
+  if (testArticle) {
+    return (
+      <>
+        <StackHeader title={testArticle.title[lang] ?? testArticle.title.en} backTo={`/f/${slug}/guide`} />
+        <div className="screen" style={{ padding: 16 }}>
+          <h1 style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.2, marginBottom: 16 }}>
+            {testArticle.title[lang] ?? testArticle.title.en}
+          </h1>
+          <p style={{ fontSize: 15, lineHeight: 1.6, color: "var(--ink)" }}>
+            {testArticle.body[lang] ?? testArticle.body.en}
+          </p>
+        </div>
+      </>
+    );
+  }
+
+  // Loading
+  if (loading) {
+    return (
+      <>
+        <StackHeader title={t("guide.title")} backTo={`/f/${slug}/guide`} />
+        <div className="screen">
+          <div className="state" style={{ paddingTop: 40 }}>
+            <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>hourglass_empty</span>
+            <p>{t("guide.loading")}</p>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  // Not found
+  return (
+    <>
+      <StackHeader title={t("guide.title")} backTo={`/f/${slug}/guide`} />
+      <div className="screen">
+        <div className="state">
+          <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>search_off</span>
+          <h2>{t("guide.articleNotFound")}</h2>
+          <Link to={`/f/${slug}/guide`} className="btn btn-ghost" style={{ marginTop: 16 }}>
+            {t("guide.back")}
+          </Link>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function fallbackCopy(text: string): void {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.left = "-9999px";
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand("copy");
+  document.body.removeChild(ta);
+}

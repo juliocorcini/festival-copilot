@@ -9,9 +9,10 @@ import { test, expect } from "./fixtures.js";
  * map transform from the built preview, so coarse pins land on real georeferenced stages. Geolocation
  * is granted at the context level so the foreground sharing engine runs without a prompt.
  */
-const GROUP_ID = "01KVVF5VVAGC7PAYZE127P2GZG";
-const FESTIVAL_ID = "01KVVF5VERH4AB28NAM6NM65VD";
-const W1 = "01KVVF5VVAGC7PAYZE127P2GZG";
+import { W1 as SEED_W1, FESTIVAL_ID as SEED_FESTIVAL_ID } from "./test-ids.mjs";
+const GROUP_ID = SEED_W1;
+const FESTIVAL_ID = SEED_FESTIVAL_ID;
+const W1 = SEED_W1;
 
 const GROUP = {
   id: GROUP_ID,
@@ -196,15 +197,15 @@ test.describe("Phase 5 — live presence", () => {
     // Incoming ping prompt.
     await expect(page.getByText("Ana asked where you are")).toBeVisible();
     // Stale member can be pinged; ghost can be nudged.
-    await expect(page.getByRole("button", { name: "Ping" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Nudge" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ping", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Nudge", exact: true })).toBeVisible();
     await page.screenshot({ path: "e2e/screenshots/phase5-where-ping.png" });
     // Answer with a stage (push-reply, works with GPS off) → one-tap sheet.
     await page.getByRole("button", { name: "Share", exact: true }).click();
     await expect(page.getByText("Which stage are you at?")).toBeVisible();
-    await expect(page.getByRole("button", { name: /MAINSTAGE/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "MAINSTAGE", exact: true })).toBeVisible();
     await page.screenshot({ path: "e2e/screenshots/phase5-ping-sheet.png" });
-    await page.getByRole("button", { name: /MAINSTAGE/ }).click();
+    await page.getByRole("button", { name: "MAINSTAGE", exact: true }).click();
     // Sheet closes after answering.
     await expect(page.getByText("Which stage are you at?")).toHaveCount(0);
   });
