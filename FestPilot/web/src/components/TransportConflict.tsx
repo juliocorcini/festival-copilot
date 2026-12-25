@@ -151,25 +151,60 @@ export function calculateLastShowConflict(
   };
 }
 
-function timeToMs(hhmm: string, refDate: string): number | null {
+/** Default festival timezone (Tomorrowland Brasil 2027). */
+const DEFAULT_FESTIVAL_TZ = "America/Sao_Paulo";
+
+/**
+ * Get the UTC offset in minutes for a timezone at a given instant.
+ * Returns e.g. -180 for America/Sao_Paulo (UTC−3), +120 for Europe/Brussels (CEST).
+ */
+function getTzOffsetMinutes(tz: string, at: Date): number {
+  const f = (zone: string): number => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hour12: false,
+    }).formatToParts(at);
+    const get = (type: string) => parseInt(parts.find((p) => p.type === type)!.value);
+    return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour") % 24, get("minute"));
+  };
+  return Math.round((f(tz) - f("UTC")) / 60_000);
+}
+
+/** Advance a YYYY-MM-DD date string by one day. */
+function nextDay(dateStr: string): string {
+  const d = new Date(dateStr + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().split("T")[0]!;
+}
+
+/**
+ * Parse HH:MM in the FESTIVAL timezone (not the device timezone).
+ * Hours < 6 roll to the next calendar day (madrugada).
+ *
+ * This ensures a user in New York planning a São Paulo festival sees
+ * "23:40 BRT" as 02:40 UTC, regardless of their device clock.
+ */
+function timeToMs(hhmm: string, refDate: string, tz: string = DEFAULT_FESTIVAL_TZ): number | null {
   const match = hhmm.match(/^(\d{1,2}):(\d{2})$/);
   if (!match) return null;
   const h = parseInt(match[1], 10);
   const m = parseInt(match[2], 10);
   if (h < 0 || h > 23 || m < 0 || m > 59) return null;
-  // Append T00:00:00 so the date parses as LOCAL time, not UTC.
-  // (Date-only strings like "2027-05-01" are parsed as UTC midnight,
-  // but setHours operates in local time — causing a day mismatch in UTC−N zones.)
-  const base = new Date(refDate + "T00:00:00");
-  base.setHours(h, m, 0, 0);
-  if (h < 6) base.setDate(base.getDate() + 1);
-  return base.getTime();
+
+  const day = h < 6 ? nextDay(refDate) : refDate;
+  const refInstant = new Date(day + "T12:00:00Z");
+  const offsetMin = getTzOffsetMinutes(tz, refInstant);
+  const sign = offsetMin >= 0 ? "+" : "-";
+  const absMin = Math.abs(offsetMin);
+  const offsetStr = `${sign}${String(Math.floor(absMin / 60)).padStart(2, "0")}:${String(absMin % 60).padStart(2, "0")}`;
+
+  return new Date(`${day}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00${offsetStr}`).getTime();
 }
 
-/** Format an ISO timestamp as HH:MM in the user's local timezone. */
-function formatLocalHHMM(iso: string): string {
+/** Format an ISO timestamp as HH:MM in the festival timezone. */
+function formatTimeInTz(iso: string, tz: string = DEFAULT_FESTIVAL_TZ): string {
   const dt = new Date(iso);
-  return `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+  return dt.toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
 function formatMinutes(ms: number): string {
@@ -182,7 +217,13 @@ function formatMinutes(ms: number): string {
 
 // Transport conflict labels are now in i18n (transport.ride.* keys).
 
-export function LastShowConflictPanel({ referenceDate }: { referenceDate?: string }): JSX.Element {
+export function LastShowConflictPanel({
+  referenceDate,
+  festivalTz = DEFAULT_FESTIVAL_TZ,
+}: {
+  referenceDate?: string;
+  festivalTz?: string;
+}): JSX.Element {
   useLanguage(); // ensure re-render on language change
   const t = useT();
   const refDate = referenceDate ?? new Date().toISOString().split("T")[0]!;
@@ -195,15 +236,15 @@ export function LastShowConflictPanel({ referenceDate }: { referenceDate?: strin
   const [isPublished, setIsPublished] = useState(true);
 
   const conflict = useMemo(() => {
-    const startMs = timeToMs(showStart, refDate);
-    const endMs = timeToMs(showEnd, refDate);
-    const deadlineMs = timeToMs(deadline, refDate);
+    const startMs = timeToMs(showStart, refDate, festivalTz);
+    const endMs = timeToMs(showEnd, refDate, festivalTz);
+    const deadlineMs = timeToMs(deadline, refDate, festivalTz);
     const walk = parseInt(walkMin, 10);
     const margin = parseInt(marginMin, 10);
     if (startMs === null || endMs === null || deadlineMs === null) return null;
     if (!Number.isFinite(walk) || !Number.isFinite(margin)) return null;
     return calculateLastShowConflict(startMs, endMs, deadlineMs, walk, margin, isPublished);
-  }, [showStart, showEnd, deadline, walkMin, marginMin, isPublished, refDate]);
+  }, [showStart, showEnd, deadline, walkMin, marginMin, isPublished, refDate, festivalTz]);
 
   const handleDigits = useCallback((setter: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setter(e.target.value.replace(/\D/g, ""));
@@ -250,7 +291,7 @@ export function LastShowConflictPanel({ referenceDate }: { referenceDate?: strin
             <p>⚠ {t("transport.ride.conflict").replace("{time}", formatMinutes(conflict.timeLostMs))}</p>
           )}
           <p className="row-sub">
-            {t("transport.ride.mustLeave")} {formatLocalHHMM(conflict.departureTime)}
+            {t("transport.ride.mustLeave")} {formatTimeInTz(conflict.departureTime, festivalTz)}
           </p>
           {conflict.isSimulation && <p className="row-sub" style={{ fontStyle: "italic" }}>{t("transport.ride.simulation")}</p>}
         </div>

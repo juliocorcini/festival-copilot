@@ -23,10 +23,9 @@ const TENTS: TentOption[] = [
     color: "var(--muted)",
     tentIncluded: false,
     features: [
-      { en: "Bring your own tent", pt: "Leve sua barraca", included: true },
+      { en: "You must bring your own tent", pt: "Você precisa levar sua barraca", included: false },
       { en: "Pick a spot in assigned area", pt: "Escolha o espaço na área indicada", included: true },
-      { en: "Budget for sleeping gear", pt: "Inclua itens de dormir no custo", included: true },
-      { en: "Tent included", pt: "Barraca inclusa", included: false },
+      { en: "Budget for sleeping gear + baggage", pt: "Inclua itens de dormir e bagagem no custo", included: true },
     ],
   },
   {
@@ -36,10 +35,9 @@ const TENTS: TentOption[] = [
     color: "var(--accent)",
     tentIncluded: true,
     features: [
-      { en: "Tent for two included", pt: "Barraca para dois inclusa", included: true },
+      { en: "Tent for two in Magnificent Greens", pt: "Barraca para dois no Magnificent Greens", included: true },
       { en: "Double air mattress", pt: "Colchão inflável de casal", included: true },
-      { en: "Check bedding to bring", pt: "Confira roupa de cama", included: true },
-      { en: "In Magnificent Greens", pt: "No Magnificent Greens", included: true },
+      { en: "Check what bedding to bring", pt: "Confira o que levar de roupa de cama", included: true },
     ],
   },
   {
@@ -49,10 +47,9 @@ const TENTS: TentOption[] = [
     color: "#2db6a6",
     tentIncluded: true,
     features: [
-      { en: "Pre-pitched tent", pt: "Barraca pré-montada", included: true },
-      { en: "Camp beds + sleeping bags", pt: "Camas de camping + sacos de dormir", included: true },
-      { en: "LED light inside", pt: "Luz LED interna", included: true },
-      { en: "Spectacular: 220V outlet", pt: "Spectacular: tomada 220V", included: true },
+      { en: "Double air mattress + two sleeping bags", pt: "Colchão de casal + dois sacos de dormir", included: true },
+      { en: "Light, mirror and lock", pt: "Luz, espelho e cadeado", included: true },
+      { en: "Leave room if you plan to take the tent home", pt: "Reserve espaço na mala se quiser levar a barraca", included: true },
     ],
   },
 ];
@@ -77,10 +74,10 @@ export function TentCompare({ lang }: Props): JSX.Element {
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>
                   {lang === "pt" ? tent.namePt : tent.nameEn}
                 </div>
-                <div style={{ fontSize: 11, color: tent.tentIncluded ? "#2db6a6" : "var(--muted)" }}>
+                <div style={{ fontSize: 11, color: tent.tentIncluded ? "#2db6a6" : "#e74c3c" }}>
                   {tent.tentIncluded
                     ? (lang === "pt" ? "✓ Barraca inclusa" : "✓ Tent included")
-                    : (lang === "pt" ? "✗ Traga a sua" : "✗ Bring your own")}
+                    : (lang === "pt" ? "⚠ Leve a sua barraca" : "⚠ Bring your own tent")}
                 </div>
               </div>
             </div>
