@@ -26,6 +26,11 @@ const SKIP_BUILD = process.argv.includes("--skip-build");
 const DRY_RUN = !!process.env.DRY_RUN;
 const GUARD_SCRIPT = join(import.meta.dirname, "guard-prod-bundle.mjs");
 
+// Security: prevent GUARD_DIST from bypassing the real dist/ check.
+// GUARD_DIST is a test-only override; the deploy chain must ALWAYS
+// validate the actual dist/assets produced by build:deploy.
+delete process.env.GUARD_DIST;
+
 function run(label, cmd) {
   console.log(`\n${"═".repeat(60)}`);
   console.log(`  ${label}`);
