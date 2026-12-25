@@ -25,8 +25,8 @@ const AREAS: Area[] = [
     color: "#2db6a6",
     descEn: "Shortest ride to the festival. Hotels and sítios.",
     descPt: "Menor trajeto até o festival. Hotéis e sítios.",
-    tipEn: "Check the last ride back — it can sell out.",
-    tipPt: "Confira a última condução de volta — esgota rápido.",
+    tipEn: "⚠ Check the last ride back — it can sell out.",
+    tipPt: "⚠ Confira a última condução de volta — esgota rápido.",
   },
   {
     nameEn: "Jundiaí / Campinas",
@@ -35,8 +35,8 @@ const AREAS: Area[] = [
     color: "var(--accent)",
     descEn: "More hotel options and restaurants. Longer ride.",
     descPt: "Mais opções de hotel e restaurantes. Trajeto mais longo.",
-    tipEn: "Compare shuttle vs driving. Add toll + fuel cost.",
-    tipPt: "Compare shuttle vs carro. Some pedágio + gasolina.",
+    tipEn: "⚠ Compare shuttle vs driving. Add toll + fuel cost.",
+    tipPt: "⚠ Compare shuttle vs carro. Some pedágio + gasolina.",
   },
   {
     nameEn: "São Paulo",
@@ -74,10 +74,21 @@ export function AreaCompare({ lang }: Props): JSX.Element {
               {lang === "pt" ? area.descPt : area.descEn}
             </p>
             <div style={{ display: "flex", alignItems: "center", gap: 4, marginLeft: 28 }}>
-              <span className="ms" style={{ fontSize: 14, color: area.color }}>tips_and_updates</span>
-              <span style={{ fontSize: 12, color: "var(--muted)", fontStyle: "italic" }}>
-                {lang === "pt" ? area.tipPt : area.tipEn}
-              </span>
+              {(() => {
+                const rawTip = lang === "pt" ? area.tipPt : area.tipEn;
+                const isObligation = rawTip.startsWith("⚠");
+                const tipText = rawTip.replace(/^⚠\s*/, "");
+                return (
+                  <>
+                    <span className="ms" style={{ fontSize: 14, color: isObligation ? "var(--accent)" : area.color }}>
+                      {isObligation ? "warning" : "tips_and_updates"}
+                    </span>
+                    <span style={{ fontSize: 12, color: isObligation ? "var(--ink)" : "var(--muted)", fontStyle: "italic" }}>
+                      {tipText}
+                    </span>
+                  </>
+                );
+              })()}
             </div>
           </div>
         ))}

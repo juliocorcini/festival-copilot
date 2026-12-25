@@ -25,7 +25,7 @@ const TENTS: TentOption[] = [
     features: [
       { en: "You must bring your own tent", pt: "Você precisa levar sua barraca", included: false },
       { en: "Pick a spot in assigned area", pt: "Escolha o espaço na área indicada", included: true },
-      { en: "Budget for sleeping gear + baggage", pt: "Inclua itens de dormir e bagagem no custo", included: true },
+      { en: "⚠ Budget for sleeping gear + baggage", pt: "⚠ Inclua itens de dormir e bagagem no custo", included: true },
     ],
   },
   {
@@ -37,7 +37,7 @@ const TENTS: TentOption[] = [
     features: [
       { en: "Tent for two in Magnificent Greens", pt: "Barraca para dois no Magnificent Greens", included: true },
       { en: "Double air mattress", pt: "Colchão inflável de casal", included: true },
-      { en: "Check what bedding to bring", pt: "Confira o que levar de roupa de cama", included: true },
+      { en: "⚠ Check what bedding to bring", pt: "⚠ Confira o que levar de roupa de cama", included: true },
     ],
   },
   {
@@ -49,7 +49,7 @@ const TENTS: TentOption[] = [
     features: [
       { en: "Double air mattress + two sleeping bags", pt: "Colchão de casal + dois sacos de dormir", included: true },
       { en: "Light, mirror and lock", pt: "Luz, espelho e cadeado", included: true },
-      { en: "Leave room if you plan to take the tent home", pt: "Reserve espaço na mala se quiser levar a barraca", included: true },
+      { en: "⚠ Leave room if you plan to take the tent home", pt: "⚠ Reserve espaço na mala se quiser levar a barraca", included: true },
     ],
   },
 ];
@@ -82,16 +82,21 @@ export function TentCompare({ lang }: Props): JSX.Element {
               </div>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 3, paddingLeft: 28 }}>
-              {tent.features.map((f, j) => (
-                <div key={j} style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                  <span className="ms" style={{ fontSize: 13, color: f.included ? "#2db6a6" : "var(--muted)" }}>
-                    {f.included ? "check" : "close"}
-                  </span>
-                  <span style={{ fontSize: 12, color: f.included ? "var(--ink)" : "var(--muted)" }}>
-                    {lang === "pt" ? f.pt : f.en}
-                  </span>
-                </div>
-              ))}
+              {tent.features.map((f, j) => {
+                const rawText = lang === "pt" ? f.pt : f.en;
+                const isWarning = rawText.startsWith("⚠");
+                const text = rawText.replace(/^⚠\s*/, "");
+                return (
+                  <div key={j} style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                    <span className="ms" style={{ fontSize: 13, color: isWarning ? "var(--accent)" : f.included ? "#2db6a6" : "var(--muted)" }}>
+                      {isWarning ? "warning" : f.included ? "check" : "close"}
+                    </span>
+                    <span style={{ fontSize: 12, color: isWarning ? "var(--ink)" : f.included ? "var(--ink)" : "var(--muted)" }}>
+                      {text}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         ))}

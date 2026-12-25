@@ -47,7 +47,7 @@ const OPTIONS: TransportOption[] = [
       { en: "Good for groups with luggage", pt: "Bom para grupos com malas" },
     ],
     cons: [
-      { en: "Agree on last pickup first", pt: "Combine o último embarque antes" },
+      { en: "⚠ Agree on last pickup first", pt: "⚠ Combine o último embarque antes" },
     ],
   },
   {
@@ -63,7 +63,7 @@ const OPTIONS: TransportOption[] = [
     ],
     cons: [
       { en: "Parking lines after last set", pt: "Fila no estacionamento após o show" },
-      { en: "Designated driver needed", pt: "Precisa de motorista da vez" },
+      { en: "⚠ Designated driver needed", pt: "⚠ Precisa de motorista da vez" },
     ],
   },
 ];
@@ -118,12 +118,19 @@ export function TransportCompare({ lang }: Props): JSX.Element {
                 ))}
               </div>
               <div>
-                {opt.cons.map((c, j) => (
-                  <div key={j} style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
-                    <span className="ms" style={{ fontSize: 13, color: "var(--muted)" }}>remove</span>
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>{lang === "pt" ? c.pt : c.en}</span>
-                  </div>
-                ))}
+                {opt.cons.map((c, j) => {
+                  const rawText = lang === "pt" ? c.pt : c.en;
+                  const isObligation = rawText.startsWith("⚠");
+                  const text = rawText.replace(/^⚠\s*/, "");
+                  return (
+                    <div key={j} style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 2 }}>
+                      <span className="ms" style={{ fontSize: 13, color: isObligation ? "var(--accent)" : "var(--muted)" }}>
+                        {isObligation ? "warning" : "remove"}
+                      </span>
+                      <span style={{ fontSize: 12, color: isObligation ? "var(--ink)" : "var(--muted)" }}>{text}</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>

@@ -94,8 +94,6 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const [query, setQuery] = useState<string>(() => {
     try { return sessionStorage.getItem(QUERY_SESSION_KEY) ?? ""; } catch { return ""; }
   });
-  const scrollRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     try { sessionStorage.setItem(PHASE_SESSION_KEY, activePhase); } catch { /* noop */ }
   }, [activePhase]);
@@ -107,14 +105,16 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const articles = catalog?.articles ?? [];
   const categories = catalog?.categories ?? [];
 
-  // Restore scroll AFTER articles load (not on empty mount)
+  // Scroll restoration targets the .scr#main container (provided by GuideLayout),
+  // which is the actual overflow-y:auto element. Restore AFTER articles load.
   const scrollRestoredRef = useRef(false);
   useEffect(() => {
     if (!scrollRestoredRef.current && articles.length > 0) {
       try {
         const saved = sessionStorage.getItem(SCROLL_SESSION_KEY);
-        if (saved && scrollRef.current) {
-          scrollRef.current.scrollTop = parseInt(saved, 10);
+        const scr = document.getElementById("main");
+        if (saved && scr) {
+          scr.scrollTop = parseInt(saved, 10);
         }
       } catch { /* noop */ }
       scrollRestoredRef.current = true;
@@ -123,9 +123,11 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
 
   // Save scroll on unmount
   useEffect(() => {
-    const el = scrollRef.current;
     return () => {
-      try { if (el) sessionStorage.setItem(SCROLL_SESSION_KEY, String(el.scrollTop)); } catch { /* noop */ }
+      try {
+        const scr = document.getElementById("main");
+        if (scr) sessionStorage.setItem(SCROLL_SESSION_KEY, String(scr.scrollTop));
+      } catch { /* noop */ }
     };
   }, []);
   const savedSlugs = progress.savedArticleSlugs;
@@ -192,7 +194,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
   return (
     <>
       <StackHeader title={t("guide.title")} backTo="/" />
-      <div className="screen" ref={scrollRef} style={{ padding: "0 16px 24px" }}>
+      <div className="screen" style={{ padding: "0 16px 24px" }}>
         {/* Draft preview banner */}
         {isPreview && (
           <div
@@ -466,12 +468,13 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
   const lang = language === "pt" ? "pt" : "en";
   const { catalog, articleBySlug, loading, isPreview } = useGuide(slug);
   const { progress, saveArticle, removeArticle } = useEditionProgress(`guide:${slug}`);
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  // Focus management: scroll to top and focus title on article mount
+  // Focus management: scroll the .scr container to top and focus article on mount
   useEffect(() => {
-    window.scrollTo(0, 0);
-    titleRef.current?.focus({ preventScroll: true });
+    const scr = document.getElementById("main");
+    if (scr) scr.scrollTop = 0;
+    containerRef.current?.focus({ preventScroll: true });
   }, [articleSlug]);
 
   const article = articleBySlug(articleSlug);
@@ -521,7 +524,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
     return (
       <>
         <StackHeader title={article.title[lang] || article.title.en} backTo={`/f/${slug}/guide`} />
-        <div className="screen" style={{ padding: 16 }} data-testid="guide-article-detail">
+        <div ref={containerRef} tabIndex={-1} className="screen" style={{ padding: 16, outline: "none" }} data-testid="guide-article-detail">
           {/* Draft preview banner */}
           {isPreview && (
             <div
@@ -534,10 +537,6 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
             ⚠️ {t("guide.previewBanner")} ({slug})
           </div>
         )}
-          {/* Question — focused on mount for screen reader / keyboard navigation */}
-          <h1 ref={titleRef} tabIndex={-1} style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.2, marginBottom: 8, outline: "none" }}>
-            {article.title[lang] || article.title.en}
-          </h1>
 
           {/* Summary (the answer) */}
           <p style={{ fontSize: 15, lineHeight: 1.6, color: "var(--ink)", marginBottom: 20, fontWeight: 500 }}>

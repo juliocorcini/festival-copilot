@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentType } from "react";
+import { lazy, type ComponentType } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./app/AppLayout";
 import { UpdateBanner } from "./app/UpdateBanner";
@@ -13,6 +13,7 @@ import { PassivePresencePublisher } from "./app/PassivePresencePublisher";
 import { GlobalPingBanner } from "./app/GlobalPingBanner";
 import { RequireOnboarding } from "./app/RequireOnboarding";
 import { StackLayout } from "./app/StackLayout";
+import { GuideLayout } from "./app/GuideLayout";
 import { OnboardingScreen } from "./routes/onboarding/OnboardingScreen";
 import { IntentScreen } from "./routes/onboarding/IntentScreen";
 import { MusicFlowScreen } from "./routes/onboarding/MusicFlowScreen";
@@ -96,10 +97,12 @@ export function App(): JSX.Element {
         <Route path="/onboarding" element={<OnboardingScreen />} />
         <Route path="/onboarding/start" element={<IntentScreen />} />
         <Route path="/onboarding/music" element={<MusicFlowScreen />} />
-        {/* Guide: public, no onboarding required (LEIA Step 03). Wrapped in Suspense
-            because GuideScreen is lazy() and these routes sit outside layout boundaries. */}
-        <Route path="/f/:slug/guide/:article" element={<Suspense fallback={<div className="state" style={{ paddingTop: 60 }}><span className="ms" style={{ fontSize: 48 }}>hourglass_empty</span></div>}><GuideScreen /></Suspense>} />
-        <Route path="/f/:slug/guide" element={<Suspense fallback={<div className="state" style={{ paddingTop: 60 }}><span className="ms" style={{ fontSize: 48 }}>hourglass_empty</span></div>}><GuideScreen /></Suspense>} />
+        {/* Guide: public, no onboarding required (LEIA Step 03). GuideLayout provides
+            the .app + .scr scroll container that body(overflow:hidden) requires. */}
+        <Route element={<GuideLayout />}>
+          <Route path="/f/:slug/guide/:article" element={<GuideScreen />} />
+          <Route path="/f/:slug/guide" element={<GuideScreen />} />
+        </Route>
         <Route element={<RequireOnboarding />}>
           <Route element={<AppLayout />}>
             <Route index element={<NowScreen />} />
