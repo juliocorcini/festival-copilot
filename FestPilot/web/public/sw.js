@@ -238,14 +238,36 @@ self.addEventListener("fetch", function (event) {
 async function networkFirstNav(req) {
   var cache = await caches.open(SHELL_CACHE);
   try {
-    var res = await fetch(req);
+    var controller = new AbortController();
+    var timeoutId = setTimeout(function () { controller.abort(); }, 5000);
+    var res = await fetch(req, { signal: controller.signal });
+    clearTimeout(timeoutId);
+    if (res.ok) {
+      safeCachePut(cache, new Request("/index.html"), res);
+    }
     return res;
   } catch (err) {
     var cached = await cache.match(req);
     if (cached) return cached;
     var shell = await cache.match("/index.html");
     if (shell) return shell;
-    throw err;
+    // Last resort: check ALL festpilot shell caches for ANY index.html
+    var allKeys = await caches.keys();
+    for (var i = 0; i < allKeys.length; i++) {
+      if (allKeys[i].indexOf("festpilot-") === 0 && allKeys[i].indexOf("-shell") > 0) {
+        var oldCache = await caches.open(allKeys[i]);
+        var old = await oldCache.match("/index.html");
+        if (old) return old;
+      }
+    }
+    return new Response(
+      '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>FestPilot</title></head>'
+      + '<body style="font-family:sans-serif;text-align:center;padding:40px;background:#0f0d09;color:#f5f0e6">'
+      + '<h2>Offline</h2><p>Check your connection and reload.</p>'
+      + '<button onclick="location.reload()" style="padding:12px 24px;border-radius:8px;background:#f5a623;color:#0f0d09;border:none;font-size:16px;cursor:pointer">Reload</button>'
+      + '</body></html>',
+      { status: 200, headers: { "Content-Type": "text/html;charset=utf-8" } }
+    );
   }
 }
 

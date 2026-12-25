@@ -463,4 +463,47 @@ describe("[FP09-META] patchFragment — metadata-only preserves approved status"
     // Article summary should NOT be demoted by metadata-only fragment patch
     expect(art!.summaryStatus).toBe("draft"); // article was draft (only fragment was approved)
   });
+
+  it("rejects invalid kind enum value", async () => {
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { kind: "INVALID_KIND" as never },
+      1, NOW,
+    );
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe("invalid_transition");
+  });
+
+  it("rejects malformed sourceIdsJson", async () => {
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { sourceIdsJson: "not valid json[" },
+      1, NOW,
+    );
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe("invalid_transition");
+  });
+
+  it("accepts valid kind enum values", async () => {
+    let rev = 1;
+    for (const kind of ["official", "julio", "community", "historical", "practical"] as const) {
+      const result = await patchFragment(
+        db, EDITION, ARTICLE, 0,
+        { kind },
+        rev, NOW,
+      );
+      expect(result.ok).toBe(true);
+      rev++;
+    }
+  });
+
+  it("accepts valid sourceIdsJson array", async () => {
+    const art = await getArticle(db, EDITION, ARTICLE);
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { sourceIdsJson: '["s001", "s002"]' },
+      art!.revision, NOW,
+    );
+    expect(result.ok).toBe(true);
+  });
 });

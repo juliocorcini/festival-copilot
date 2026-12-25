@@ -700,6 +700,14 @@ export async function patchFragment(
   if (!article) return { ok: false, reason: "not_found" };
   if (article.revision !== expectedRevision) return { ok: false, reason: "conflict" };
 
+  // --- Validate enum fields ---
+  if (patch.kind !== undefined && !VALID_FACT_KINDS.has(patch.kind)) {
+    return { ok: false, reason: "invalid_transition" };
+  }
+  if (patch.sourceIdsJson !== undefined) {
+    try { JSON.parse(patch.sourceIdsJson); } catch { return { ok: false, reason: "invalid_transition" }; }
+  }
+
   // --- Build fragment SET clause ---
   const sets: string[] = [];
   const binds: unknown[] = [];
