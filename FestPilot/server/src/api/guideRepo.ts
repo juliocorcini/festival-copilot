@@ -807,6 +807,49 @@ export async function patchFragment(
 }
 
 // ---------------------------------------------------------------------------
+// Bulk fragment loader (eliminates N+1 in buildPublicCatalog)
+// ---------------------------------------------------------------------------
+
+/**
+ * Load ALL fragments for an edition in a single query, grouped by article_slug.
+ * Same filtering semantics as listFragments() but avoids N+1 per-article queries.
+ */
+async function listAllFragmentsByEdition(
+  db: D1Database,
+  editionSlug: string,
+  opts?: { publicOnly?: boolean; nowIso?: string },
+): Promise<Map<string, GuideFragment[]>> {
+  let sql = "SELECT * FROM guide_fragment WHERE edition_slug = ?";
+  const binds: unknown[] = [editionSlug];
+  if (opts?.publicOnly) {
+    sql += ` AND status IN (${PUBLIC_STATUSES.map(() => "?").join(",")})`;
+    binds.push(...PUBLIC_STATUSES);
+    const now = opts.nowIso ?? new Date().toISOString();
+    sql += " AND (valid_until IS NULL OR valid_until > ?)";
+    binds.push(now);
+  }
+  sql += " ORDER BY article_slug, sort_order";
+  const stmt = db.prepare(sql);
+  const { results } = await stmt.bind(...binds).all<FragmentRow>();
+
+  const grouped = new Map<string, GuideFragment[]>();
+  for (const r of results) {
+    const fragment: GuideFragment = {
+      id: r.id, articleSlug: r.article_slug, editionSlug: r.edition_slug,
+      sortOrder: r.sort_order, kind: r.kind as FactKind, status: r.status as ReviewStatus,
+      headingEn: r.heading_en, headingPt: r.heading_pt,
+      textEn: r.text_en, textPt: r.text_pt,
+      sourceIdsJson: r.source_ids_json,
+      verifiedAtUtc: r.verified_at_utc, validUntil: r.valid_until,
+    };
+    const list = grouped.get(r.article_slug) ?? [];
+    list.push(fragment);
+    grouped.set(r.article_slug, list);
+  }
+  return grouped;
+}
+
+// ---------------------------------------------------------------------------
 // Import runs
 // ---------------------------------------------------------------------------
 
@@ -875,9 +918,14 @@ export async function buildPublicCatalog(
 
   const publicOnly = !opts?.includeAll;
   const nowIso = new Date().toISOString();
-  const categories = await listCategories(db, editionSlug);
-  const articles = await listArticles(db, editionSlug, { publicOnly, nowIso });
-  const evidence = await listEvidence(db, editionSlug);
+
+  // Parallel fetch: 5 queries instead of 4 + N (eliminates N+1 per-article fragment query).
+  const [categories, articles, evidence, allFragments] = await Promise.all([
+    listCategories(db, editionSlug),
+    listArticles(db, editionSlug, { publicOnly, nowIso }),
+    listEvidence(db, editionSlug),
+    listAllFragmentsByEdition(db, editionSlug, { publicOnly, nowIso }),
+  ]);
 
   const sourceMap: Record<string, { url: string }> = {};
   for (const ev of evidence) sourceMap[ev.id] = { url: ev.url };
@@ -886,7 +934,7 @@ export async function buildPublicCatalog(
   const publicArticles: PublicArticle[] = [];
 
   for (const a of articles) {
-    const fragments = await listFragments(db, editionSlug, a.slug, { publicOnly, nowIso });
+    const fragments = allFragments.get(a.slug) ?? [];
     const artSourceIds: string[] = JSON.parse(a.sourceIdsJson || "[]");
     for (const id of artSourceIds) usedSourceIds.add(id);
 
