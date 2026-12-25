@@ -82,7 +82,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const navigate = useNavigate();
   const { language } = useLanguage();
   const lang = language === "pt" ? "pt" : "en";
-  const { catalog, loading, error, search, isPreview } = useGuide(slug);
+  const { catalog, loading, error, search, isPreview, isOffline } = useGuide(slug);
   const { onboarding } = useOnboarding();
   const { progress } = useEditionProgress(`guide:${slug}`);
   const showSetupBanner = !onboarding?.completed;
@@ -206,6 +206,22 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
             data-testid="guide-preview-banner"
           >
             ⚠️ {t("guide.previewBanner")} ({slug})
+          </div>
+        )}
+
+        {/* Offline indicator */}
+        {isOffline && (
+          <div
+            style={{
+              background: "var(--info, #3b82f6)", color: "#fff", padding: "8px 14px",
+              borderRadius: 8, marginBottom: 12, fontSize: 13, fontWeight: 600,
+              textAlign: "center", display: "flex", alignItems: "center",
+              justifyContent: "center", gap: 6,
+            }}
+            data-testid="guide-offline-banner"
+          >
+            <span className="ms" style={{ fontSize: 16 }}>cloud_off</span>
+            {t("guide.offlineBanner")}
           </div>
         )}
 
@@ -375,9 +391,9 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                   const cat = categories.find((c) => c.id === catId);
                   return (
                     <div key={catId} style={{ marginBottom: 20 }}>
-                      <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
+                      <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
                         {cat ? (cat.name[lang] || cat.name.en) : catId}
-                      </h3>
+                      </h2>
                       <ArticleList articles={catArticles} slug={slug} lang={lang} />
                     </div>
                   );
@@ -467,7 +483,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
   const t = useT();
   const { language } = useLanguage();
   const lang = language === "pt" ? "pt" : "en";
-  const { catalog, articleBySlug, loading, isPreview } = useGuide(slug);
+  const { catalog, articleBySlug, loading, isPreview, isOffline } = useGuide(slug);
   const { progress, saveArticle, removeArticle } = useEditionProgress(`guide:${slug}`);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -539,6 +555,22 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
           </div>
         )}
 
+          {/* Offline indicator */}
+          {isOffline && (
+            <div
+              style={{
+                background: "var(--info, #3b82f6)", color: "#fff", padding: "8px 14px",
+                borderRadius: 8, marginBottom: 12, fontSize: 13, fontWeight: 600,
+                textAlign: "center", display: "flex", alignItems: "center",
+                justifyContent: "center", gap: 6,
+              }}
+              data-testid="guide-offline-banner"
+            >
+              <span className="ms" style={{ fontSize: 16 }}>cloud_off</span>
+              {t("guide.offlineBanner")}
+            </div>
+          )}
+
           {/* Summary (the answer) */}
           <p style={{ fontSize: 15, lineHeight: 1.6, color: "var(--ink)", marginBottom: 20, fontWeight: 500 }}>
             {article.summary[lang] || article.summary.en}
@@ -584,9 +616,9 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
               article.blocks.map((block, i) => (
                 <div key={i} style={{ marginBottom: 16 }}>
                   {block.heading && (
-                    <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4, color: "var(--accent)" }}>
+                    <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4, color: "var(--accent)" }}>
                       {block.heading[lang] || block.heading.en}
-                    </h3>
+                    </h2>
                   )}
                   <p style={{ fontSize: 14, lineHeight: 1.6, color: "var(--ink)" }}>
                     {block.text[lang] || block.text.en}
@@ -615,9 +647,9 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
           {/* Sources */}
           {article.sourceIds.length > 0 && (
             <div style={{ marginBottom: 16 }}>
-              <h4 style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 6, textTransform: "uppercase" }}>
+              <h2 style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 6, textTransform: "uppercase" }}>
                 {t("guide.sources")}
-              </h4>
+              </h2>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                 {article.sourceIds.map((sid) => {
                   const src = sources[sid];
@@ -628,7 +660,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
                       href={src.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      style={{ fontSize: 12, color: "var(--accent)", wordBreak: "break-all" }}
+                      style={{ fontSize: 12, color: "var(--accent)", wordBreak: "break-all", display: "inline-flex", alignItems: "center", minHeight: 44 }}
                       data-testid={`guide-source-${sid}`}
                     >
                       {new URL(src.url).hostname.replace("www.", "")} ↗
@@ -783,9 +815,9 @@ function CollapsibleBlocks({ blocks, lang }: { blocks: GuideArticle["blocks"]; l
           {blocks.map((block, i) => (
             <div key={i} style={{ marginBottom: 16 }}>
               {block.heading && (
-                <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4, color: "var(--accent)" }}>
+                <h2 style={{ fontSize: 15, fontWeight: 700, marginBottom: 4, color: "var(--accent)" }}>
                   {block.heading[lang] || block.heading.en}
-                </h3>
+                </h2>
               )}
               <p style={{ fontSize: 14, lineHeight: 1.6, color: "var(--ink)" }}>
                 {block.text[lang] || block.text.en}

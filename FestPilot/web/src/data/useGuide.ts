@@ -40,6 +40,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GuideArticle, GuideCatalog } from "../domain/guide";
 import { buildSearchIndex, searchGuide, type SearchIndex, type SearchResult } from "../domain/guideSearch";
 import { API_BASE } from "./api";
+import { getActiveManifest, openOfflineDB } from "../offline/offlineStore";
+import { STORE_GUIDE_INDEX } from "../offline/types";
+import type { OfflineManifest, GuideIndexRecord } from "../offline/types";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -47,6 +50,8 @@ import { API_BASE } from "./api";
 
 const FETCH_TIMEOUT_MS = 15_000;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes for public entries
+/** Maximum age of offline data before it's considered expired (7 days). */
+const OFFLINE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const TOKEN_KEY = "fp.admin.token.v1";
 
 /**
@@ -108,6 +113,72 @@ function isCacheStale(entry: CacheEntry): boolean {
   return Date.now() - entry.createdAt > CACHE_TTL_MS;
 }
 
+/**
+ * Attempt to read guide catalog from IDB offline data.
+ * Returns null if no valid offline data is available.
+ *
+ * Privacy: only reads public data stored by useOfflinePrepare.
+ * Never returns admin/draft content.
+ */
+async function readGuideFromIDB(
+  editionSlug: string,
+): Promise<{ catalog: GuideCatalog; manifest: OfflineManifest } | null> {
+  try {
+    const manifest = await getActiveManifest();
+    if (!manifest) return null;
+    if (!manifest.contentFlags.guide) return null;
+    if (manifest.formatVersion !== 1) return null;
+    if (manifest.status !== "active") return null;
+
+    // Reject expired data (>7 days old)
+    if (manifest.activatedAt && Date.now() - manifest.activatedAt > OFFLINE_MAX_AGE_MS) {
+      return null;
+    }
+
+    const db = await openOfflineDB();
+
+    // Try browser language first, fall back to the other
+    const browserLang = (navigator.language?.startsWith("pt") ? "pt" : "en") as "en" | "pt";
+    const fallbackLang = browserLang === "en" ? "pt" : "en";
+
+    let indexRecord: GuideIndexRecord | null = null;
+
+    for (const lang of [browserLang, fallbackLang]) {
+      const record = await new Promise<GuideIndexRecord | undefined>((resolve, reject) => {
+        const tx = db.transaction(STORE_GUIDE_INDEX, "readonly");
+        const req = tx.objectStore(STORE_GUIDE_INDEX).get([manifest.id, editionSlug, lang]);
+        req.onsuccess = () => resolve(req.result as GuideIndexRecord | undefined);
+        req.onerror = () => reject(req.error);
+      });
+      if (record?.index) {
+        indexRecord = record;
+        break;
+      }
+    }
+
+    if (!indexRecord) return null;
+
+    const raw = indexRecord.index;
+    if (!raw || typeof raw !== "object") return null;
+    const catalog = raw as GuideCatalog;
+    if (!catalog.articles || !Array.isArray(catalog.articles)) return null;
+    if (catalog.edition !== editionSlug) return null;
+
+    // Privacy defense-in-depth: filter out any draft articles
+    const safeArticles = catalog.articles.filter((a) => {
+      const status = (a as unknown as Record<string, unknown>).summary_status;
+      return status !== "draft" && status !== "review";
+    });
+
+    return {
+      catalog: { ...catalog, articles: safeArticles },
+      manifest,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Visibility revalidation — clear stale public cache on window focus
 // ---------------------------------------------------------------------------
@@ -135,6 +206,8 @@ export interface UseGuideResult {
   loading: boolean;
   error: string | null;
   isPreview: boolean;
+  /** True when catalog is served from IDB offline data (no network). */
+  isOffline: boolean;
   search: (query: string) => SearchResult[];
   articleBySlug: (slug: string) => GuideArticle | undefined;
 }
@@ -155,6 +228,7 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
   const [loading, setLoading] = useState(!cacheHit);
   const [error, setError] = useState<string | null>(null);
   const [isPreview, setIsPreview] = useState(cacheHit?.mode === "admin");
+  const [isOffline, setIsOffline] = useState(false);
 
   // --- Identity of the last committed result ---
   const committedIdRef = useRef<FetchIdentity | null>(
@@ -229,6 +303,7 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
     const prev = prevEditionRef.current;
     if (prev && editionSlug && prev !== editionSlug) {
       clearGuideCacheForEdition(prev);
+      setIsOffline(false);
     }
     if (editionSlug) prevEditionRef.current = editionSlug;
   }, [editionSlug]);
@@ -334,19 +409,41 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
         setCatalog(data);
         setSearchIndex(entry.index);
         setIsPreview(actualMode === "admin");
+        setIsOffline(false);
         setLoading(false);
         setError(null);
       })
-      .catch((err) => {
+      .catch(async (err) => {
         clearTimeout(timeout);
         if (gen !== generationRef.current) return;
+
+        // Helper: attempt IDB fallback and commit if successful
+        const tryIDBFallback = async (): Promise<boolean> => {
+          if (!editionSlug) return false;
+          const offline = await readGuideFromIDB(editionSlug);
+          if (!offline) return false;
+          committedIdRef.current = { edition: editionSlug, mode: "public", tokenFp: "public" };
+          setCatalog(offline.catalog);
+          setSearchIndex(buildSearchIndex(offline.catalog.articles));
+          setIsPreview(false);
+          setIsOffline(true);
+          setLoading(false);
+          setError(null);
+          return true;
+        };
+
         if (isFetchAborted(err) || controller.signal.aborted) {
           if (timedOut) {
+            if (await tryIDBFallback()) return;
             setError("Guide loading timed out — check your connection and try again.");
           }
           setLoading(false);
           return;
         }
+
+        // Network error: try IDB fallback
+        if (await tryIDBFallback()) return;
+
         console.error("[useGuide] fetch error:", err);
         setError(err instanceof Error ? err.message : "Failed to load guide");
         setLoading(false);
@@ -376,6 +473,7 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
     loading,
     error,
     isPreview: effectiveIsPreview,
+    isOffline,
     search,
     articleBySlug,
   };

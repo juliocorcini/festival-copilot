@@ -170,6 +170,7 @@ a { color: inherit; text-decoration: none; }
   color: var(--bg);
   border: 0; cursor: pointer;
 }
+.ava-back { width: 44px; height: 44px; } /* WCAG 2.5.5 — back button touch target ≥44px */
 
 /* Header avatar → profile menu (R9.6). A small dropdown under the avatar; a transparent scrim
    closes it on outside tap. */

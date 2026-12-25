@@ -125,6 +125,11 @@ export function FestivalScreen(): JSX.Element {
     // 4. Both stores persisted — update React state and reload lineup.
     switchTo(targetFestival.id);
 
+    // Clear offline data for the previous edition — it's now stale.
+    import("../../offline/offlineStore").then(({ clearAllOfflineData }) => {
+      void clearAllOfflineData();
+    });
+
     // Reset local UI state for the new festival's weekends/days.
     setChoice(targetWeekendIds.length === 1 ? targetWeekendIds[0]! : "both");
     setSelectedDays(null);

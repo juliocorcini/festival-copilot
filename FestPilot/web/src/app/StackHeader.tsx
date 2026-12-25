@@ -14,7 +14,7 @@ export function StackHeader({ title, backTo }: Props): JSX.Element {
   };
   return (
     <header className="appbar" style={{ alignItems: "center", gap: 14 }}>
-      <button className="ava" aria-label="Back" onClick={goBack} style={{ background: "var(--glass)", color: "var(--ink)", border: "1px solid var(--border)" }}>
+      <button className="ava ava-back" aria-label="Back" onClick={goBack} style={{ background: "var(--glass)", color: "var(--ink)", border: "1px solid var(--border)" }}>
         <span className="ms">arrow_back</span>
       </button>
       <h1 className="poster" style={{ fontSize: 22, flex: 1, whiteSpace: "normal", lineHeight: 1.15 }}>
