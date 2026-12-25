@@ -224,6 +224,7 @@ const SP_STATE_PATH =
   "L 464.8,193.3 Z";
 
 // City positions — real lat/lon projected to base coordinates
+// Label offsets use leader lines to avoid overlap in the tight cluster
 const SP_CITIES: Array<{
   id: string;
   label: string;
@@ -231,27 +232,40 @@ const SP_CITIES: Array<{
   y: number;
   r: number;
   main: boolean;
+  labelX: number;
+  labelY: number;
+  textAnchor: "start" | "middle" | "end";
 }> = [
-  { id: "sp-city", label: "São Paulo", x: 360.9, y: 204.1, r: 6, main: false },
-  { id: "campinas", label: "Campinas", x: 337.6, y: 168.9, r: 5, main: false },
-  { id: "jundiai", label: "Jundiaí", x: 347.2, y: 184.3, r: 4, main: false },
-  { id: "itu", label: "Itu", x: 324.5, y: 188.5, r: 7, main: true },
-  { id: "maeda", label: "Parque Maeda", x: 321.8, y: 192.7, r: 8, main: true },
+  // Campinas — northernmost, label above (clear space)
+  { id: "campinas", label: "Campinas", x: 337.6, y: 168.9, r: 2, main: false,
+    labelX: 337.6, labelY: 149, textAnchor: "middle" },
+  // Jundiaí — mid-right, label to right
+  { id: "jundiai", label: "Jundiaí", x: 347.2, y: 184.3, r: 1.8, main: false,
+    labelX: 393, labelY: 177, textAnchor: "end" },
+  // São Paulo — southeast, label to right-below
+  { id: "sp-city", label: "São Paulo", x: 360.9, y: 204.1, r: 2.5, main: false,
+    labelX: 397, labelY: 220, textAnchor: "end" },
+  // Itu — mid-left, label to left-above
+  { id: "itu", label: "Itu", x: 324.5, y: 188.5, r: 2.5, main: true,
+    labelX: 283, labelY: 178, textAnchor: "start" },
+  // Parque Maeda — southwest, label to left-below
+  { id: "maeda", label: "P. Maeda", x: 321.8, y: 192.7, r: 3, main: true,
+    labelX: 283, labelY: 215, textAnchor: "start" },
 ];
 
 function SPZoomView({ lang }: { lang: "en" | "pt" }): JSX.Element {
-  // viewBox crops to the eastern region where cities are located
+  // Tighter viewBox crops to the city cluster — 1.8× more zoom than before
   return (
     <div>
       <svg
-        viewBox="225 109 233 155"
+        viewBox="275 135 130 100"
         width="100%"
         style={{ display: "block", maxWidth: 360, margin: "0 auto" }}
         role="img"
         aria-label={
           lang === "pt"
-            ? "Mapa do estado de São Paulo mostrando São Paulo, Campinas, Jundiaí, Itu e Parque Maeda"
-            : "Map of São Paulo state showing São Paulo, Campinas, Jundiaí, Itu and Parque Maeda"
+            ? "Mapa do estado de São Paulo com cidades e localização do festival"
+            : "Map of São Paulo state with cities and festival location"
         }
       >
         {/* Full SP state shape (partially visible through viewBox crop) */}
@@ -259,31 +273,61 @@ function SPZoomView({ lang }: { lang: "en" | "pt" }): JSX.Element {
           d={SP_STATE_PATH}
           fill="rgba(245, 166, 35, 0.06)"
           stroke="var(--border)"
-          strokeWidth={0.8}
-          strokeDasharray="4 3"
+          strokeWidth={0.6}
+          strokeDasharray="3 2"
         />
 
-        {/* City markers and labels */}
+        {/* City markers with leader lines to offset labels */}
         {SP_CITIES.map((loc) => (
           <g key={loc.id}>
+            {/* Leader line from marker to label position */}
+            <line
+              x1={loc.x}
+              y1={loc.y}
+              x2={loc.labelX}
+              y2={loc.labelY}
+              stroke={loc.main ? "var(--accent)" : "var(--muted)"}
+              strokeWidth={0.4}
+              strokeDasharray="2 1.5"
+              opacity={0.5}
+            />
+
+            {/* Pulsing halo for festival venues */}
             {loc.main && (
-              <circle cx={loc.x} cy={loc.y} r={loc.r + 4} fill="var(--accent)" opacity={0.15}>
-                <animate attributeName="r" values={`${loc.r + 4};${loc.r + 8};${loc.r + 4}`} dur="2s" repeatCount="indefinite" />
-                <animate attributeName="opacity" values="0.15;0.05;0.15" dur="2s" repeatCount="indefinite" />
+              <circle cx={loc.x} cy={loc.y} r={loc.r + 3} fill="var(--accent)" opacity={0.15}>
+                <animate
+                  attributeName="r"
+                  values={`${loc.r + 3};${loc.r + 6};${loc.r + 3}`}
+                  dur="2s"
+                  repeatCount="indefinite"
+                />
+                <animate
+                  attributeName="opacity"
+                  values="0.15;0.05;0.15"
+                  dur="2s"
+                  repeatCount="indefinite"
+                />
               </circle>
             )}
+
+            {/* City marker dot — smaller for readability */}
             <circle
-              cx={loc.x} cy={loc.y} r={loc.r}
+              cx={loc.x}
+              cy={loc.y}
+              r={loc.r}
               fill={loc.main ? "var(--accent)" : "var(--glass)"}
               stroke={loc.main ? "var(--accent)" : "var(--muted)"}
-              strokeWidth={loc.main ? 2 : 1}
+              strokeWidth={loc.main ? 1 : 0.5}
             />
+
+            {/* Label at end of leader line */}
             <text
-              x={loc.x}
-              y={loc.y - loc.r - 5}
-              textAnchor="middle"
+              x={loc.labelX}
+              y={loc.labelY}
+              textAnchor={loc.textAnchor}
+              dominantBaseline="central"
               fill={loc.main ? "var(--accent)" : "var(--ink)"}
-              fontSize={loc.main ? 10 : 8}
+              fontSize={loc.main ? 7 : 6}
               fontWeight={loc.main ? 700 : 500}
               fontFamily="'Albert Sans', system-ui, sans-serif"
             >
@@ -292,21 +336,53 @@ function SPZoomView({ lang }: { lang: "en" | "pt" }): JSX.Element {
           </g>
         ))}
 
-        {/* Festival icon at Maeda */}
+        {/* Festival icon at Maeda — small to fit reduced marker */}
         <text
-          x={321.8} y={193}
+          x={321.8}
+          y={192.7}
           textAnchor="middle"
           dominantBaseline="central"
           fill="var(--bg)"
-          fontSize={8}
+          fontSize={2.5}
           fontFamily="'Material Symbols Rounded'"
         >
           festival
         </text>
       </svg>
 
+      {/* Festival venue callout */}
+      <div
+        className="glass"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "10px 14px",
+          borderRadius: 10,
+          marginTop: 10,
+          borderLeft: "3px solid var(--accent)",
+        }}
+      >
+        <span className="ms" style={{ fontSize: 20, color: "var(--accent)" }}>
+          festival
+        </span>
+        <span style={{ fontSize: 13, color: "var(--ink)", lineHeight: 1.4 }}>
+          <strong style={{ color: "var(--accent)" }}>Parque Maeda</strong>
+          {" — "}
+          {lang === "pt" ? "Itu, SP" : "Itu, SP"}
+        </span>
+      </div>
+
       {/* Address reading tip */}
-      <div className="glass" style={{ padding: 12, borderRadius: 10, marginTop: 12, borderLeft: "3px solid var(--accent)" }}>
+      <div
+        className="glass"
+        style={{
+          padding: 12,
+          borderRadius: 10,
+          marginTop: 8,
+          borderLeft: "3px solid var(--accent)",
+        }}
+      >
         <div style={{ fontSize: 12, fontWeight: 700, color: "var(--accent)", marginBottom: 4 }}>
           {lang === "pt" ? "Lendo um endereço" : "Reading an address"}
         </div>

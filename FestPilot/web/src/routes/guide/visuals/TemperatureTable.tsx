@@ -149,14 +149,18 @@ export function TemperatureTable({ lang }: Props): JSX.Element {
 
       {/* Table with scroll affordance */}
       <div style={{ position: "relative" }}>
+        {/* Scroll hint at top — visible before the table on narrow viewports */}
+        <p style={{ fontSize: 10, color: "var(--muted)", marginBottom: 4, textAlign: "right" }}>
+          {lang === "pt" ? "← deslize →" : "← swipe →"}
+        </p>
         <div
           style={{
             overflowX: "auto",
             WebkitOverflowScrolling: "touch",
             borderRadius: 10,
-            /* Right fade gradient as scroll affordance */
-            maskImage: "linear-gradient(to right, black 85%, transparent 100%)",
-            WebkitMaskImage: "linear-gradient(to right, black 85%, transparent 100%)",
+            /* Right fade gradient — subtle so last column is still readable */
+            maskImage: "linear-gradient(to right, black 93%, transparent 100%)",
+            WebkitMaskImage: "linear-gradient(to right, black 93%, transparent 100%)",
           }}
         >
           <table style={{ width: "100%", minWidth: 340, borderCollapse: "collapse", fontSize: 13 }}>
@@ -204,10 +208,6 @@ export function TemperatureTable({ lang }: Props): JSX.Element {
           </table>
         </div>
 
-        {/* Scroll hint text at narrow widths */}
-        <p style={{ fontSize: 10, color: "var(--muted)", marginTop: 4, textAlign: "right" }}>
-          {lang === "pt" ? "← deslize →" : "← swipe →"}
-        </p>
       </div>
 
       {/* Disclaimer */}
