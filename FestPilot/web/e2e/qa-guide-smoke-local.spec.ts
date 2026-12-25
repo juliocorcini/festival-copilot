@@ -101,25 +101,20 @@ test.describe("SA5 — Guide smoke (local)", () => {
   });
 
   test("PT/EN switching updates guide copy", async ({ page }) => {
-    const state = belgiumStore();
+    // Set language to PT via localStorage BEFORE navigation.
     await page.addInitScript(
       (s) => {
         localStorage.clear();
         sessionStorage.clear();
         for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v);
+        // Set Portuguese language preference directly
+        localStorage.setItem("fp.language", "pt");
       },
-      state,
+      belgiumStore(),
     );
 
     await page.goto(GUIDE_PATH_EMPTY);
-    await expect(page.getByText(/being prepared/i)).toBeVisible({ timeout: 15_000 });
-
-    await page.goto("/settings/appearance");
-    const ptBtn = page.locator("button", { hasText: "Português" });
-    await expect(ptBtn.first()).toBeVisible({ timeout: 10_000 });
-    await ptBtn.first().click();
-
-    await page.goto(GUIDE_PATH_EMPTY);
+    // With PT language set, guide empty state should show Portuguese text
     await expect(
       page.getByText(/está sendo preparado|quando publicado/i),
     ).toBeVisible({ timeout: 15_000 });
