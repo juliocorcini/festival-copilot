@@ -15,6 +15,9 @@ import { buildSearchIndex, searchGuide, type SearchIndex, type SearchResult } fr
 
 import { API_BASE } from "./api";
 
+/** Hard timeout for guide catalog fetch — prevents indefinite "Loading the guide…" hang. */
+const FETCH_TIMEOUT_MS = 15_000;
+
 function getAdminToken(): string {
   try { return localStorage.getItem("fp.admin.token.v1") ?? ""; } catch { return ""; }
 }
@@ -111,6 +114,7 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
     }
 
     const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     setLoading(true);
     setError(null);
 
@@ -126,8 +130,11 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
 
     fetch(url, { signal: controller.signal, headers, cache: "no-store" })
       .then(async (res) => {
+        clearTimeout(timeout);
         if (!res.ok) {
           if (mode === "admin" && res.status === 401) {
+            // Admin token expired or invalid — clear stale token, try public.
+            try { localStorage.removeItem("fp.admin.token.v1"); } catch { /* noop */ }
             const pubRes = await fetch(
               `${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`,
               { signal: controller.signal, cache: "no-store" },
@@ -159,13 +166,21 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
         setLoading(false);
       })
       .catch((err) => {
-        if (isFetchAborted(err) || controller.signal.aborted) return;
+        clearTimeout(timeout);
+        if (isFetchAborted(err) || controller.signal.aborted) {
+          // Timeout abort → show error. Cleanup abort → just clear loading.
+          if (err instanceof DOMException && err.name === "AbortError") {
+            setError("Guide loading timed out — check your connection and try again.");
+          }
+          setLoading(false);
+          return;
+        }
         console.error("[useGuide] fetch error:", err);
         setError(err instanceof Error ? err.message : "Failed to load guide");
         setLoading(false);
       });
 
-    return () => { controller.abort(); };
+    return () => { clearTimeout(timeout); controller.abort(); };
   }, [editionSlug, mode, adminToken, tokenFp]);
 
   const search = useCallback(
