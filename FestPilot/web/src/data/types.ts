@@ -101,6 +101,13 @@ export interface MapTransformDoc {
   affine: AffineDoc;
   stages: MapStageGeo[];
   source: string;
+  controlPoints?: Array<{
+    id: string;
+    x: number;
+    y: number;
+    lng: number | null;
+    lat: number | null;
+  }>;
 }
 
 export interface FestivalMapDto {

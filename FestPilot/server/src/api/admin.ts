@@ -45,6 +45,50 @@ import {
   updateFestivalMeta,
 } from "../ingest/festivals";
 import { PROTOTYPES } from "../prototypes";
+import type { MapTransformDoc } from "./dto";
+
+interface TransformValidationError {
+  field: string;
+  message: string;
+}
+
+function validateMapTransform(t: MapTransformDoc): TransformValidationError[] {
+  const errors: TransformValidationError[] = [];
+  if (!t.canvas || !Number.isFinite(t.canvas.width) || t.canvas.width <= 0) {
+    errors.push({ field: "canvas.width", message: `Canvas width must be positive (got ${t.canvas?.width})` });
+  }
+  if (!t.canvas || !Number.isFinite(t.canvas.height) || t.canvas.height <= 0) {
+    errors.push({ field: "canvas.height", message: `Canvas height must be positive (got ${t.canvas?.height})` });
+  }
+  if (t.affine) {
+    for (const k of ["a", "b", "c", "d", "e", "f"] as const) {
+      if (!Number.isFinite(t.affine[k])) {
+        errors.push({ field: `affine.${k}`, message: `Coefficient '${k}' must be finite (got ${t.affine[k]})` });
+      }
+    }
+    const det = t.affine.a * t.affine.e - t.affine.b * t.affine.d;
+    if (Number.isFinite(det) && det === 0) {
+      errors.push({ field: "affine", message: "Singular affine (determinant = 0)" });
+    }
+  } else {
+    errors.push({ field: "affine", message: "Affine transform is required" });
+  }
+  if (t.bbox) {
+    const { south, north } = t.bbox;
+    const hasNonZero = t.bbox.west !== 0 || t.bbox.east !== 0 || south !== 0 || north !== 0;
+    if (hasNonZero && south > north) {
+      errors.push({ field: "bbox", message: `Inverted: south (${south}) > north (${north})` });
+    }
+  }
+  if (Array.isArray(t.stages)) {
+    for (const s of t.stages) {
+      if (!Number.isFinite(s.lng) || !Number.isFinite(s.lat)) {
+        errors.push({ field: `stages[${s.name}]`, message: `Non-finite coordinates` });
+      }
+    }
+  }
+  return errors;
+}
 
 export const admin = new Hono<{ Bindings: Env }>();
 
@@ -405,6 +449,10 @@ admin.post("/festivals/:id/map", async (c) => {
   const body = (await c.req.json().catch(() => null)) as FestivalMapInput | null;
   if (!body?.assetSlug || !body?.baseNightKey || !body?.baseDayKey || !body?.transform) {
     return c.json({ error: "invalid map payload" }, 400);
+  }
+  const transformErrors = validateMapTransform(body.transform);
+  if (transformErrors.length > 0) {
+    return c.json({ error: "Transform validation failed", details: transformErrors }, 400);
   }
   // Auto-bump the revision on each publish unless the caller pins one (the local publish step pins
   // a revision; the in-product editor just increments so re-saves don't reset it to 1).

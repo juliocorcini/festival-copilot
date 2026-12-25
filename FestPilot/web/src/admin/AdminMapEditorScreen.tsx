@@ -15,8 +15,8 @@ interface ControlPoint {
   id: string;
   x: number; // canvas-space pixel
   y: number;
-  lng: number;
-  lat: number;
+  lng: number | null; // null until typed (P1-5)
+  lat: number | null;
 }
 interface EditStage {
   name: string;
@@ -79,6 +79,15 @@ export function AdminMapEditorScreen(): JSX.Element {
         setBaseDayUrl(map?.baseDayUrl ?? "");
         setCanvas(map?.transform.canvas ?? null);
         setAffine(map?.transform.affine ?? null);
+        setControls(
+          (map?.transform.controlPoints ?? []).map((cp: { id?: string; x: number; y: number; lng: number | null; lat: number | null }) => ({
+            id: cp.id ?? newId(),
+            x: cp.x,
+            y: cp.y,
+            lng: cp.lng,
+            lat: cp.lat,
+          }))
+        );
 
         // Stage list comes from the real lineup; coords prefill from any existing transform (by name).
         const byName = new Map((map?.transform.stages ?? []).map((s) => [s.name, s] as const));
@@ -123,12 +132,16 @@ export function AdminMapEditorScreen(): JSX.Element {
   }, [baseNightUrl, canvas]);
 
   const validControls = useMemo(
-    () => controls.filter((c) => Number.isFinite(c.x) && Number.isFinite(c.y) && c.lng !== 0 && c.lat !== 0),
+    () => controls.filter((c) =>
+      Number.isFinite(c.x) && Number.isFinite(c.y) &&
+      c.lng !== null && c.lng !== 0 &&
+      c.lat !== null && c.lat !== 0
+    ),
     [controls]
   );
   const fit = useMemo(() => {
     if (validControls.length < 3) return null;
-    const src = validControls.map((c) => ({ lng: c.lng, lat: c.lat }));
+    const src = validControls.map((c) => ({ lng: c.lng!, lat: c.lat! }));
     const dst = validControls.map((c) => ({ x: c.x, y: c.y }));
     const a = fitAffine(src, dst);
     return { affine: a, residual: residual(a, src, dst) };
@@ -142,7 +155,7 @@ export function AdminMapEditorScreen(): JSX.Element {
     const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
     const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
     if (mode.kind === "control") {
-      setControls((cs) => [...cs, { id: newId(), x: round(x, 1), y: round(y, 1), lng: 0, lat: 0 }]);
+      setControls((cs) => [...cs, { id: newId(), x: round(x, 1), y: round(y, 1), lng: null, lat: null }]);
       setBanner({ tone: "info", icon: "place", message: "Control point dropped — type its real lng/lat." });
     } else if (mode.kind === "stage") {
       if (!affine) {
@@ -223,6 +236,13 @@ export function AdminMapEditorScreen(): JSX.Element {
           ...(s.isSpoiler ? { isSpoiler: true } : {}),
         })),
         source,
+        controlPoints: controls.map((c) => ({
+          id: c.id,
+          x: c.x,
+          y: c.y,
+          lng: c.lng,
+          lat: c.lat,
+        })),
       },
     };
     try {
@@ -343,7 +363,7 @@ export function AdminMapEditorScreen(): JSX.Element {
               affineSet={!!affine}
               onAdd={() => {
                 setMode({ kind: "control" });
-                setControls((cs) => [...cs, { id: newId(), x: 0, y: 0, lng: 0, lat: 0 }]);
+                setControls((cs) => [...cs, { id: newId(), x: 0, y: 0, lng: null, lat: null }]);
               }}
               onChange={(id, patch) => setControls((cs) => cs.map((c) => (c.id === id ? { ...c, ...patch } : c)))}
               onRemove={(id) => setControls((cs) => cs.filter((c) => c.id !== id))}
@@ -486,10 +506,10 @@ function ControlsPanel({
           {controls.map((c) => (
             <tr key={c.id}>
               <td>
-                <NumCell value={c.x} onChange={(v) => onChange(c.id, { x: v })} />
+                <NumCell value={c.x} onChange={(v) => onChange(c.id, { x: v ?? 0 })} />
               </td>
               <td>
-                <NumCell value={c.y} onChange={(v) => onChange(c.id, { y: v })} />
+                <NumCell value={c.y} onChange={(v) => onChange(c.id, { y: v ?? 0 })} />
               </td>
               <td>
                 <NumCell value={c.lng} step="any" onChange={(v) => onChange(c.id, { lng: v })} />
@@ -686,7 +706,7 @@ function NumCell({
   step,
 }: {
   value: number | null;
-  onChange: (v: number) => void;
+  onChange: (v: number | null) => void;
   step?: string;
 }): JSX.Element {
   return (
@@ -695,7 +715,7 @@ function NumCell({
       type="number"
       step={step}
       value={value === null ? "" : value}
-      onChange={(e) => onChange(e.target.value === "" ? 0 : Number(e.target.value))}
+      onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
     />
   );
 }
