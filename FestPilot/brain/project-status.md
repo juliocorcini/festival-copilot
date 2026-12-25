@@ -1,6 +1,6 @@
 # FestPilot — Project Status
 
-> Last updated: 2026-12-25 (**52 articles published, 6 drafts, 50/52 visual components, SHA `3f110b7`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **848 web unit + 363 server unit + 222 E2E = 1433 total, 0 failures, 0 effective skips**.)
+> Last updated: 2026-12-25 (**52 articles published, 6 drafts, 50/52 visual components, SHA `08c3c55`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **901 web unit + 363 server unit + 222 E2E = 1486 total, 0 failures, 0 effective skips**.)
 
 ## Guide Visual Transformation (2026-12-25) — ✅ NEAR-COMPLETE (50/52)
 
