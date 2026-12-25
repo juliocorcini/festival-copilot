@@ -171,6 +171,7 @@ export function AdminFestivalsScreen(): JSX.Element {
                     editing={editingId === f.id}
                     onReimport={() => onReimport(f)}
                     onMap={() => navigate(`/admin/festivals/${f.id}/map`)}
+                    onGuide={() => navigate(`/admin/guide?edition=${f.slug}`)}
                     onToggleEdit={() => setEditingId((cur) => (cur === f.id ? null : f.id))}
                     onSaved={(msg) => {
                       setEditingId(null);
@@ -211,6 +212,7 @@ function FestivalRow({
   editing,
   onReimport,
   onMap,
+  onGuide,
   onToggleEdit,
   onSaved,
 }: {
@@ -219,6 +221,7 @@ function FestivalRow({
   editing: boolean;
   onReimport: () => void;
   onMap: () => void;
+  onGuide: () => void;
   onToggleEdit: () => void;
   onSaved: (message: string) => void;
 }): JSX.Element {
@@ -267,6 +270,9 @@ function FestivalRow({
             </button>
             <button className="btn btn-ghost btn-sm" type="button" onClick={onMap} title="Map editor (georeference + stages)">
               <span className="ms">map</span>
+            </button>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={onGuide} title="Guide editorial review">
+              <span className="ms">menu_book</span>
             </button>
             <button className="btn btn-ghost btn-sm" type="button" onClick={onToggleEdit} title="Edit name / timezone">
               <span className="ms">{editing ? "close" : "edit"}</span>

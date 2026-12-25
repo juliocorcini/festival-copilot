@@ -17,6 +17,7 @@
  * No auto-approval — every status change is explicit, confirmed, and CAS-guarded.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { adminGet, adminSend } from "./adminApi";
 import { AdminHeader, AdminLoading } from "./AdminUi";
 
@@ -93,8 +94,10 @@ interface EditionOption { slug: string; revision: number; updatedAtUtc: string }
 interface ConfirmAction { slug: string; action: string; revision: number; label: string }
 
 export function AdminGuideScreen(): JSX.Element {
+  const [searchParams] = useSearchParams();
+  const editionParam = searchParams.get("edition");
   const [editions, setEditions] = useState<EditionOption[]>([]);
-  const [edition, setEdition] = useState<string>("");
+  const [edition, setEdition] = useState<string>(editionParam ?? "");
   const [catalog, setCatalog] = useState<GuideCatalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +117,12 @@ export function AdminGuideScreen(): JSX.Element {
     adminGet<{ editions: { slug: string; revision: number; updatedAtUtc: string }[] }>("/guide-editions")
       .then((data) => {
         setEditions(data.editions);
-        if (data.editions.length > 0 && !edition) setEdition(data.editions[0].slug);
+        if (data.editions.length > 0 && !edition) {
+          const match = editionParam
+            ? data.editions.find((e) => e.slug === editionParam)
+            : null;
+          setEdition(match ? match.slug : data.editions[0].slug);
+        }
       })
       .catch(() => { /* editions fetch failed — user can type manually */ });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -417,11 +425,19 @@ export function AdminGuideScreen(): JSX.Element {
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <span style={{ fontWeight: 600 }}>{lang === "pt" ? a.title.pt : a.title.en}</span>
+                      <span style={{ fontWeight: 600 }}>
+                        {lang === "both"
+                          ? `${a.title.en} / ${a.title.pt}`
+                          : lang === "pt" ? a.title.pt : a.title.en}
+                      </span>
                       <span style={{ fontSize: 11, fontWeight: 700, color: badge.color, textTransform: "uppercase" }}>{badge.label}</span>
                     </div>
                     <div style={{ fontSize: 11, color: "var(--ink-sub)", marginTop: 2 }}>
-                      {cat ? (lang === "pt" ? cat.name.pt : cat.name.en) : a.category} · {a.slug} · rev {a.revision} · {a.blocks.length} blocks
+                      {cat
+                        ? (lang === "both"
+                            ? `${cat.name.en} / ${cat.name.pt}`
+                            : lang === "pt" ? cat.name.pt : cat.name.en)
+                        : a.category} · {a.slug} · rev {a.revision} · {a.blocks.length} blocks
                       {a.validUntil && <> · expires {a.validUntil.substring(0, 10)}</>}
                       {a.revision > 1 && (
                         <span style={{ marginLeft: 4, padding: "1px 6px", borderRadius: 4, background: "#c8a020", color: "#000", fontSize: 10, fontWeight: 700 }}>
@@ -598,10 +614,23 @@ function ArticleDetail({
 
       {/* Page content */}
       {a.pageContent && (
-        <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.08)", marginBottom: 10, fontSize: 13 }}>
-          <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Page content ({lang === "both" ? "EN" : lang.toUpperCase()})</div>
-          <div style={{ whiteSpace: "pre-wrap" }}>{t(a.pageContent)}</div>
-        </div>
+        isBoth ? (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+            <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.08)", fontSize: 13 }}>
+              <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Page content (EN)</div>
+              <div style={{ whiteSpace: "pre-wrap" }}>{a.pageContent.en}</div>
+            </div>
+            <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.08)", fontSize: 13 }}>
+              <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Page content (PT)</div>
+              <div style={{ whiteSpace: "pre-wrap" }}>{a.pageContent.pt}</div>
+            </div>
+          </div>
+        ) : (
+          <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.08)", marginBottom: 10, fontSize: 13 }}>
+            <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Page content ({lang.toUpperCase()})</div>
+            <div style={{ whiteSpace: "pre-wrap" }}>{t(a.pageContent)}</div>
+          </div>
+        )
       )}
 
       {/* Valid until editor */}
