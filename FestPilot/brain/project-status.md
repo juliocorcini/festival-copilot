@@ -1,6 +1,6 @@
 # FestPilot — Project Status
 
-> Last updated: 2026-12-25 (**26 articles published, 56 blocks visible. SHA `9dc43a2`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **808 web unit + 348 server unit + 169 E2E = 1325 total, 0 failures, 0 effective skips**.)
+> Last updated: 2026-12-25 (**26 articles published, 56 blocks visible, 8 visual components live. SHA `6416b66`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **808 web unit + 348 server unit + 169 E2E = 1325 total, 0 failures, 0 effective skips**.)
 
 ## Guide Visual Transformation (2026-12-25) — 🔄 ACTIVE P0
 
@@ -8,7 +8,17 @@ Reference: 70-page PDF at `/mnt/c/Users/julio/FestPilot-guide-reference/Tomorrow
 
 **Goal**: Transform text-heavy guide articles into visually rich, interactive experiences inspired by the PDF. Not a static copy — interactive and adapted to mobile PWA. Use SVG/HTML/CSS native components, not PDF images.
 
-**Status**: PDF inspected (70 pages), visual inventory in progress, design tokens read. Next: create 2-3 navigable examples (location, gru-paulista/luz-transfer, temperatures or passes).
+**Status (8/26 visual components live)**:
+- ✅ TemperatureTable (temperatures) — sortable 11yr×3day, color-coded, stat chips
+- ✅ BrazilSchematicMap (location) — SVG state grid + SP→Itu zoom + Open in Maps
+- ✅ MetroDiagram (gru-paulista, luz-transfer) — unified station registry, route highlights, official line colors
+- ✅ PhraseCards (phrases) — 9 tap-to-copy Portuguese phrase cards with icons
+- ✅ PackingChecklist (packing) — 21 items, 4 categories, localStorage persist, progress bar
+- ✅ PlugDiagram (plugs) — SVG plug illustrations (N/C/G/J), compatibility badges, voltage warning
+- ✅ OfflineChecklist (offline) — 10 items, 3 categories, localStorage persist, Julio's airplane mode tip
+- All verified against approved candidate JSONs. All ≥44px touch targets, PT/EN, responsive, accessible.
+
+**Next**: Continue implementing visual matrix for remaining 18 published articles.
 
 **Constraints**: Don't alter approved editorial content. No invented data/prices. Schematic maps must clearly state they're not geographically exact. All responsive (320/390/430px), PT/EN, accessible (≥44px controls), offline-ready.
 
