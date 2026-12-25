@@ -115,7 +115,9 @@ test.describe("SA5 — Guide smoke (local)", () => {
     await expect(page.getByText(/being prepared/i)).toBeVisible({ timeout: 15_000 });
 
     await page.goto("/settings/appearance");
-    await page.getByRole("button", { name: "Português" }).click();
+    const ptBtn = page.locator("button", { hasText: "Português" });
+    await expect(ptBtn.first()).toBeVisible({ timeout: 10_000 });
+    await ptBtn.first().click();
 
     await page.goto(GUIDE_PATH_EMPTY);
     await expect(

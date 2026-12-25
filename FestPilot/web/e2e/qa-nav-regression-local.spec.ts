@@ -134,9 +134,19 @@ test.describe("SA5 — Nav regression (local)", () => {
       edSel.locator(`[data-edition-id="${FESTIVAL_B}"]`),
     ).toHaveClass(/sel/, { timeout: 15_000 });
 
-    await page.goto("/");
-    await expect(nav).toBeVisible({ timeout: 15_000 });
-    await expect(nav.locator('a[href="/plan"]')).toBeVisible({ timeout: 15_000 });
-    await expect(nav.locator("a")).toHaveCount(5);
+    // Navigate back via stack header (not page.goto which re-runs addInitScript)
+    await page.goBack();
+    await page.waitForURL("**/settings**", { timeout: 10_000 });
+    // Go to home via nav
+    const homeLink = page.locator('a[href="/"]').first();
+    await expect(homeLink).toBeVisible({ timeout: 10_000 });
+    await homeLink.click();
+    await page.waitForURL("**/", { timeout: 10_000 });
+
+    const navAfter = primaryNav(page);
+    await expect(navAfter).toBeVisible({ timeout: 15_000 });
+    // Festival B has with_timetable=1 → Plan tab should appear
+    await expect(navAfter.locator('a[href="/plan"]')).toBeVisible({ timeout: 15_000 });
+    await expect(navAfter.locator("a")).toHaveCount(5);
   });
 });
