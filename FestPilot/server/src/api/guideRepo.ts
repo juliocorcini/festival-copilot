@@ -452,8 +452,13 @@ export async function updateArticleRevision(
   const sets = ["revision = revision + 1", "updated_at_utc = ?"];
   const binds: unknown[] = [nowIso];
 
-  // If any CONTENT field is being edited, demote approved articles back to review.
-  const touchesContent = Object.keys(data).some((k) => CONTENT_FIELDS.has(k as keyof ArticleRevisionPatch));
+  // If any CONTENT field is being edited (with a defined value), demote approved articles back to review.
+  // Keys with undefined values (e.g. {titleEn: undefined, sourceIdsJson: "..."}) are metadata-only
+  // and must NOT trigger demotion. See: touchesContent bug fix (SHA 9dc43a2).
+  const touchesContent = Object.keys(data).some(
+    (k) => CONTENT_FIELDS.has(k as keyof ArticleRevisionPatch) &&
+           (data as Record<string, unknown>)[k] !== undefined,
+  );
   if (touchesContent) {
     sets.push("summary_status = CASE WHEN summary_status = 'approved' THEN 'review' ELSE summary_status END");
   }
@@ -736,13 +741,16 @@ export async function patchFragment(
 
   // artBump: also check fragment exists at sort_order (prevents article bump
   // if fragment doesn't exist or was deleted concurrently).
-  const artBumpSql = isStatusOnly
-    ? `UPDATE guide_article SET revision = revision + 1, updated_at_utc = ?
+  // Only demote article summary_status when CONTENT fields are changed.
+  // Metadata-only patches (kind, sourceIdsJson) or status-only patches
+  // must NOT demote the article. This prevents the metadata-demotion bug.
+  const artBumpSql = touchesContent
+    ? `UPDATE guide_article SET revision = revision + 1, updated_at_utc = ?,
+         summary_status = CASE WHEN summary_status = 'approved' THEN 'review' ELSE summary_status END
        WHERE slug = ? AND edition_slug = ? AND revision = ?
          AND EXISTS (SELECT 1 FROM guide_fragment
                      WHERE article_slug = ? AND edition_slug = ? AND sort_order = ?)`
-    : `UPDATE guide_article SET revision = revision + 1, updated_at_utc = ?,
-         summary_status = CASE WHEN summary_status = 'approved' THEN 'review' ELSE summary_status END
+    : `UPDATE guide_article SET revision = revision + 1, updated_at_utc = ?
        WHERE slug = ? AND edition_slug = ? AND revision = ?
          AND EXISTS (SELECT 1 FROM guide_fragment
                      WHERE article_slug = ? AND edition_slug = ? AND sort_order = ?)`;

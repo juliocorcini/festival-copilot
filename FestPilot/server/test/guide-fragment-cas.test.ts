@@ -358,3 +358,109 @@ describe("[FP09-REVIEW] patchFragment — edition scoping", () => {
     if (!result.ok) expect(result.reason).toBe("not_found");
   });
 });
+
+// ---------------------------------------------------------------------------
+// Metadata-only patches: MUST NOT demote approved content
+// Regression for the touchesContent bug (SHA 9dc43a2) and artBumpSql fix.
+// ---------------------------------------------------------------------------
+
+describe("[FP09-META] patchFragment — metadata-only preserves approved status", () => {
+  it("patching kind on an approved fragment does NOT demote it", async () => {
+    // First approve the fragment
+    const approve = await patchFragment(db, EDITION, ARTICLE, 0, { status: "approved" }, 1, NOW);
+    expect(approve.ok).toBe(true);
+
+    // Patch kind (metadata only)
+    const result = await patchFragment(db, EDITION, ARTICLE, 0, { kind: "julio" }, 2, NOW);
+    expect(result.ok).toBe(true);
+
+    // Fragment should still be approved
+    const frags = await listFragments(db, EDITION, ARTICLE);
+    const frag0 = frags.find((f) => f.sortOrder === 0)!;
+    expect(frag0.status).toBe("approved");
+    expect(frag0.kind).toBe("julio");
+  });
+
+  it("patching sourceIdsJson on an approved fragment does NOT demote it", async () => {
+    const approve = await patchFragment(db, EDITION, ARTICLE, 0, { status: "approved" }, 1, NOW);
+    expect(approve.ok).toBe(true);
+
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { sourceIdsJson: "[\"s001\", \"s002\"]" },
+      2, NOW,
+    );
+    expect(result.ok).toBe(true);
+
+    const frags = await listFragments(db, EDITION, ARTICLE);
+    const frag0 = frags.find((f) => f.sortOrder === 0)!;
+    expect(frag0.status).toBe("approved");
+    expect(frag0.sourceIdsJson).toBe("[\"s001\", \"s002\"]");
+  });
+
+  it("patching kind does NOT demote the parent article summary_status", async () => {
+    // Approve article first
+    await setArticleStatus(db, EDITION, ARTICLE, "approve", 1, NOW);
+    const artBefore = await getArticle(db, EDITION, ARTICLE);
+    expect(artBefore!.summaryStatus).toBe("approved");
+
+    // Patch fragment kind (metadata only)
+    const result = await patchFragment(db, EDITION, ARTICLE, 0, { kind: "julio" }, 2, NOW);
+    expect(result.ok).toBe(true);
+
+    // Article summary should still be approved
+    const artAfter = await getArticle(db, EDITION, ARTICLE);
+    expect(artAfter!.summaryStatus).toBe("approved");
+  });
+
+  it("patching textEn DOES demote an approved fragment to review", async () => {
+    const approve = await patchFragment(db, EDITION, ARTICLE, 0, { status: "approved" }, 1, NOW);
+    expect(approve.ok).toBe(true);
+
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { textEn: "New content" },
+      2, NOW,
+    );
+    expect(result.ok).toBe(true);
+
+    const frags = await listFragments(db, EDITION, ARTICLE);
+    expect(frags.find((f) => f.sortOrder === 0)!.status).toBe("review");
+  });
+
+  it("patching textEn DOES demote the parent article summary_status", async () => {
+    await setArticleStatus(db, EDITION, ARTICLE, "approve", 1, NOW);
+
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { textEn: "New content that should trigger demotion" },
+      2, NOW,
+    );
+    expect(result.ok).toBe(true);
+
+    const artAfter = await getArticle(db, EDITION, ARTICLE);
+    expect(artAfter!.summaryStatus).toBe("review");
+  });
+
+  it("patch with undefined content fields + defined metadata does NOT demote", async () => {
+    // This tests the specific Object.keys({textEn: undefined, kind: "julio"}) scenario
+    const approve = await patchFragment(db, EDITION, ARTICLE, 0, { status: "approved" }, 1, NOW);
+    expect(approve.ok).toBe(true);
+
+    // Simulate admin.ts passing undefined content fields alongside metadata
+    const result = await patchFragment(
+      db, EDITION, ARTICLE, 0,
+      { textEn: undefined, textPt: undefined, headingEn: undefined, headingPt: undefined, kind: "julio", sourceIdsJson: "[\"s001\"]" },
+      2, NOW,
+    );
+    expect(result.ok).toBe(true);
+
+    // Fragment and article must remain approved
+    const frags = await listFragments(db, EDITION, ARTICLE);
+    expect(frags.find((f) => f.sortOrder === 0)!.status).toBe("approved");
+
+    const art = await getArticle(db, EDITION, ARTICLE);
+    // Article summary should NOT be demoted by metadata-only fragment patch
+    expect(art!.summaryStatus).toBe("draft"); // article was draft (only fragment was approved)
+  });
+});

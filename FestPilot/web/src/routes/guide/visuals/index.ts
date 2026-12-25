@@ -12,6 +12,9 @@ export { PhraseCards } from "./PhraseCards";
 export { PackingChecklist } from "./PackingChecklist";
 export { PlugDiagram } from "./PlugDiagram";
 export { OfflineChecklist } from "./OfflineChecklist";
+export { WeatherOverview } from "./WeatherOverview";
+export { PaymentMethods } from "./PaymentMethods";
+export { TicketCompare } from "./TicketCompare";
 export type { RouteType } from "./MetroDiagram";
 
 /** Slugs that have dedicated visual components. */
@@ -24,4 +27,7 @@ export const VISUAL_SLUGS = new Set([
   "packing",
   "plugs",
   "offline",
+  "weather",
+  "cards",
+  "social",
 ]);

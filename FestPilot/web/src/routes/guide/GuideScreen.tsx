@@ -23,7 +23,7 @@ import { useOnboarding } from "../../data/localStore";
 import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../domain/guide";
 import { useEditionProgress } from "../../data/companionStore";
 import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
-import { VISUAL_SLUGS, TemperatureTable, BrazilSchematicMap, MetroDiagram, PhraseCards, PackingChecklist, PlugDiagram, OfflineChecklist } from "./visuals";
+import { VISUAL_SLUGS, TemperatureTable, BrazilSchematicMap, MetroDiagram, PhraseCards, PackingChecklist, PlugDiagram, OfflineChecklist, WeatherOverview, PaymentMethods, TicketCompare } from "./visuals";
 
 // ---------------------------------------------------------------------------
 // Step 03 backward compat: test-only articles behind localStorage flag
@@ -548,6 +548,9 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
               {articleSlug === "packing" && <PackingChecklist lang={lang} />}
               {articleSlug === "plugs" && <PlugDiagram lang={lang} />}
               {articleSlug === "offline" && <OfflineChecklist lang={lang} />}
+              {articleSlug === "weather" && <WeatherOverview lang={lang} />}
+              {articleSlug === "cards" && <PaymentMethods lang={lang} />}
+              {articleSlug === "social" && <TicketCompare lang={lang} />}
             </div>
           )}
 

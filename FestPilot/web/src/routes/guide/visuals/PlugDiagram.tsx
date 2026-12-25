@@ -184,36 +184,46 @@ function PlugSVG({ pins, fits }: { pins: PlugType["pins"]; fits: boolean }): JSX
       {/* Socket outline */}
       <rect x={5} y={5} width={50} height={40} rx={8} fill={bg} stroke={color} strokeWidth={1.5} />
 
+      {/* Type C: THIN round pins (4mm), no ground */}
       {pins === "two-thin" && (
         <>
-          <circle cx={22} cy={25} r={2.5} fill={color} />
-          <circle cx={38} cy={25} r={2.5} fill={color} />
+          <circle cx={22} cy={25} r={2} fill={color} />
+          <circle cx={38} cy={25} r={2} fill={color} />
         </>
       )}
 
+      {/* Type N: standard round pins + ground BELOW center (inverted triangle) */}
       {pins === "three-round-brazil" && (
         <>
-          <circle cx={22} cy={22} r={3} fill={color} />
-          <circle cx={38} cy={22} r={3} fill={color} />
+          <circle cx={22} cy={20} r={2.8} fill={color} />
+          <circle cx={38} cy={20} r={2.8} fill={color} />
           <circle cx={30} cy={33} r={2.5} fill={color} />
+          {/* Socket holes shown as lighter rings */}
+          <circle cx={22} cy={20} r={4} fill="none" stroke={color} strokeWidth={0.5} opacity={0.3} />
+          <circle cx={38} cy={20} r={4} fill="none" stroke={color} strokeWidth={0.5} opacity={0.3} />
+          <circle cx={30} cy={33} r={3.5} fill="none" stroke={color} strokeWidth={0.5} opacity={0.3} />
         </>
       )}
 
+      {/* Type G: 3 RECTANGULAR pins (UK style) */}
       {pins === "three-rect" && (
         <>
-          {/* UK: horizontal top, vertical pair below */}
-          <rect x={23} y={14} width={14} height={4} rx={1} fill={color} />
-          <rect x={19} y={26} width={4} height={10} rx={1} fill={color} />
-          <rect x={37} y={26} width={4} height={10} rx={1} fill={color} />
+          <rect x={24} y={13} width={12} height={4} rx={1} fill={color} />
+          <rect x={20} y={26} width={4} height={10} rx={1} fill={color} />
+          <rect x={36} y={26} width={4} height={10} rx={1} fill={color} />
         </>
       )}
 
+      {/* Type J: round pins + ground ABOVE center (triangle, Swiss offset) */}
       {pins === "three-round-swiss" && (
         <>
-          <circle cx={22} cy={28} r={2.5} fill={color} />
-          <circle cx={38} cy={28} r={2.5} fill={color} />
-          {/* Swiss ground pin: offset higher, centered */}
-          <circle cx={30} cy={16} r={2.5} fill={color} />
+          <circle cx={22} cy={30} r={2.8} fill={color} />
+          <circle cx={38} cy={30} r={2.8} fill={color} />
+          {/* Swiss ground pin centered above — note: in Type J, ground is centered unlike some references */}
+          <circle cx={30} cy={17} r={2.5} fill={color} />
+          <circle cx={22} cy={30} r={4} fill="none" stroke={color} strokeWidth={0.5} opacity={0.3} />
+          <circle cx={38} cy={30} r={4} fill="none" stroke={color} strokeWidth={0.5} opacity={0.3} />
+          <circle cx={30} cy={17} r={3.5} fill="none" stroke={color} strokeWidth={0.5} opacity={0.3} />
         </>
       )}
     </svg>
