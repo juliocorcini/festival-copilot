@@ -74,6 +74,7 @@ const AdminTestConsoleScreen = lazy(() => named(import("./admin/AdminTestConsole
 const AdminSuggestionsScreen = lazy(() => named(import("./admin/AdminSuggestionsScreen"), "AdminSuggestionsScreen"));
 const AdminMapEditorScreen = lazy(() => named(import("./admin/AdminMapEditorScreen"), "AdminMapEditorScreen"));
 const AdminGuideScreen = lazy(() => named(import("./admin/AdminGuideScreen"), "AdminGuideScreen"));
+const AdminPrototypePreview = lazy(() => named(import("./admin/AdminPrototypePreview"), "AdminPrototypePreview"));
 
 export function App(): JSX.Element {
   // D11/DEC-088: keep the OS status-/nav-bar color in sync with the active day/night palette.
@@ -149,6 +150,7 @@ export function App(): JSX.Element {
           <Route element={<AdminLayout />}>
             <Route index element={<AdminFestivalsScreen />} />
             <Route path="guide" element={<AdminGuideScreen />} />
+            <Route path="prototypes" element={<AdminPrototypePreview />} />
             <Route path="festivals/:id/map" element={<AdminMapEditorScreen />} />
             <Route path="lineup" element={<AdminLineupScreen />} />
             <Route path="data-sources" element={<AdminDataSourceScreen />} />

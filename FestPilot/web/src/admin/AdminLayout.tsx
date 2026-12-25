@@ -13,6 +13,7 @@ interface NavSection {
 const NAV: NavSection[] = [
   { to: "/admin", end: true, icon: "dashboard", label: "Festivals" },
   { to: "/admin/guide", icon: "menu_book", label: "Guide" },
+  { to: "/admin/prototypes", icon: "compare", label: "UX Prototypes" },
   { to: "/admin/lineup", icon: "queue_music", label: "Lineup & timetable" },
   { to: "/admin/data-sources", icon: "database", label: "Data sources" },
   { to: "/admin/metrics", icon: "speed", label: "Metrics & runway" },
