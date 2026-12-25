@@ -55,9 +55,10 @@ function presetTable(): { perDay: number; totals: Record<DayOption, number> }[] 
 
 interface PearlsCalculatorProps {
   editionKey: EditionKey;
+  festivalTz?: string;
 }
 
-export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Element {
+export function PearlsCalculator({ editionKey, festivalTz }: PearlsCalculatorProps): JSX.Element {
   const t = useT();
   const { language } = useLanguage();
   const { trip, setPearls } = useTrip(editionKey);
@@ -293,7 +294,7 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
       </section>
 
       <div style={{ marginTop: 24 }}>
-        <LastShowConflictPanel />
+        <LastShowConflictPanel festivalTz={festivalTz} />
       </div>
     </div>
   );

@@ -27,7 +27,7 @@ const PASSES: PassOption[] = [
     accentColor: "var(--muted)",
     perks: [
       { en: "One festival day", pt: "Um dia de festival", included: true },
-      { en: "Match shuttle date", pt: "Combine com o shuttle", included: true },
+      { en: "⚠ Match shuttle to this date", pt: "⚠ Combine o shuttle com a data", included: false },
       { en: "Camping", pt: "Camping", included: false },
     ],
   },
@@ -40,7 +40,7 @@ const PASSES: PassOption[] = [
     accentColor: "var(--accent)",
     perks: [
       { en: "Three festival days", pt: "Três dias de festival", included: true },
-      { en: "Budget 3 round trips", pt: "Inclua 3 idas e voltas", included: true },
+      { en: "⚠ Budget for 3 round trips", pt: "⚠ Inclua 3 idas e voltas no custo", included: false },
       { en: "Camping", pt: "Camping", included: false },
     ],
   },
@@ -101,16 +101,20 @@ export function PassCompare({ lang }: Props): JSX.Element {
               </div>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 3, paddingLeft: 28 }}>
-              {pass.perks.map((perk, j) => (
-                <div key={j} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <span className="ms" style={{ fontSize: 14, color: perk.included ? "#2db6a6" : "var(--muted)" }}>
-                    {perk.included ? "check" : "close"}
-                  </span>
-                  <span style={{ fontSize: 12, color: perk.included ? "var(--ink)" : "var(--muted)" }}>
-                    {lang === "pt" ? perk.pt : perk.en}
-                  </span>
-                </div>
-              ))}
+              {pass.perks.map((perk, j) => {
+                const isWarning = (lang === "pt" ? perk.pt : perk.en).startsWith("⚠");
+                const text = (lang === "pt" ? perk.pt : perk.en).replace(/^⚠\s*/, "");
+                return (
+                  <div key={j} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span className="ms" style={{ fontSize: 14, color: isWarning ? "var(--accent)" : perk.included ? "#2db6a6" : "var(--muted)" }}>
+                      {isWarning ? "warning" : perk.included ? "check" : "close"}
+                    </span>
+                    <span style={{ fontSize: 12, color: isWarning ? "var(--ink)" : perk.included ? "var(--ink)" : "var(--muted)" }}>
+                      {text}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         ))}

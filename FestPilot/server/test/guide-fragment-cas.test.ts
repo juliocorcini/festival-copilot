@@ -471,7 +471,7 @@ describe("[FP09-META] patchFragment — metadata-only preserves approved status"
       1, NOW,
     );
     expect(result.ok).toBe(false);
-    expect(result.reason).toBe("invalid_transition");
+    if (!result.ok) expect(result.reason).toBe("invalid_transition");
   });
 
   it("rejects malformed sourceIdsJson", async () => {
@@ -481,7 +481,7 @@ describe("[FP09-META] patchFragment — metadata-only preserves approved status"
       1, NOW,
     );
     expect(result.ok).toBe(false);
-    expect(result.reason).toBe("invalid_transition");
+    if (!result.ok) expect(result.reason).toBe("invalid_transition");
   });
 
   it("accepts valid kind enum values", async () => {

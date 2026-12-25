@@ -23,6 +23,7 @@ export function TripScreen(): JSX.Element {
         <TripSection
           editionKey={activeEditionKey}
           festivalName={lineup?.festival.name}
+          festivalTz={lineup?.festival.timezone}
         />
       )}
     </>

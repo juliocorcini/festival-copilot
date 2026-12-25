@@ -23,6 +23,8 @@ interface TripSectionProps {
   editionKey: EditionKey;
   /** Standalone /trip route shows a back affordance via coordinator; optional festival name */
   festivalName?: string;
+  /** IANA timezone of the festival edition (e.g. "America/Sao_Paulo"). */
+  festivalTz?: string;
 }
 
 const PASS_OPTIONS: { id: PassType; labelKey: MessageKey }[] = [
@@ -56,7 +58,7 @@ const CHECKLIST_GROUPS: { group: ChecklistItem["group"]; titleKey: MessageKey }[
   { group: "after-weekend", titleKey: "trip.checklist.afterWeekend" },
 ];
 
-export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX.Element {
+export function TripSection({ editionKey, festivalName, festivalTz }: TripSectionProps): JSX.Element {
   const navigate = useNavigate();
   const t = useT();
   const { trip, setTrip, setChecklistItem, setDayOfPlanField, setBudget } = useTrip(editionKey);
@@ -265,7 +267,7 @@ export function TripSection({ editionKey, festivalName }: TripSectionProps): JSX
       </section>
 
       <section className="glass" style={{ padding: 16, marginBottom: 16 }}>
-        <PearlsCalculator key={editionKey} editionKey={editionKey} />
+        <PearlsCalculator key={editionKey} editionKey={editionKey} festivalTz={festivalTz} />
       </section>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
