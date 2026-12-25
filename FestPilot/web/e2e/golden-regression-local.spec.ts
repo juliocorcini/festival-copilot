@@ -237,9 +237,11 @@ test.describe("[FP10-GOLDEN] [FP10-REGRESSION] Golden path regression (local)", 
       for (const [k, v] of Object.entries(store)) localStorage.setItem(k, v);
     }, { store: storeForFestival(FESTIVAL_BRASIL, FESTIVAL_BRASIL_SLUG) });
 
-    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.goto("/", { waitUntil: "load" });
     const nav = page.locator("nav[aria-label='Primary']");
     await expect(nav).toBeVisible({ timeout: 15_000 });
+    // Wait for any app-initiated redirects to settle before evaluating localStorage.
+    await page.waitForLoadState("networkidle");
 
     const activeBefore = await page.evaluate(() => {
       const store = JSON.parse(localStorage.getItem("fp.store.v1") || "{}");
@@ -252,8 +254,9 @@ test.describe("[FP10-GOLDEN] [FP10-REGRESSION] Golden path regression (local)", 
       for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v);
     }, storeForFestival(FESTIVAL_B, FESTIVAL_B_SLUG));
 
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.reload({ waitUntil: "load" });
     await expect(nav).toBeVisible({ timeout: 15_000 });
+    await page.waitForLoadState("networkidle");
 
     const activeAfter = await page.evaluate(() => {
       const store = JSON.parse(localStorage.getItem("fp.store.v1") || "{}");
