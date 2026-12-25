@@ -223,6 +223,11 @@ export function MapView({ festivalId }: Props): JSX.Element {
   );
   const photoByKey = useMemo(() => imageByActKey(lineup?.performances ?? []), [lineup]);
   const timeZone = lineup?.festival.timezone ?? "UTC";
+  const festivalEnded = useMemo(() => {
+    if (!sets.length) return false;
+    const lastEnd = Math.max(...sets.map((s) => s.endMs));
+    return lastEnd > 0 && lastEnd < nowMs;
+  }, [sets, nowMs]);
 
   // Amenities (DEC-065): toilets/water/food/medical/exits dropped through the same affine as stages.
   // Keyed by the festival ULID like the travel matrix, so onboarded festivals show their POIs too.
@@ -411,6 +416,8 @@ export function MapView({ festivalId }: Props): JSX.Element {
               const live = stageProgrammeAt(sets, s.name, nowMs).now;
               const selected = openStage?.name === s.name;
               const color = stageColor(s.name);
+              const labelW = stageLabelWidth(s.name);
+              const flipLeft = x + labelW * pinScale > cw - 10;
               return (
                 <g
                   key={s.name}
@@ -420,17 +427,18 @@ export function MapView({ festivalId }: Props): JSX.Element {
                   aria-label={live ? tr("map.stageLive", { stage: s.name, name: live.label }) : s.name}
                   {...stageTap(s)}
                 >
-                  {/* Amber-Glass label pill, tucked behind the medallion (DEC-076): translucent warm
-                      base + amber hairline, legible name — never pure black text on the art. */}
+                  {/* Invisible 44px hit circle for touch accessibility (UX-02). */}
+                  <circle r="22" fill="transparent" stroke="none" />
+                  {/* Amber-Glass label pill (DEC-076). Flips left when near right canvas edge (UX-02). */}
                   <rect
                     className="stage-label-bg"
-                    x={STAGE_LABEL_PILL_X}
+                    x={flipLeft ? -(labelW + 3) : STAGE_LABEL_PILL_X}
                     y="-7.5"
-                    width={stageLabelWidth(s.name)}
+                    width={labelW}
                     height="15"
                     rx="7.5"
                   />
-                  <text className="stage-label-text" x={STAGE_LABEL_TEXT_X} y="3.3">{s.name}</text>
+                  <text className="stage-label-text" x={flipLeft ? -(labelW - STAGE_LABEL_TEXT_X + 8) : STAGE_LABEL_TEXT_X} y="3.3">{s.name}</text>
                   {/* Clean medallion: soft shadow, glass ring, stage-colour disc, small star. */}
                   <ellipse className="stage-pin-shadow" cx="0" cy="3.4" rx="6.6" ry="2.3" />
                   <circle className="stage-pin-ring" r="7.4" />
@@ -474,9 +482,13 @@ export function MapView({ festivalId }: Props): JSX.Element {
         <div className="title">
           <strong>{t.venue}</strong>
           <span>
-            {sets.some((s) => s.startMs <= nowMs && s.endMs > nowMs)
-              ? tr("map.stagesLive", { count: t.stages.length })
-              : tr("map.stagesCount", { count: t.stages.length })}
+            {(() => {
+              const mapped = t.stages.length;
+              const total = lineup?.stages?.length ?? mapped;
+              if (total > mapped) return tr("map.stagesMapped", { mapped, total });
+              const anyLive = sets.some((s) => s.startMs <= nowMs && s.endMs > nowMs);
+              return anyLive ? tr("map.stagesLive", { count: mapped }) : tr("map.stagesCount", { count: mapped });
+            })()}
           </span>
         </div>
         <div className="seg">
@@ -573,7 +585,11 @@ export function MapView({ festivalId }: Props): JSX.Element {
                 <em>{hhmm(openProgramme.now.startMs, timeZone)}–{hhmm(openProgramme.now.endMs, timeZone)}</em>
               </>
             ) : (
-              <span className="muted">{openAtStage.length ? tr("map.nothingNow") : tr("map.noSetsHere")}</span>
+              <span className="muted">
+                {festivalEnded
+                  ? tr("map.nothingNowEnded")
+                  : openAtStage.length ? tr("map.nothingNow") : tr("map.noSetsHere")}
+              </span>
             )}
           </div>
           {openProgramme?.next && (
@@ -601,10 +617,17 @@ export function MapView({ festivalId }: Props): JSX.Element {
         <div className="friends-sheet-handle"><span className="friends-sheet-grip" /></div>
         <h3>{activeGroup?.name ?? tr("map.yourSquad")}</h3>
         {!activeGroup ? (
-          <div className="map-empty">
-            <p>{tr("map.joinToSee")}</p>
-            <button className="btn btn-primary btn-sm" onClick={() => navigate("/squad")}>{tr("map.findYourSquad")}</button>
-          </div>
+          festivalEnded ? (
+            <div className="map-empty">
+              <p>{tr("map.squadEnded")}</p>
+              <button className="btn btn-primary btn-sm" onClick={() => navigate("/lineup")}>{tr("map.squadEndedBtn")}</button>
+            </div>
+          ) : (
+            <div className="map-empty">
+              <p>{tr("map.joinToSee")}</p>
+              <button className="btn btn-primary btn-sm" onClick={() => navigate("/squad")}>{tr("map.findYourSquad")}</button>
+            </div>
+          )
         ) : roster.length === 0 ? (
           <div className="map-empty"><p>{tr("map.noOneSharing")}</p></div>
         ) : (
