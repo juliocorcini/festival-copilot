@@ -57,8 +57,8 @@ export interface PearlsBudgetState {
   consumptionDays: number;
   /** Per-day amounts (indexed by day within the chosen dayOption). Null = unset. */
   dayBudgets?: (number | null)[];
-  /** Local currency per 1 Pearl (EUR or BRL). */
-  pearlRate: number;
+  /** Local currency per 1 Pearl (EUR or BRL). Null = unknown (user must enter). */
+  pearlRate: number | null;
   currency: string;
 }
 
@@ -114,16 +114,17 @@ export function emptyTripData(editionKey?: EditionKey): TripData {
 }
 
 /**
- * Historical defaults for Pearl → currency rate. These are NOT official 2027 prices;
- * they serve only as editable starting points. The user can override via the rate input.
- * Source: TML Belgium 2024 (~2.5 EUR), TML Brasil 2024 (~12.5 BRL). Treat as estimates.
+ * Default currency for a given edition. The rate starts as `null` (unknown) —
+ * the user must enter it manually. We never assume an official rate.
+ *
+ * Currency is inferred from the edition slug (BRL for Brasil, EUR otherwise).
  */
-export function defaultPearlRate(editionKey: string): { rate: number; currency: string } {
+export function defaultPearlRate(editionKey: string): { rate: number | null; currency: string } {
   const k = editionKey.toLowerCase();
-  if (k.includes("brasil") || k.includes("brazil") || k.includes("2027")) {
-    return { rate: 12.5, currency: "BRL" };
+  if (k.includes("brasil") || k.includes("brazil")) {
+    return { rate: null, currency: "BRL" };
   }
-  return { rate: 2.5, currency: "EUR" };
+  return { rate: null, currency: "EUR" };
 }
 
 function isChecklistItem(x: unknown): x is ChecklistItem {
@@ -170,10 +171,19 @@ export function normalizeTrip(raw: unknown, editionKey: EditionKey): TripData {
   if (pearlsRaw && typeof pearlsRaw === "object") {
     const p = pearlsRaw as Record<string, unknown>;
     pearls = {
-      perDayPearls: typeof p.perDayPearls === "number" ? p.perDayPearls : pearls.perDayPearls,
-      consumptionDays: typeof p.consumptionDays === "number" ? p.consumptionDays : pearls.consumptionDays,
-      dayBudgets: Array.isArray(p.dayBudgets) ? (p.dayBudgets as (number | null)[]) : undefined,
-      pearlRate: typeof p.pearlRate === "number" && p.pearlRate > 0 ? p.pearlRate : pearls.pearlRate,
+      perDayPearls: typeof p.perDayPearls === "number" && Number.isFinite(p.perDayPearls) && p.perDayPearls >= 0
+        ? p.perDayPearls : pearls.perDayPearls,
+      consumptionDays: typeof p.consumptionDays === "number" && [1, 3, 4].includes(p.consumptionDays)
+        ? p.consumptionDays : pearls.consumptionDays,
+      dayBudgets: Array.isArray(p.dayBudgets)
+        ? (p.dayBudgets as unknown[]).map((v) =>
+            v === null ? null
+              : typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 10_000 ? v
+              : null,
+          )
+        : undefined,
+      pearlRate: typeof p.pearlRate === "number" && Number.isFinite(p.pearlRate) && p.pearlRate > 0
+        ? p.pearlRate : pearls.pearlRate,
       currency: typeof p.currency === "string" ? p.currency : pearls.currency,
     };
   }

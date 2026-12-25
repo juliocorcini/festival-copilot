@@ -134,21 +134,28 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
 
   const onRateChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
-      const n = Number(e.target.value);
+      const raw = e.target.value;
+      if (raw === "" || raw === "0") {
+        setPearls({ ...pearls, pearlRate: null });
+        return;
+      }
+      const n = Number(raw);
       if (!Number.isFinite(n) || n <= 0) return;
       setPearls({ ...pearls, pearlRate: n });
     },
     [pearls, setPearls],
   );
 
+  const hasRate = typeof pearls.pearlRate === "number" && pearls.pearlRate > 0;
+
   const converted = useMemo(() => {
     const n = Number(convInput);
-    if (!Number.isFinite(n) || n < 0 || !pearls.pearlRate) return null;
+    if (!Number.isFinite(n) || n < 0 || !hasRate) return null;
     if (convMode === "pearls-to-money") {
-      return Math.round(n * pearls.pearlRate * 100) / 100;
+      return Math.round(n * pearls.pearlRate! * 100) / 100;
     }
-    return Math.round((n / pearls.pearlRate) * 100) / 100;
-  }, [convInput, convMode, pearls.pearlRate]);
+    return Math.round((n / pearls.pearlRate!) * 100) / 100;
+  }, [convInput, convMode, pearls.pearlRate, hasRate]);
 
   return (
     <div data-testid="pearls-calculator">
@@ -240,7 +247,7 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
           <label className="block-label">
             {t("trip.pearls.rateLabel")} — {pearls.currency}
           </label>
-          <input className="block-input" type="number" min={0.01} step="0.01" value={pearls.pearlRate} onChange={onRateChange} data-testid="pearls-rate" />
+          <input className="block-input" type="number" min={0.01} step="0.01" value={pearls.pearlRate ?? ""} onChange={onRateChange} placeholder={t("trip.pearls.ratePlaceholder")} data-testid="pearls-rate" />
         </div>
         <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
           <button
@@ -268,6 +275,11 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
           placeholder={t("trip.pearls.amountPlaceholder")}
           data-testid="pearls-conv-input"
         />
+        {!hasRate && (
+          <p style={{ marginTop: 8, color: "var(--muted)", fontSize: 13 }} data-testid="pearls-no-rate">
+            {t("trip.pearls.enterRate")}
+          </p>
+        )}
         {converted !== null && convInput !== "" && (
           <p style={{ marginTop: 8 }} data-testid="pearls-conv-result">
             = {converted} {convMode === "pearls-to-money" ? pearls.currency : "Pearls"}
@@ -281,10 +293,12 @@ export function PearlsCalculator({ editionKey }: PearlsCalculatorProps): JSX.Ele
           {COMMON_ITEMS.map((item) => (
             <li key={item.id} style={{ marginBottom: 4 }}>
               {t(item.labelKey)}: {item.pearls} Pearls
-              <span className="row-sub">
-                {" "}
-                (~{Math.round(item.pearls * pearls.pearlRate * 100) / 100} {pearls.currency})
-              </span>
+              {hasRate && (
+                <span className="row-sub">
+                  {" "}
+                  (~{Math.round(item.pearls * pearls.pearlRate! * 100) / 100} {pearls.currency})
+                </span>
+              )}
             </li>
           ))}
         </ul>

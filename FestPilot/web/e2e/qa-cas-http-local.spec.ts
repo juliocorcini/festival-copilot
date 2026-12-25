@@ -78,12 +78,24 @@ test.describe("[FP09-CAS] HTTP CAS concurrency (local D1)", () => {
 
     // The winner's revision should be currentRev + 1.
     const winner = res1.status === 200 ? res1 : res2;
-    const winnerBody = await winner.json() as { article?: { revision: number } };
+    const loser = res1.status === 409 ? res1 : res2;
+    const winnerBody = await winner.json() as { article?: { revision: number; sourceUrl?: string } };
+    const loserBody = await loser.json() as { error: string; expectedRevision?: number };
     expect(winnerBody.article?.revision).toBe(currentRev + 1);
+    expect(loserBody.error).toContain("conflict");
 
-    // The loser should have no side effects — revision should still be currentRev + 1 (from winner).
-    const afterRev = await getArticleRevision(null, slug);
-    expect(afterRev, "revision after conflict should equal winner's revision").toBe(currentRev + 1);
+    // Verify no side effects from rejected request: re-fetch and check state matches winner ONLY.
+    const afterRes = await fetch(`${API}/admin/guides/${EDITION}`, { headers: adminHeaders() });
+    const afterCatalog = await afterRes.json() as { articles: Array<{ slug: string; revision: number; sourceUrl?: string }> };
+    const afterArticle = afterCatalog.articles.find((a) => a.slug === slug);
+    expect(afterArticle!.revision, "final revision = winner's").toBe(currentRev + 1);
+    // sourceUrl from the winning request (body1 OR body2) must be present, not from the losing one.
+    const winnerUrl = res1.status === 200 ? JSON.parse(body1).sourceUrl : JSON.parse(body2).sourceUrl;
+    const loserUrl = res1.status === 409 ? JSON.parse(body1).sourceUrl : JSON.parse(body2).sourceUrl;
+    if (afterArticle!.sourceUrl) {
+      expect(afterArticle!.sourceUrl, "state must reflect winner, not loser").toBe(winnerUrl);
+      expect(afterArticle!.sourceUrl).not.toBe(loserUrl);
+    }
   });
 
   test("[FP09-CAS] stale revision returns 409", async () => {

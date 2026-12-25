@@ -100,7 +100,7 @@ test.describe("[FP07-BUDGET] Pearls per-day persistence (local runner)", () => {
     await context.close();
   });
 
-  test("[FP07-BUDGET] converter uses persisted rate after reload", async ({ browser }) => {
+  test("[FP07-BUDGET] converter disabled without rate, works after user input, persists", async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
 
@@ -113,15 +113,21 @@ test.describe("[FP07-BUDGET] Pearls per-day persistence (local runner)", () => {
     await page.goto("/trip", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("pearls-converter")).toBeVisible({ timeout: 25_000 });
 
-    // Change rate to 3.50 (historical label: not 2027 price).
+    // Rate starts empty (null) — converter should show "enter rate" prompt.
     const rateInput = page.getByTestId("pearls-rate");
-    await rateInput.fill("3.50");
+    expect(await rateInput.inputValue(), "rate should start empty").toBe("");
+    await expect(page.getByTestId("pearls-no-rate")).toBeVisible();
 
-    // Convert 10 pearls to money.
+    // Converter input produces no result while rate is empty.
     await page.getByTestId("pearls-conv-input").fill("10");
+    await expect(page.getByTestId("pearls-conv-result")).not.toBeVisible();
+
+    // User enters rate 3.50 — converter activates.
+    await rateInput.fill("3.50");
+    await expect(page.getByTestId("pearls-no-rate")).not.toBeVisible();
     await expect(page.getByTestId("pearls-conv-result")).toContainText("35");
 
-    // Reload — rate persists.
+    // Reload — user-entered rate persists.
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("pearls-converter")).toBeVisible({ timeout: 25_000 });
     expect(await rateInput.inputValue()).toBe("3.5");
