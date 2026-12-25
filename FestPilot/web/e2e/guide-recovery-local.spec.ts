@@ -227,17 +227,25 @@ test.describe("Guide recovery — 401 admin token", () => {
       state,
     );
 
+    // Intercept the admin guide endpoint: delay the 401 by 2s so we have time
+    // to set a new token BEFORE the 401 handler reads localStorage.
+    await page.route("**/admin/guides/**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.fulfill({ status: 401, body: "Unauthorized" });
+    });
+
+    // Navigate — the admin fetch starts but won't resolve for 2s
     await page.goto(`/f/${FESTIVAL_BRASIL_SLUG}/guide`);
 
-    // Immediately set a new token (simulates concurrent token rotation)
+    // Set a new token while the old request is still in-flight
     await page.evaluate(() => {
       localStorage.setItem("fp.admin.token.v1", "brand-new-token");
     });
 
-    // Wait for the fetch cycle to complete
-    await page.waitForTimeout(3000);
+    // Wait for the delayed 401 to arrive and the fallback to complete
+    await page.waitForTimeout(5000);
 
-    // The NEW token should NOT have been cleared (401 was for old token)
+    // The NEW token should NOT have been cleared (401 was for "old-token-will-401")
     const tokenAfter = await page.evaluate(() =>
       localStorage.getItem("fp.admin.token.v1"),
     );
