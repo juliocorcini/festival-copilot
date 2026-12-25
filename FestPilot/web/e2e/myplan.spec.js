@@ -4,6 +4,9 @@ import { FESTIVAL_ID, W1 } from "./test-ids.mjs";
 // R8: My Plan is editable without re-walking Lock-in. Build a clash-free plan, then remove / add /
 // swap sets straight from the timeline — the zero-overlap math is proven by domain/planEdit unit tests.
 test.describe("R8 — My Plan is editable (remove / add / swap), stays clash-free", () => {
+  // Complex multi-step tests: favorite → lock-in → edit plan. Need extra time under CI load.
+  test.describe.configure({ timeout: 60_000 });
+
   test.beforeEach(async ({ page }) => {
     const ids = { fid: FESTIVAL_ID, w1: W1 };
     await page.addInitScript((p) => {

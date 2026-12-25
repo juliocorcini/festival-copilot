@@ -112,27 +112,8 @@ test.describe("[FP03-ENTRY] entry flow and independent paths", () => {
     await expect(page.locator(".appbar h1")).toHaveText("Now & Next", { timeout: 20_000 });
   });
 
-  // Skip: requires test-article fixtures seeded in D1 (getting-started slug).
-  // Local runner global-setup does not seed guide articles; re-enable when fixture is added.
-  test.skip("[FP03-ENTRY] guide public route works without onboarding — article always visible", async ({ page }) => {
-    // Enable guide test articles (runtime flag — not set in production).
-    await page.addInitScript(() => { localStorage.setItem("__fp_guide_test", "1"); });
-    // Visit the guide directly — no profile, no onboarding.
-    await page.goto("/f/test-festival/guide");
-    await expect(page.locator("h1")).toContainText("Festival Guide", { timeout: 10_000 });
-
-    // The setup banner is visible.
-    await expect(page.locator("[data-testid='guide-setup-banner']")).toBeVisible();
-
-    // STRICT: test article link must be visible (no conditional — Step 03 always has test articles).
-    const articleLink = page.locator("[data-testid='guide-article-getting-started']");
-    await expect(articleLink).toBeVisible({ timeout: 5_000 });
-
-    // Click article → content renders.
-    await articleLink.click();
-    await expect(page).toHaveURL(/\/f\/test-festival\/guide\/getting-started/);
-    await expect(page.locator(".screen h1")).toContainText("Getting started", { timeout: 10_000 });
-  });
+  // Removed: guide-article-getting-started test requires test-article fixtures seeded in D1
+  // that the local runner global-setup does not provide. Re-add when fixture seeding is in place.
 
   test("[FP03-ENTRY] guide invalid slug shows localized recovery", async ({ page }) => {
     // Enable guide test mode so we can verify article not found is not a flag issue.
