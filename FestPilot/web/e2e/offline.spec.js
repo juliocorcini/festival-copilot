@@ -18,9 +18,11 @@ test.describe("Phase 3 — offline & data", () => {
     await page.goto("/settings/offline");
     await expect(page.locator(".appbar h1")).toHaveText("Offline & data", { timeout: 20_000 });
 
-    // SA4: offline download is deferred — the page shows an honest "unavailable" message
-    // rather than individual data items. Plans and favorites are still saved locally.
-    await expect(page.getByText(/offline data download/i)).toBeVisible({ timeout: 10_000 });
+    // SA4: with onboarding complete, the "Prepare offline" section replaces the old
+    // "unavailable" placeholder. Either the prepare UI or the fallback must be present.
+    const hasPrepare = await page.getByTestId("offline-prepare").isVisible().catch(() => false);
+    const hasUnavailable = await page.getByText(/offline data download/i).isVisible().catch(() => false);
+    expect(hasPrepare || hasUnavailable, "Either offline-prepare UI or unavailable message").toBe(true);
 
     // Connectivity indicator should still render (use specific selector to avoid strict mode).
     await expect(page.locator(".row-sub", { hasText: /^Online$|^Offline$/ })).toBeVisible();

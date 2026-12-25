@@ -15,9 +15,16 @@ export default defineConfig({
   testDir: "./e2e",
   testIgnore: [
     "*.prod-backup",
+    // Production-only specs (hit festpilot.pages.dev) — excluded from local runner.
+    // Local equivalents: *-local.spec.ts (qa-trip, pwa-upgrade, prod-smoke).
     "qa-trip.spec.ts",
     "pwa-upgrade.spec.ts",
     "prod-smoke.spec.ts",
+    "qa-guide-belgium.spec.ts",
+    "qa-guide-smoke.spec.ts",
+    "qa-nav-regression.spec.ts",
+    "guide-p0-prod.spec.ts",
+    "p1-lineup-only.spec.ts",
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
