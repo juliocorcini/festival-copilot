@@ -15,6 +15,7 @@ import { getFestivalMap, upsertFestivalMap, type FestivalMapInput } from "./repo
 import {
   buildPublicCatalog,
   listGuideEditions,
+  patchFragment,
   setArticleStatus,
   updateArticleRevision,
   type ArticleRevisionPatch,
@@ -293,6 +294,33 @@ admin.put("/guides/:editionSlug/articles/:articleSlug", async (c) => {
     return c.json({ error: "revision conflict", expectedRevision }, 409);
   }
   return c.json({ article: result.article });
+});
+
+// Patch a single fragment (block) by sort_order — for editorial corrections.
+// CAS-guarded via expectedRevision on the parent article.
+admin.put("/guides/:editionSlug/articles/:articleSlug/fragments/:sortOrder", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const expectedRevision = readExpectedRevision(body);
+  if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
+
+  const sortOrder = parseInt(c.req.param("sortOrder"), 10);
+  if (isNaN(sortOrder) || sortOrder < 0) return c.json({ error: "invalid sortOrder" }, 400);
+
+  const str = (k: string): string | undefined => (body && typeof body[k] === "string" ? body[k] as string : undefined);
+  const result = await patchFragment(
+    c.env.DB,
+    c.req.param("editionSlug"),
+    c.req.param("articleSlug"),
+    sortOrder,
+    { textEn: str("textEn"), textPt: str("textPt"), headingEn: str("headingEn"), headingPt: str("headingPt") },
+    expectedRevision,
+    new Date().toISOString(),
+  );
+  if (!result.ok) {
+    if (result.reason === "not_found") return c.json({ error: "fragment not found" }, 404);
+    return c.json({ error: "revision conflict", expectedRevision }, 409);
+  }
+  return c.json({ ok: true, revision: result.revision });
 });
 
 const GUIDE_OPS = new Set(["approve", "retire", "restore"]);

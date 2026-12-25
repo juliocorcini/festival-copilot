@@ -573,6 +573,61 @@ export async function listFragments(
 }
 
 // ---------------------------------------------------------------------------
+// Fragment patch (admin editorial corrections)
+// ---------------------------------------------------------------------------
+
+export interface FragmentPatch {
+  textEn?: string;
+  textPt?: string;
+  headingEn?: string;
+  headingPt?: string;
+}
+
+/**
+ * Patch a single fragment identified by sort_order within an article.
+ * Also bumps the parent article's revision via CAS (expectedRevision).
+ * Returns ok:true with the updated fragment, or ok:false with reason.
+ */
+export async function patchFragment(
+  db: D1Database,
+  editionSlug: string,
+  articleSlug: string,
+  sortOrder: number,
+  patch: FragmentPatch,
+  expectedRevision: number,
+  nowIso: string,
+): Promise<{ ok: true; revision: number } | { ok: false; reason: "not_found" | "conflict" }> {
+  const sets: string[] = [];
+  const binds: unknown[] = [];
+
+  if (patch.textEn !== undefined) { sets.push("text_en = ?"); binds.push(patch.textEn); }
+  if (patch.textPt !== undefined) { sets.push("text_pt = ?"); binds.push(patch.textPt); }
+  if (patch.headingEn !== undefined) { sets.push("heading_en = ?"); binds.push(patch.headingEn); }
+  if (patch.headingPt !== undefined) { sets.push("heading_pt = ?"); binds.push(patch.headingPt); }
+
+  if (sets.length === 0) return { ok: false, reason: "not_found" };
+
+  const fragUpdate = db.prepare(
+    `UPDATE guide_fragment SET ${sets.join(", ")} WHERE article_slug = ? AND edition_slug = ? AND sort_order = ?`
+  ).bind(...binds, articleSlug, editionSlug, sortOrder);
+
+  const artBump = db.prepare(
+    `UPDATE guide_article SET revision = revision + 1, updated_at_utc = ?,
+     summary_status = CASE WHEN summary_status = 'approved' THEN 'review' ELSE summary_status END
+     WHERE slug = ? AND edition_slug = ? AND revision = ?`
+  ).bind(nowIso, articleSlug, editionSlug, expectedRevision);
+
+  const [fragRes, artRes] = await db.batch([fragUpdate, artBump]);
+  if (!artRes.meta.changes || artRes.meta.changes === 0) {
+    return { ok: false, reason: "conflict" };
+  }
+  if (!fragRes.meta.changes || fragRes.meta.changes === 0) {
+    return { ok: false, reason: "not_found" };
+  }
+  return { ok: true, revision: expectedRevision + 1 };
+}
+
+// ---------------------------------------------------------------------------
 // Import runs
 // ---------------------------------------------------------------------------
 
