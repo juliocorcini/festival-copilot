@@ -8,6 +8,10 @@
 export { TemperatureTable } from "./TemperatureTable";
 export { BrazilSchematicMap } from "./BrazilSchematicMap";
 export { MetroDiagram } from "./MetroDiagram";
+export { PhraseCards } from "./PhraseCards";
+export { PackingChecklist } from "./PackingChecklist";
+export { PlugDiagram } from "./PlugDiagram";
+export { OfflineChecklist } from "./OfflineChecklist";
 export type { RouteType } from "./MetroDiagram";
 
 /** Slugs that have dedicated visual components. */
@@ -16,4 +20,8 @@ export const VISUAL_SLUGS = new Set([
   "location",
   "gru-paulista",
   "luz-transfer",
+  "phrases",
+  "packing",
+  "plugs",
+  "offline",
 ]);
