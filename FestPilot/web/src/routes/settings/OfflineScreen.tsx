@@ -11,11 +11,19 @@ import { StackHeader } from "../../app/StackHeader";
 import { useInstallPrompt } from "../../app/pwaInstall";
 import { useUpdateCheck, type UpdateCheckState } from "../../app/useUpdateCheck";
 import { useT, type TranslateFn } from "../../i18n";
+import { PrepareOfflineSection } from "../../offline/PrepareOfflineSection";
+import { useActiveEdition } from "../../data/companionStore";
+import { resolvePersistedFestivalId } from "../../data/lineupCache";
+import { API_BASE } from "../../data/api";
 import { APP_VERSION } from "../../data/changelog";
 export function OfflineScreen(): JSX.Element {
   const t = useT();
   const [online, setOnline] = useState<boolean>(typeof navigator === "undefined" ? true : navigator.onLine);
   const update = useUpdateCheck();
+
+  const { activeEditionKey } = useActiveEdition();
+  const festivalId = resolvePersistedFestivalId();
+  const editionSlug = activeEditionKey ?? "tomorrowland-brasil-2027";
 
   useEffect(() => {
     const up = (): void => setOnline(true);
@@ -27,10 +35,6 @@ export function OfflineScreen(): JSX.Element {
       window.removeEventListener("offline", down);
     };
   }, []);
-
-  // Offline data download is disabled in release candidate 00-05.
-  // The SW does not cache API responses, so primeOffline would give a false "saved" state.
-  // Plans and favorites remain local-first and work offline as before.
 
   return (
     <>
@@ -50,11 +54,21 @@ export function OfflineScreen(): JSX.Element {
           <InstallRow t={t} />
         </section>
 
-        <section className="glass" style={{ overflow: "hidden" }}>
-          <p className="src" style={{ textAlign: "center", padding: "12px 16px" }}>
-            {t("offline.dataUnavailable")}
-          </p>
-        </section>
+        {activeEditionKey ? (
+          <PrepareOfflineSection
+            editionKey={activeEditionKey}
+            festivalId={festivalId}
+            editionSlug={editionSlug}
+            lang="both"
+            apiUrl={API_BASE}
+          />
+        ) : (
+          <section className="glass" style={{ overflow: "hidden" }}>
+            <p className="src" style={{ textAlign: "center", padding: "12px 16px" }}>
+              {t("offline.dataUnavailable")}
+            </p>
+          </section>
+        )}
 
         <UpdateControl
           t={t}

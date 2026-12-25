@@ -358,7 +358,11 @@ export async function rollbackManifest(): Promise<OfflineManifest | null> {
  * Does not clear fp.store.v1 or admin token in localStorage.
  */
 export async function clearAllOfflineData(): Promise<void> {
-  dbPromise = null;
+  // Close any open connection before deleting — prevents onblocked deadlock.
+  if (dbPromise) {
+    try { (await dbPromise).close(); } catch { /* best effort */ }
+    dbPromise = null;
+  }
   await new Promise<void>((resolve, reject) => {
     const del = indexedDB.deleteDatabase(OFFLINE_DB_NAME);
     del.onsuccess = () => resolve();
