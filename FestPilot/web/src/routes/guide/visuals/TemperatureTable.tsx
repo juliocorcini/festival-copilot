@@ -245,7 +245,7 @@ function SortButton({ active, onClick, children }: { active: boolean; onClick: (
       style={{
         fontSize: 12,
         padding: "6px 12px",
-        minHeight: 36,
+        minHeight: 44,
         borderRadius: 8,
         background: active ? "var(--glass)" : "transparent",
         border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
@@ -262,7 +262,7 @@ function SortButton({ active, onClick, children }: { active: boolean; onClick: (
 // ---------------------------------------------------------------------------
 
 const thStyle: React.CSSProperties = {
-  padding: "10px 6px",
+  padding: "12px 6px",
   textAlign: "left",
   fontSize: 11,
   fontWeight: 700,
@@ -274,6 +274,7 @@ const thStyle: React.CSSProperties = {
   userSelect: "none",
   whiteSpace: "nowrap",
   minWidth: 80,
+  minHeight: 44,
 };
 
 const tdStyle: React.CSSProperties = {

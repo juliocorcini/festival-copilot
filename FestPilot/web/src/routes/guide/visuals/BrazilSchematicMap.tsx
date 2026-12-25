@@ -57,7 +57,7 @@ export function BrazilSchematicMap({ lang }: Props): JSX.Element {
           target="_blank"
           rel="noopener noreferrer"
           className="btn btn-ghost"
-          style={{ fontSize: 13, padding: "8px 16px", display: "inline-flex", alignItems: "center", gap: 6 }}
+          style={{ fontSize: 13, padding: "10px 16px", minHeight: 44, display: "inline-flex", alignItems: "center", gap: 6 }}
         >
           <span className="ms" style={{ fontSize: 18 }}>map</span>
           {lang === "pt" ? "Abrir no Maps" : "Open in Maps"}
@@ -267,7 +267,7 @@ function tabBtnStyle(active: boolean): React.CSSProperties {
   return {
     fontSize: 12,
     padding: "8px 14px",
-    minHeight: 40,
+    minHeight: 44,
     borderRadius: 10,
     background: active ? "var(--glass)" : "transparent",
     border: active ? "1px solid var(--accent)" : "1px solid var(--border)",

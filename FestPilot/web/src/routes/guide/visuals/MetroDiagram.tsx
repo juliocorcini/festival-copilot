@@ -5,99 +5,96 @@
  * Shows metro/train lines with official colors, stations as dots, and
  * transfer points as interchange circles. Highlights the recommended route.
  *
+ * Station registry is shared — each physical station has ONE entry.
+ * Lines reference station IDs, and transfers are detected automatically.
+ *
  * Visual reference: PDF pages 24-25.
  */
 import { useMemo } from "react";
 
 // ---------------------------------------------------------------------------
+// Station registry — one entry per physical station
+// ---------------------------------------------------------------------------
+
+interface StationDef {
+  name: string;
+  x: number;
+  y: number;
+}
+
+/** All physical stations with schematic positions. */
+const STATIONS: Record<string, StationDef> = {
+  gru:          { name: "GRU Airport",     x: 60,  y: 15  },
+  tucuruvi:     { name: "Tucuruvi",        x: 120, y: 15  },
+  "port-tiete": { name: "Port.-Tietê",    x: 120, y: 55  },
+  luz:          { name: "Luz",             x: 120, y: 100 },
+  republica:    { name: "República",       x: 120, y: 135 },
+  se:           { name: "Sé",              x: 120, y: 165 },
+  liberdade:    { name: "Liberdade",       x: 120, y: 195 },
+  paraiso:      { name: "Paraíso",         x: 120, y: 230 },
+  jabaquara:    { name: "Jabaquara",       x: 120, y: 285 },
+  paulista:     { name: "Paulista",        x: 55,  y: 160 },
+  "oscar-f":    { name: "Oscar Freire",    x: 40,  y: 180 },
+  fradique:     { name: "Fradique C.",     x: 30,  y: 200 },
+  "faria-lima": { name: "Faria Lima",      x: 20,  y: 220 },
+  pinheiros:    { name: "Pinheiros",       x: 10,  y: 245 },
+  "v-sonia":    { name: "Vila Sônia",      x: 5,   y: 270 },
+  consolacao:   { name: "Consolação",      x: 55,  y: 230 },
+  "v-madalena": { name: "Vila Madalena",   x: 15,  y: 230 },
+  trianon:      { name: "Trianon-MASP",    x: 155, y: 230 },
+  "v-prudente": { name: "Vila Prudente",   x: 210, y: 230 },
+  osasco:       { name: "Osasco",          x: 5,   y: 190 },
+};
+
+// ---------------------------------------------------------------------------
 // Line definitions (official colors from SP Metro/CPTM)
 // ---------------------------------------------------------------------------
 
-interface Line {
+interface LineDef {
   id: string;
   name: string;
   namePt: string;
   color: string;
-  stations: Station[];
+  stationIds: string[];
+  dashed?: boolean; // Airport connection (not regular metro)
 }
 
-interface Station {
-  id: string;
-  name: string;
-  x: number;
-  y: number;
-  transfer?: string[]; // line IDs this station connects to
-}
-
-// Simplified schematic positions for a vertical/horizontal diagram
-const LINES: Line[] = [
+const LINES: LineDef[] = [
   {
     id: "exp",
     name: "Airport Express",
     namePt: "Expresso Aeroporto",
     color: "#006633",
-    stations: [
-      { id: "gru", name: "GRU Airport", x: 20, y: 20 },
-      { id: "luz-exp", name: "Luz", x: 20, y: 180, transfer: ["L1", "L4"] },
-    ],
+    stationIds: ["gru", "luz"],
+    dashed: true,
   },
   {
     id: "L1",
     name: "Line 1 Blue",
     namePt: "Linha 1 Azul",
     color: "#0455A1",
-    stations: [
-      { id: "tucuruvi", name: "Tucuruvi", x: 100, y: 20 },
-      { id: "port-tiete", name: "Port.-Tietê", x: 100, y: 60 },
-      { id: "luz-l1", name: "Luz", x: 100, y: 100, transfer: ["exp", "L4"] },
-      { id: "republica", name: "República", x: 100, y: 130, transfer: ["L3"] },
-      { id: "se", name: "Sé", x: 100, y: 160, transfer: ["L3"] },
-      { id: "liberdade", name: "Liberdade", x: 100, y: 190 },
-      { id: "paraiso", name: "Paraíso", x: 100, y: 220, transfer: ["L2"] },
-      { id: "jabaquara", name: "Jabaquara", x: 100, y: 280 },
-    ],
+    stationIds: ["tucuruvi", "port-tiete", "luz", "republica", "se", "liberdade", "paraiso", "jabaquara"],
   },
   {
     id: "L2",
     name: "Line 2 Green",
     namePt: "Linha 2 Verde",
     color: "#007E5E",
-    stations: [
-      { id: "v-madalena", name: "Vila Madalena", x: 20, y: 240 },
-      { id: "consolacao", name: "Consolação", x: 60, y: 220, transfer: ["L4-con"] },
-      { id: "trianon", name: "Trianon-MASP", x: 80, y: 220 },
-      { id: "paraiso-l2", name: "Paraíso", x: 100, y: 220, transfer: ["L1"] },
-      { id: "ch-klabin", name: "Ch. Klabin", x: 140, y: 220, transfer: ["L5"] },
-      { id: "v-prudente", name: "Vila Prudente", x: 200, y: 220 },
-    ],
+    stationIds: ["v-madalena", "consolacao", "trianon", "paraiso", "v-prudente"],
   },
   {
     id: "L4",
     name: "Line 4 Yellow",
     namePt: "Linha 4 Amarela",
     color: "#FFD700",
-    stations: [
-      { id: "luz-l4", name: "Luz", x: 100, y: 100, transfer: ["L1", "exp"] },
-      { id: "republica-l4", name: "República", x: 100, y: 130, transfer: ["L1"] },
-      { id: "paulista", name: "Paulista", x: 60, y: 160 },
-      { id: "oscar-freire", name: "Oscar Freire", x: 40, y: 170 },
-      { id: "fradique", name: "Fradique C.", x: 30, y: 185 },
-      { id: "faria-lima", name: "Faria Lima", x: 20, y: 200 },
-      { id: "pinheiros", name: "Pinheiros", x: 10, y: 215, transfer: ["L9"] },
-      { id: "v-sonia", name: "Vila Sônia", x: 0, y: 250 },
-    ],
+    stationIds: ["luz", "republica", "paulista", "oscar-f", "fradique", "faria-lima", "pinheiros", "v-sonia"],
   },
   {
     id: "L9",
     name: "Line 9 Emerald",
     namePt: "Linha 9 Esmeralda",
     color: "#00A88F",
-    stations: [
-      { id: "osasco", name: "Osasco", x: 0, y: 170 },
-      { id: "pinheiros-l9", name: "Pinheiros", x: 10, y: 215, transfer: ["L4"] },
-      { id: "berrini", name: "Berrini", x: 20, y: 260 },
-      { id: "varginha", name: "Varginha", x: 40, y: 300 },
-    ],
+    stationIds: ["osasco", "pinheiros"],
   },
 ];
 
@@ -108,23 +105,56 @@ const LINES: Line[] = [
 export type RouteType = "gru-paulista" | "luz-transfer" | "none";
 
 interface RouteHighlight {
-  stationIds: string[];
+  /** Station IDs forming the highlighted path, in order. */
+  path: string[];
   description: string;
   descriptionPt: string;
 }
 
 const ROUTES: Record<string, RouteHighlight> = {
   "gru-paulista": {
-    stationIds: ["gru", "luz-exp", "luz-l4", "paulista"],
+    path: ["gru", "luz", "republica", "paulista"],
     description: "GRU → Airport Express → Luz → Line 4 Yellow → Paulista",
     descriptionPt: "GRU → Expresso Aeroporto → Luz → Linha 4 Amarela → Paulista",
   },
   "luz-transfer": {
-    stationIds: ["luz-exp", "luz-l1", "luz-l4"],
-    description: "Transfer at Luz: Express ↔ Line 1 ↔ Line 4",
-    descriptionPt: "Baldeação na Luz: Expresso ↔ Linha 1 ↔ Linha 4",
+    path: ["gru", "port-tiete", "luz", "republica", "paulista"],
+    description: "Transfer at Luz: Express ↔ Line 1 Blue ↔ Line 4 Yellow",
+    descriptionPt: "Baldeação na Luz: Expresso ↔ Linha 1 Azul ↔ Linha 4 Amarela",
   },
 };
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+interface Edge {
+  fromId: string;
+  toId: string;
+  lineId: string;
+  color: string;
+  dashed: boolean;
+}
+
+/** Detect which station IDs appear on more than one line. */
+function findTransferStations(lines: LineDef[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const line of lines) {
+    for (const sid of line.stationIds) {
+      counts.set(sid, (counts.get(sid) ?? 0) + 1);
+    }
+  }
+  const transfers = new Set<string>();
+  counts.forEach((count, sid) => {
+    if (count > 1) transfers.add(sid);
+  });
+  return transfers;
+}
+
+/** Determine if a station label should go left instead of right. */
+function labelGoesLeft(x: number, maxX: number): boolean {
+  return x > maxX * 0.65;
+}
 
 // ---------------------------------------------------------------------------
 // Component
@@ -137,37 +167,36 @@ interface Props {
 
 export function MetroDiagram({ route, lang }: Props): JSX.Element {
   const highlight = route !== "none" ? ROUTES[route] : undefined;
-  const highlightIds = useMemo(() => new Set(highlight?.stationIds ?? []), [highlight]);
+  const highlightSet = useMemo(() => new Set(highlight?.path ?? []), [highlight]);
 
-  // Build all unique stations and edges
-  const { allStations, edges } = useMemo(() => {
-    const stns: Station[] = [];
-    const edgs: { from: Station; to: Station; lineId: string; color: string }[] = [];
-
+  // Build edges (from→to per line segment)
+  const edges = useMemo<Edge[]>(() => {
+    const result: Edge[] = [];
     for (const line of LINES) {
-      for (let i = 0; i < line.stations.length; i++) {
-        const s = line.stations[i];
-        if (!stns.find((x) => x.id === s.id)) {
-          stns.push(s);
-        }
-        if (i > 0) {
-          edgs.push({
-            from: line.stations[i - 1],
-            to: s,
-            lineId: line.id,
-            color: line.color,
-          });
-        }
+      for (let i = 1; i < line.stationIds.length; i++) {
+        result.push({
+          fromId: line.stationIds[i - 1],
+          toId: line.stationIds[i],
+          lineId: line.id,
+          color: line.color,
+          dashed: !!line.dashed,
+        });
       }
     }
-    return { allStations: stns, edges: edgs };
+    return result;
   }, []);
 
-  // Scale to fit
-  const PAD = 20;
-  const SCALE = 1.6;
-  const maxX = Math.max(...allStations.map((s) => s.x)) * SCALE + PAD * 2;
-  const maxY = Math.max(...allStations.map((s) => s.y)) * SCALE + PAD * 2 + 30;
+  // Transfer stations
+  const transfers = useMemo(() => findTransferStations(LINES), []);
+
+  // SVG dimensions (scaled)
+  const SCALE = 1.5;
+  const PAD = 24;
+  const allX = Object.values(STATIONS).map((s) => s.x);
+  const allY = Object.values(STATIONS).map((s) => s.y);
+  const maxRawX = Math.max(...allX);
+  const svgW = maxRawX * SCALE + PAD * 2 + 80; // extra for labels
+  const svgH = Math.max(...allY) * SCALE + PAD * 2 + 20;
 
   return (
     <div className="guide-visual metro-diagram" data-testid="guide-visual-metro">
@@ -175,7 +204,7 @@ export function MetroDiagram({ route, lang }: Props): JSX.Element {
       {highlight && (
         <div
           className="glass"
-          style={{ padding: "10px 14px", borderRadius: 10, marginBottom: 12, borderLeft: "3px solid var(--accent)" }}
+          style={{ padding: "12px 14px", borderRadius: 10, marginBottom: 12, borderLeft: "3px solid var(--accent)" }}
         >
           <span style={{ fontSize: 13, fontWeight: 600, color: "var(--accent)" }}>
             {lang === "pt" ? highlight.descriptionPt : highlight.description}
@@ -186,48 +215,68 @@ export function MetroDiagram({ route, lang }: Props): JSX.Element {
       {/* Diagram */}
       <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch", borderRadius: 10 }}>
         <svg
-          viewBox={`0 0 ${maxX} ${maxY}`}
+          viewBox={`0 0 ${svgW} ${svgH}`}
           width="100%"
-          style={{ display: "block", minWidth: 320, maxWidth: 500 }}
+          style={{ display: "block", minWidth: 320, maxWidth: 540 }}
           role="img"
-          aria-label={lang === "pt" ? "Diagrama esquemático do metrô de São Paulo" : "São Paulo metro schematic diagram"}
+          aria-label={
+            lang === "pt"
+              ? "Diagrama esquemático do metrô de São Paulo"
+              : "São Paulo metro schematic diagram"
+          }
         >
           {/* Line edges */}
           {edges.map((e, i) => {
-            const x1 = e.from.x * SCALE + PAD;
-            const y1 = e.from.y * SCALE + PAD;
-            const x2 = e.to.x * SCALE + PAD;
-            const y2 = e.to.y * SCALE + PAD;
-            const isHighlighted = highlightIds.has(e.from.id) && highlightIds.has(e.to.id);
+            const from = STATIONS[e.fromId];
+            const to = STATIONS[e.toId];
+            if (!from || !to) return null;
+
+            const x1 = from.x * SCALE + PAD;
+            const y1 = from.y * SCALE + PAD;
+            const x2 = to.x * SCALE + PAD;
+            const y2 = to.y * SCALE + PAD;
+
+            const isHL = highlightSet.has(e.fromId) && highlightSet.has(e.toId);
+
             return (
               <line
-                key={i}
+                key={`${e.lineId}-${i}`}
                 x1={x1}
                 y1={y1}
                 x2={x2}
                 y2={y2}
                 stroke={e.color}
-                strokeWidth={isHighlighted ? 5 : 3}
+                strokeWidth={isHL ? 5 : 3}
                 strokeLinecap="round"
-                opacity={isHighlighted ? 1 : 0.5}
+                strokeDasharray={e.dashed ? "8 5" : undefined}
+                opacity={isHL ? 1 : 0.45}
               />
             );
           })}
 
-          {/* Station dots */}
-          {allStations.map((s) => {
+          {/* Station dots + labels */}
+          {Object.entries(STATIONS).map(([sid, s]) => {
             const cx = s.x * SCALE + PAD;
             const cy = s.y * SCALE + PAD;
-            const isHL = highlightIds.has(s.id);
-            const isTransfer = s.transfer && s.transfer.length > 0;
+            const isHL = highlightSet.has(sid);
+            const isTransfer = transfers.has(sid);
             const r = isTransfer ? 7 : 5;
+            const goLeft = labelGoesLeft(s.x, maxRawX);
 
             return (
-              <g key={s.id}>
-                {/* Transfer stations get a double circle */}
+              <g key={sid}>
+                {/* Transfer: outer ring */}
                 {isTransfer && (
-                  <circle cx={cx} cy={cy} r={r + 2} fill="var(--bg)" stroke="var(--ink)" strokeWidth={1.5} />
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={r + 3}
+                    fill="var(--bg)"
+                    stroke={isHL ? "var(--accent)" : "var(--ink)"}
+                    strokeWidth={1.5}
+                  />
                 )}
+                {/* Station dot */}
                 <circle
                   cx={cx}
                   cy={cy}
@@ -236,11 +285,12 @@ export function MetroDiagram({ route, lang }: Props): JSX.Element {
                   stroke={isHL ? "var(--accent)" : "var(--bg)"}
                   strokeWidth={2}
                 />
-                {/* Station name */}
+                {/* Label */}
                 <text
-                  x={cx + 10}
+                  x={goLeft ? cx - 10 : cx + 10}
                   y={cy + 1}
                   dominantBaseline="central"
+                  textAnchor={goLeft ? "end" : "start"}
                   fill={isHL ? "var(--accent)" : "var(--muted)"}
                   fontSize={isHL ? 10 : 9}
                   fontWeight={isHL ? 700 : 400}
@@ -255,7 +305,7 @@ export function MetroDiagram({ route, lang }: Props): JSX.Element {
       </div>
 
       {/* Line legend */}
-      <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
         {LINES.map((line) => (
           <div
             key={line.id}
@@ -269,11 +319,13 @@ export function MetroDiagram({ route, lang }: Props): JSX.Element {
           >
             <span
               style={{
-                width: 12,
+                width: 14,
                 height: 4,
                 borderRadius: 2,
                 background: line.color,
                 display: "inline-block",
+                borderTop: line.dashed ? "2px dashed" : undefined,
+                borderColor: line.dashed ? line.color : undefined,
               }}
             />
             {lang === "pt" ? line.namePt : line.name}
@@ -284,8 +336,8 @@ export function MetroDiagram({ route, lang }: Props): JSX.Element {
       {/* Disclaimer */}
       <p style={{ fontSize: 11, color: "var(--muted)", marginTop: 8, lineHeight: 1.4, textAlign: "center" }}>
         {lang === "pt"
-          ? "Diagrama esquemático. Consulte o mapa oficial do metrô para posições exatas."
-          : "Schematic diagram. Check the official metro map for exact positions."}
+          ? "Diagrama esquemático. Consulte o mapa oficial do Metrô/CPTM para posições e horários."
+          : "Schematic diagram. Check the official Metro/CPTM map for positions and schedules."}
       </p>
     </div>
   );
