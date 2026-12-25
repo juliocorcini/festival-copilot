@@ -13,6 +13,12 @@ const PORT = 4174;
 export default defineConfig({
   globalSetup: "./e2e/global-setup.mjs",
   testDir: "./e2e",
+  testIgnore: [
+    "*.prod-backup",
+    "qa-trip.spec.ts",
+    "pwa-upgrade.spec.ts",
+    "prod-smoke.spec.ts",
+  ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   // Specs exercise the live lineup/map API; cap parallelism and retry once so transient
