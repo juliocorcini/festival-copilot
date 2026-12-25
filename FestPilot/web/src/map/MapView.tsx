@@ -470,7 +470,11 @@ export function MapView({ festivalId }: Props): JSX.Element {
       <header className="topbar" ref={setTopEl}>
         <div className="title">
           <strong>{t.venue}</strong>
-          <span>{tr("map.stagesLive", { count: t.stages.length })}</span>
+          <span>
+            {sets.some((s) => s.startMs <= nowMs && s.endMs > nowMs)
+              ? tr("map.stagesLive", { count: t.stages.length })
+              : tr("map.stagesCount", { count: t.stages.length })}
+          </span>
         </div>
         <div className="seg">
           {(["auto", "day", "night"] as const).map((m) => (
