@@ -309,7 +309,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
   const t = useT();
   const { language } = useLanguage();
   const lang = language === "pt" ? "pt" : "en";
-  const { catalog, articleBySlug, loading } = useGuide(slug);
+  const { catalog, articleBySlug, loading, isPreview } = useGuide(slug);
   const { progress, saveArticle, removeArticle } = useEditionProgress(`guide:${slug}`);
 
   const article = articleBySlug(articleSlug);
@@ -360,6 +360,18 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
       <>
         <StackHeader title={article.title[lang] || article.title.en} backTo={`/f/${slug}/guide`} />
         <div className="screen" style={{ padding: 16 }} data-testid="guide-article-detail">
+          {/* Draft preview banner */}
+          {isPreview && (
+            <div
+              style={{
+                background: "var(--warn, #f59e0b)", color: "#000", padding: "8px 14px",
+                borderRadius: 8, marginBottom: 12, fontSize: 13, fontWeight: 600, textAlign: "center",
+              }}
+              data-testid="guide-preview-banner"
+            >
+              ⚠️ {t("guide.previewBanner")}
+            </div>
+          )}
           {/* Question */}
           <h1 style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.2, marginBottom: 8 }}>
             {article.title[lang] || article.title.en}

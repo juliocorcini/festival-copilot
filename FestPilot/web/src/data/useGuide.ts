@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GuideArticle, GuideCatalog } from "../domain/guide";
 import { buildSearchIndex, searchGuide, type SearchIndex, type SearchResult } from "../domain/guideSearch";
 
-const API_BASE = import.meta.env.VITE_API_URL || "";
+import { API_BASE } from "./api";
 
 function getAdminToken(): string {
   try { return localStorage.getItem("fp.admin.token.v1") ?? ""; } catch { return ""; }
@@ -120,7 +120,6 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
     if (mode === "admin" && adminToken) {
       url = `${API_BASE}/admin/guides/${encodeURIComponent(editionSlug)}`;
       headers["x-admin-token"] = adminToken;
-      headers["cache-control"] = "no-store";
     } else {
       url = `${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`;
     }

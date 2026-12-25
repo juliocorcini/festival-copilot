@@ -658,28 +658,31 @@ export async function buildPublicCatalog(
       ? { en: JSON.parse(a.pageContentEn) as string[], pt: JSON.parse(a.pageContentPt) as string[] }
       : null;
 
-    publicArticles.push({
+    const base: PublicArticle = {
       slug: a.slug,
       categoryId: a.categoryId,
-      category: a.categoryId,
       title: { en: a.titleEn, pt: a.titlePt },
       summary: { en: a.summaryEn, pt: a.summaryPt },
-      summaryKind: a.summaryKind,
-      status: a.summaryStatus,
       keywords: a.keywords ?? "",
       related: a.relatedSlug,
       next: a.nextSlug,
       actionId: a.actionId,
-      action: a.actionId,
       sourcePage: a.sourcePage,
-      revision: a.revision,
-      validUntil: a.validUntil,
       aliases: JSON.parse(a.aliasesJson || "[]"),
       blocks,
       callout,
       pageContent,
       sourceIds: artSourceIds,
-    });
+    };
+    if (!publicOnly) {
+      base.category = a.categoryId;
+      base.action = a.actionId;
+      base.summaryKind = a.summaryKind;
+      base.status = a.summaryStatus;
+      base.revision = a.revision;
+      base.validUntil = a.validUntil;
+    }
+    publicArticles.push(base);
   }
 
   // Only include sources referenced by returned articles.
