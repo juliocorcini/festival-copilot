@@ -57,24 +57,26 @@ test.describe("[FP08-OFFLINE] PWA upgrade + storage preservation (local)", () =>
     // Use Festival B (has real lineup data seeded by global-setup)
     const fid = FESTIVAL_B;
 
-    // Seed onboarding + favorites + a plan entry
-    await page.goto("/");
-    await page.evaluate(({ fid }) => {
-      localStorage.setItem("fp.store.v1", JSON.stringify({
-        v: 1,
-        onboarding: { festivalId: fid, weekendIds: [], dayKeys: ["FRIDAY"], completed: true },
-        favorites: { [fid]: ["fake-perf-1", "fake-perf-2"] },
-        plans: { [`${fid}:FRIDAY`]: { slots: [{ label: "Test Act", start: "14:00", end: "15:00" }], lockedAt: Date.now() } },
-      }));
-      localStorage.setItem("fp.companion.v1", JSON.stringify({
-        schema: 1,
-        activeEditionKey: fid,
-        byEdition: { [fid]: { intentSeen: true, lastIntent: "music", music: "completed" } },
-      }));
+    // Seed localStorage via addInitScript to avoid double navigation
+    // (a second goto during SW install can cause net::ERR_ABORTED)
+    await context.addInitScript(({ fid }) => {
+      if (!localStorage.getItem("fp.store.v1")) {
+        localStorage.setItem("fp.store.v1", JSON.stringify({
+          v: 1,
+          onboarding: { festivalId: fid, weekendIds: [], dayKeys: ["FRIDAY"], completed: true },
+          favorites: { [fid]: ["fake-perf-1", "fake-perf-2"] },
+          plans: { [`${fid}:FRIDAY`]: { slots: [{ label: "Test Act", start: "14:00", end: "15:00" }], lockedAt: Date.now() } },
+        }));
+        localStorage.setItem("fp.companion.v1", JSON.stringify({
+          schema: 1,
+          activeEditionKey: fid,
+          byEdition: { [fid]: { intentSeen: true, lastIntent: "music", music: "completed" } },
+        }));
+      }
     }, { fid });
 
-    // Load the app
-    await page.goto("/");
+    // Single navigation — data already in localStorage
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(5000);
     await expect(page.locator(".appbar h1")).toHaveText("Now & Next", { timeout: 15_000 });
 
@@ -131,24 +133,27 @@ test.describe("[FP08-OFFLINE] PWA upgrade + storage preservation (local)", () =>
     const context = await browser.newContext();
     const page = await context.newPage();
 
-    // Seed and load — let SW install
-    await page.goto("/");
-    await page.evaluate(({ fid }) => {
-      localStorage.setItem("fp.store.v1", JSON.stringify({
-        v: 1,
-        onboarding: { festivalId: fid, weekendIds: [], dayKeys: [], completed: true },
-        favorites: {},
-        plans: {},
-      }));
+    // Seed via addInitScript to avoid double navigation during SW install
+    await context.addInitScript(({ fid }) => {
+      if (!localStorage.getItem("fp.store.v1")) {
+        localStorage.setItem("fp.store.v1", JSON.stringify({
+          v: 1,
+          onboarding: { festivalId: fid, weekendIds: [], dayKeys: [], completed: true },
+          favorites: {},
+          plans: {},
+        }));
+      }
     }, { fid: FESTIVAL_ID });
-    await page.goto("/");
+
+    // Single navigation — let SW install
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(5000);
 
     // Go offline — REAL network block, no mock
     await context.setOffline(true);
 
     // Navigate — SW shell fallback should serve the app
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(3000);
 
     // The app MUST load offline if SW is active.
@@ -162,7 +167,7 @@ test.describe("[FP08-OFFLINE] PWA upgrade + storage preservation (local)", () =>
 
     // Go back online
     await context.setOffline(false);
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(5000);
 
     // Should work normally
@@ -190,7 +195,7 @@ test.describe("[FP08-PRIVACY] SW upgrade — real old→new bundle (local)", () 
 
   test("v1→v2 upgrade via controllerchange preserves storage, no private cache", async ({ page }) => {
     // Phase A: Load v1, seed storage, let SW install
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(2000);
     await page.evaluate(({ fid }) => {
       localStorage.setItem("fp.store.v1", JSON.stringify({
@@ -205,7 +210,7 @@ test.describe("[FP08-PRIVACY] SW upgrade — real old→new bundle (local)", () 
         byEdition: { [fid]: { intentSeen: true, lastIntent: "music", music: "completed" } },
       }));
     }, { fid: FESTIVAL_ID });
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(5000);
 
     // Verify SW is controlling
