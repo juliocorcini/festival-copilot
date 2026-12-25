@@ -337,6 +337,7 @@ admin.put("/guides/:editionSlug/articles/:articleSlug/fragments/:sortOrder", asy
   );
   if (!result.ok) {
     if (result.reason === "not_found") return c.json({ error: "fragment not found" }, 404);
+    if (result.reason === "invalid_transition") return c.json({ error: "invalid status transition" }, 422);
     return c.json({ error: "revision conflict", expectedRevision }, 409);
   }
   return c.json({ ok: true, revision: result.revision });

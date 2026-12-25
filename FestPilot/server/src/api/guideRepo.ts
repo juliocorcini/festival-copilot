@@ -609,10 +609,34 @@ export interface FragmentPatch {
   status?: ReviewStatus;
 }
 
+// Fragment content fields — editing any of these on an approved fragment
+// demotes it to "review". A fragment must NEVER be auto-reapproved.
+const FRAGMENT_CONTENT_FIELDS: ReadonlySet<keyof FragmentPatch> = new Set([
+  "textEn", "textPt", "headingEn", "headingPt",
+]);
+
+// Valid fragment status transitions (from → allowed targets).
+const FRAGMENT_STATUS_TRANSITIONS: Record<ReviewStatus, readonly ReviewStatus[]> = {
+  draft: ["review", "approved"],
+  review: ["approved", "draft"],
+  approved: ["review", "retired"],
+  retired: ["draft"],
+};
+
+export type FragmentPatchResult =
+  | { ok: true; revision: number }
+  | { ok: false; reason: "not_found" | "conflict" | "invalid_transition" };
+
 /**
  * Patch a single fragment identified by sort_order within an article.
  * Also bumps the parent article's revision via CAS (expectedRevision).
- * Returns ok:true with the updated fragment, or ok:false with reason.
+ *
+ * Safety rules:
+ * - Material content edits on an approved fragment auto-demote it to "review".
+ * - Content edit + status=approved in same patch → rejected (invalid_transition).
+ * - Status-only transitions are validated against FRAGMENT_STATUS_TRANSITIONS.
+ * - Status-only patches do NOT demote the parent article.
+ * - Content patches demote an approved parent article back to "review".
  */
 export async function patchFragment(
   db: D1Database,
@@ -622,7 +646,16 @@ export async function patchFragment(
   patch: FragmentPatch,
   expectedRevision: number,
   nowIso: string,
-): Promise<{ ok: true; revision: number } | { ok: false; reason: "not_found" | "conflict" }> {
+): Promise<FragmentPatchResult> {
+  const touchesContent = Object.keys(patch).some(
+    (k) => FRAGMENT_CONTENT_FIELDS.has(k as keyof FragmentPatch),
+  );
+
+  // Guard: cannot approve a fragment in the same operation as a content edit.
+  if (touchesContent && patch.status === "approved") {
+    return { ok: false, reason: "invalid_transition" };
+  }
+
   const sets: string[] = [];
   const binds: unknown[] = [];
 
@@ -630,18 +663,51 @@ export async function patchFragment(
   if (patch.textPt !== undefined) { sets.push("text_pt = ?"); binds.push(patch.textPt); }
   if (patch.headingEn !== undefined) { sets.push("heading_en = ?"); binds.push(patch.headingEn); }
   if (patch.headingPt !== undefined) { sets.push("heading_pt = ?"); binds.push(patch.headingPt); }
-  if (patch.status !== undefined) { sets.push("status = ?"); binds.push(patch.status); }
+
+  // Auto-demote approved fragments when content changes (never auto-reapprove).
+  if (touchesContent) {
+    sets.push("status = CASE WHEN status = 'approved' THEN 'review' ELSE status END");
+  }
+
+  // Explicit status change — overrides auto-demote (but content+approved is already rejected above).
+  if (patch.status !== undefined) {
+    if (touchesContent) {
+      // Content edit + explicit non-approved status: use the explicit status.
+      // Replace the CASE expression we just added.
+      sets[sets.length - 1] = "status = ?";
+      binds.push(patch.status);
+    } else {
+      sets.push("status = ?");
+      binds.push(patch.status);
+    }
+  }
 
   if (sets.length === 0) return { ok: false, reason: "not_found" };
 
-  // Status-only patches (fragment approval) should NOT demote the parent article.
-  const isStatusOnly = patch.status !== undefined
-    && patch.textEn === undefined && patch.textPt === undefined
-    && patch.headingEn === undefined && patch.headingPt === undefined;
+  const isStatusOnly = patch.status !== undefined && !touchesContent;
+
+  // For status-only: validate the transition using a WHERE clause on current status.
+  let fragWhere = "article_slug = ? AND edition_slug = ? AND sort_order = ?";
+  const fragWhereBinds: unknown[] = [articleSlug, editionSlug, sortOrder];
+
+  if (isStatusOnly) {
+    const allowedFrom = FRAGMENT_STATUS_TRANSITIONS[patch.status!];
+    if (!allowedFrom || allowedFrom.length === 0) {
+      return { ok: false, reason: "invalid_transition" };
+    }
+    // Look up which statuses can transition TO the requested status.
+    const validFromStatuses = (Object.entries(FRAGMENT_STATUS_TRANSITIONS) as [ReviewStatus, readonly ReviewStatus[]][])
+      .filter(([, targets]) => targets.includes(patch.status!))
+      .map(([from]) => from);
+    if (validFromStatuses.length > 0) {
+      fragWhere += ` AND status IN (${validFromStatuses.map(() => "?").join(",")})`;
+      fragWhereBinds.push(...validFromStatuses);
+    }
+  }
 
   const fragUpdate = db.prepare(
-    `UPDATE guide_fragment SET ${sets.join(", ")} WHERE article_slug = ? AND edition_slug = ? AND sort_order = ?`
-  ).bind(...binds, articleSlug, editionSlug, sortOrder);
+    `UPDATE guide_fragment SET ${sets.join(", ")} WHERE ${fragWhere}`,
+  ).bind(...binds, ...fragWhereBinds);
 
   const artBumpSql = isStatusOnly
     ? `UPDATE guide_article SET revision = revision + 1, updated_at_utc = ?
@@ -656,7 +722,8 @@ export async function patchFragment(
     return { ok: false, reason: "conflict" };
   }
   if (!fragRes.meta.changes || fragRes.meta.changes === 0) {
-    return { ok: false, reason: "not_found" };
+    // Could be not_found OR invalid transition (WHERE status check failed).
+    return { ok: false, reason: isStatusOnly ? "invalid_transition" : "not_found" };
   }
   return { ok: true, revision: expectedRevision + 1 };
 }

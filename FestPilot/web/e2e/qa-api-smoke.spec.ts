@@ -18,20 +18,27 @@ test.describe("SA5 — API smoke (production)", () => {
     expect(ids.has(BRASIL_ID), "Brasil 2027 missing").toBe(true);
   });
 
-  test("GET /api/guides/tomorrowland-brasil-2027 is empty public catalog (no approved articles)", async ({
+  test("GET /api/guides/tomorrowland-brasil-2027 returns approved articles only (Wave1 V2)", async ({
     request,
   }) => {
     const res = await request.get(`${API}/api/guides/${BRASIL_GUIDE_EDITION}`);
-    expect([200, 404]).toContain(res.status());
-    if (res.status() === 404) return;
+    expect(res.status(), "guide endpoint should be 200").toBe(200);
 
     const catalog = (await res.json()) as {
       articles?: Array<Record<string, unknown>>;
       edition?: string;
     };
     expect(catalog.edition).toBe(BRASIL_GUIDE_EDITION);
-    expect(catalog.articles?.length ?? 0).toBe(0);
 
+    // Wave1 V2: exactly 8 approved articles in production.
+    const WAVE1_SLUGS = [
+      "last-entry", "visa", "passes", "esim",
+      "gru-paulista", "sao-paulo", "tent-package", "gathering",
+    ];
+    const articleSlugs = (catalog.articles ?? []).map((a) => a.slug as string);
+    expect(articleSlugs.sort()).toEqual([...WAVE1_SLUGS].sort());
+
+    // Public endpoint must NEVER expose draft content.
     const raw = JSON.stringify(catalog);
     expect(raw).not.toMatch(/"summaryStatus"\s*:\s*"draft"/);
     expect(raw.toLowerCase()).not.toContain('"draft"');
