@@ -87,7 +87,7 @@ export function PlugDiagram({ lang }: Props): JSX.Element {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(2, 1fr)",
+          gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
           gap: 10,
         }}
       >
