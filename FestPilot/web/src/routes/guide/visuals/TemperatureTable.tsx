@@ -116,7 +116,7 @@ export function TemperatureTable({ lang }: Props): JSX.Element {
   return (
     <div className="guide-visual temp-table" data-testid="guide-visual-temperatures">
       {/* Summary stats */}
-      <div style={{ display: "flex", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
         <StatChip
           label={lang === "pt" ? "Média máx" : "Mean high"}
           value={`${means.meanHigh}°C`}
@@ -128,83 +128,94 @@ export function TemperatureTable({ lang }: Props): JSX.Element {
           color="var(--help)"
         />
         <StatChip
-          label={lang === "pt" ? "Abaixo de 15°C" : "Below 15°C"}
+          label={lang === "pt" ? "< 15°C" : "< 15°C"}
           value={`${means.below15Count}/11`}
           color="var(--help)"
         />
       </div>
 
-      {/* Table */}
-      <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch", borderRadius: 10 }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-          <thead>
-            <tr>
-              <th
-                style={thStyle}
-                onClick={() => handleSort("year")}
-                role="columnheader"
-                aria-sort={sortKey === "year" ? (sortAsc ? "ascending" : "descending") : "none"}
-              >
-                {lang === "pt" ? "Ano" : "Year"}{sortIcon("year")}
-              </th>
-              {dayLabels.map((d, i) => (
-                <th key={i} style={{ ...thStyle, textAlign: "center" }} colSpan={1}>
-                  {d}
+      {/* Sort controls ABOVE the table */}
+      <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+        <SortButton active={sortKey === "year"} onClick={() => handleSort("year")}>
+          {lang === "pt" ? "Ano" : "Year"}{sortIcon("year")}
+        </SortButton>
+        <SortButton active={sortKey === "high"} onClick={() => handleSort("high")}>
+          {lang === "pt" ? "Máxima" : "Warmest"}{sortIcon("high")}
+        </SortButton>
+        <SortButton active={sortKey === "low"} onClick={() => handleSort("low")}>
+          {lang === "pt" ? "Mínima" : "Coldest"}{sortIcon("low")}
+        </SortButton>
+      </div>
+
+      {/* Table with scroll affordance */}
+      <div style={{ position: "relative" }}>
+        <div
+          style={{
+            overflowX: "auto",
+            WebkitOverflowScrolling: "touch",
+            borderRadius: 10,
+            /* Right fade gradient as scroll affordance */
+            maskImage: "linear-gradient(to right, black 85%, transparent 100%)",
+            WebkitMaskImage: "linear-gradient(to right, black 85%, transparent 100%)",
+          }}
+        >
+          <table style={{ width: "100%", minWidth: 340, borderCollapse: "collapse", fontSize: 13 }}>
+            <thead>
+              <tr>
+                <th style={{ ...thStyle, cursor: "default" }}>
+                  {lang === "pt" ? "Ano" : "Year"}
                 </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((row) => (
-              <tr key={row.year}>
-                <td style={{ ...tdStyle, fontWeight: 700, color: "var(--ink)" }}>
-                  {row.year}
-                </td>
-                {row.days.map((d, di) => (
-                  <td key={di} style={{ ...tdStyle, textAlign: "center", position: "relative" }}>
-                    <span
-                      style={{
-                        position: "absolute",
-                        inset: 2,
-                        borderRadius: 6,
-                        background: tempColor(d.high, 0.18),
-                        zIndex: 0,
-                      }}
-                    />
-                    <span style={{ position: "relative", zIndex: 1 }}>
-                      <span style={{ color: "var(--accent)", fontWeight: 600 }}>{d.high.toFixed(1)}</span>
-                      <span style={{ color: "var(--muted)", margin: "0 2px" }}>/</span>
-                      <span style={{ color: d.low < 15 ? "var(--help)" : "var(--muted)", fontWeight: d.low < 15 ? 600 : 400 }}>
-                        {d.low.toFixed(1)}
-                      </span>
-                    </span>
-                  </td>
+                {dayLabels.map((d, i) => (
+                  <th key={i} style={{ ...thStyle, textAlign: "center", cursor: "default" }}>
+                    {d}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {sorted.map((row) => (
+                <tr key={row.year}>
+                  <td style={{ ...tdStyle, fontWeight: 700, color: "var(--ink)" }}>
+                    {row.year}
+                  </td>
+                  {row.days.map((d, di) => (
+                    <td key={di} style={{ ...tdStyle, textAlign: "center", position: "relative" }}>
+                      <span
+                        style={{
+                          position: "absolute",
+                          inset: 2,
+                          borderRadius: 6,
+                          background: tempColor(d.high, 0.18),
+                          zIndex: 0,
+                        }}
+                      />
+                      <span style={{ position: "relative", zIndex: 1 }}>
+                        <span style={{ color: "var(--accent)", fontWeight: 600 }}>{d.high.toFixed(1)}</span>
+                        <span style={{ color: "var(--muted)", margin: "0 2px" }}>/</span>
+                        <span style={{ color: d.low < 15 ? "var(--help)" : "var(--muted)", fontWeight: d.low < 15 ? 600 : 400 }}>
+                          {d.low.toFixed(1)}
+                        </span>
+                      </span>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Scroll hint text at narrow widths */}
+        <p style={{ fontSize: 10, color: "var(--muted)", marginTop: 4, textAlign: "right" }}>
+          {lang === "pt" ? "← deslize →" : "← swipe →"}
+        </p>
       </div>
 
       {/* Disclaimer */}
-      <p style={{ fontSize: 11, color: "var(--muted)", marginTop: 12, lineHeight: 1.5 }}>
+      <p style={{ fontSize: 11, color: "var(--muted)", marginTop: 8, lineHeight: 1.5 }}>
         {lang === "pt"
           ? "Estimativas para Itu nas datas do calendário de 2027. Não são leituras no Parque Maeda nem previsão do tempo."
           : "Estimates for Itu on the 2027 calendar dates, not readings at Maeda or a forecast."}
       </p>
-
-      {/* Sort controls for accessibility */}
-      <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-        <SortButton active={sortKey === "year"} onClick={() => handleSort("year")}>
-          {lang === "pt" ? "Ano" : "Year"}
-        </SortButton>
-        <SortButton active={sortKey === "high"} onClick={() => handleSort("high")}>
-          {lang === "pt" ? "Máxima" : "Warmest"}
-        </SortButton>
-        <SortButton active={sortKey === "low"} onClick={() => handleSort("low")}>
-          {lang === "pt" ? "Mínima" : "Coldest"}
-        </SortButton>
-      </div>
     </div>
   );
 }
@@ -262,7 +273,7 @@ function SortButton({ active, onClick, children }: { active: boolean; onClick: (
 // ---------------------------------------------------------------------------
 
 const thStyle: React.CSSProperties = {
-  padding: "12px 6px",
+  padding: "10px 6px",
   textAlign: "left",
   fontSize: 11,
   fontWeight: 700,
@@ -270,11 +281,8 @@ const thStyle: React.CSSProperties = {
   textTransform: "uppercase",
   letterSpacing: "0.08em",
   borderBottom: "1px solid var(--border)",
-  cursor: "pointer",
-  userSelect: "none",
   whiteSpace: "nowrap",
-  minWidth: 80,
-  minHeight: 44,
+  minWidth: 72,
 };
 
 const tdStyle: React.CSSProperties = {

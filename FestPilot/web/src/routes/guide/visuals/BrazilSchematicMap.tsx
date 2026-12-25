@@ -100,8 +100,8 @@ const PAD = 4;
 function BrazilOverview({ lang }: { lang: "en" | "pt" }): JSX.Element {
   const maxCol = Math.max(...STATES.map(([, c]) => c));
   const maxRow = Math.max(...STATES.map(([, , r]) => r));
-  const w = (maxCol + 1) * (CELL + PAD) + PAD;
-  const h = (maxRow + 1) * (CELL + PAD) + PAD + 40; // extra for label
+  const w = (maxCol + 1) * (CELL + PAD) + PAD + 60; // extra for "Itu, SP" label right of SP
+  const h = (maxRow + 1) * (CELL + PAD) + PAD + 10;
 
   return (
     <svg
@@ -141,17 +141,26 @@ function BrazilOverview({ lang }: { lang: "en" | "pt" }): JSX.Element {
           </g>
         );
       })}
-      {/* Label below SP */}
+      {/* Arrow pointing to SP — positioned to the right to avoid RS/SC overlap */}
+      <line
+        x1={PAD + 4 * (CELL + PAD) + CELL}
+        y1={PAD + 4 * (CELL + PAD) + CELL / 2}
+        x2={PAD + 4 * (CELL + PAD) + CELL + 16}
+        y2={PAD + 4 * (CELL + PAD) + CELL / 2}
+        stroke="var(--accent)"
+        strokeWidth={1.5}
+      />
       <text
-        x={PAD + 4 * (CELL + PAD) + CELL / 2}
-        y={PAD + 4 * (CELL + PAD) + CELL + 16}
-        textAnchor="middle"
+        x={PAD + 4 * (CELL + PAD) + CELL + 20}
+        y={PAD + 4 * (CELL + PAD) + CELL / 2 + 1}
+        textAnchor="start"
+        dominantBaseline="central"
         fill="var(--accent)"
         fontSize={11}
         fontWeight={700}
         fontFamily="'Albert Sans', system-ui, sans-serif"
       >
-        Itu, SP — Parque Maeda
+        Itu, SP
       </text>
     </svg>
   );
@@ -170,8 +179,8 @@ function SPZoomView({ lang }: { lang: "en" | "pt" }): JSX.Element {
   ];
 
   const edges = [
-    { from: "sp-capital", to: "itu", label: "~92 km" },
-    { from: "campinas", to: "itu", label: "~67 km" },
+    { from: "sp-capital", to: "itu", label: "" },
+    { from: "campinas", to: "itu", label: "" },
     { from: "itu", to: "maeda", label: "" },
   ];
 
