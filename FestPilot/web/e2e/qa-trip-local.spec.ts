@@ -122,13 +122,13 @@ test.describe("[FP06-HOME] TripCard in home with phase priority (local runner)",
                 { id: "insurance-prescriptions", group: "before-flight", status: "done" },
                 { id: "tickets-vouchers", group: "before-flight", status: "done" },
                 { id: "payment-data", group: "before-flight", status: "pending" },
-                { id: "schedule-return", group: "before-itu", status: "pending" },
+                { id: "address-boarding", group: "before-itu", status: "pending" },
                 { id: "tent-or-room", group: "before-itu", status: "na" },
-                { id: "weather-rules", group: "before-itu", status: "pending" },
+                { id: "forecast-rules", group: "before-itu", status: "pending" },
                 { id: "personal-items", group: "before-itu", status: "pending" },
                 { id: "locker-belongings", group: "after-weekend", status: "pending" },
-                { id: "wristband-refund", group: "after-weekend", status: "pending" },
-                { id: "flight-luggage", group: "after-weekend", status: "pending" },
+                { id: "bracelet-refund", group: "after-weekend", status: "pending" },
+                { id: "airport-bags", group: "after-weekend", status: "pending" },
               ],
             },
           },
@@ -142,8 +142,8 @@ test.describe("[FP06-HOME] TripCard in home with phase priority (local runner)",
     // TripCard visible
     await expect(page.getByTestId("trip-card")).toBeVisible({ timeout: 10_000 });
 
-    // Checklist progress: 3 done out of total applicable (varies by seed data)
-    await expect(page.getByTestId("trip-card-checklist")).toContainText(/3\/\d+/i);
+    // Checklist progress: 3 done / 10 applicable (11 template − 1 N/A = 10)
+    await expect(page.getByTestId("trip-card-checklist")).toContainText(/3\/10/i);
 
     // Tap navigates to /trip
     await page.getByTestId("trip-card").click();

@@ -173,18 +173,8 @@ export default async function globalSetup() {
   seedFestivalBrasil();
   seedGuideBrasil();
 
-  // Write admin token for guide-p0-local.spec.ts (reads server/.dev.vars).
-  try {
-    const devVarsPath = path.join(here, "..", "..", "server", ".dev.vars");
-    const devVars = fs.readFileSync(devVarsPath, "utf-8");
-    const match = devVars.match(/^ADMIN_TOKEN=(.+)$/m);
-    if (match) {
-      fs.writeFileSync(path.join(here, ".test-admin-token"), match[1].trim());
-      console.log("[global-setup] Admin token written to .test-admin-token");
-    }
-  } catch {
-    console.warn("[global-setup] Could not read admin token from server/.dev.vars");
-  }
+  // Admin token: guide-p0-local.spec.ts reads from FP_ADMIN_TOKEN env var only.
+  // The gate runner must set this env var. Never write tokens to files.
 
   // Retry helper for transient fetch failures (Docker API may need a moment).
   async function fetchRetry(url, retries = 3) {

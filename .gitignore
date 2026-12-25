@@ -49,7 +49,6 @@ blob-report/
 .playwright/
 FestPilot/web/e2e/.output/
 FestPilot/web/e2e/.test-ids.json
-FestPilot/web/e2e/.test-admin-token
 # ...but keep milestone visual smoke screenshots (tracked as a record of each gate)
 !FestPilot/web/e2e/screenshots/
 

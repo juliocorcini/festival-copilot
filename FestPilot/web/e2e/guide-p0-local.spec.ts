@@ -16,23 +16,9 @@
 import { test, expect, API_URL } from "./fixtures.js";
 import { FESTIVAL_BRASIL, FESTIVAL_BRASIL_SLUG } from "./test-ids.mjs";
 
-// Admin token: read from .test-admin-token written by global-setup,
-// or from FP_ADMIN_TOKEN env var.
-import { readFileSync } from "node:fs";
-import { resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __e2eDir = dirname(fileURLToPath(import.meta.url));
-
-function resolveAdminToken(): string {
-  if (process.env.FP_ADMIN_TOKEN) return process.env.FP_ADMIN_TOKEN;
-  // global-setup.mjs writes the token to .test-admin-token alongside .test-ids.json
-  try {
-    return readFileSync(resolve(__e2eDir, ".test-admin-token"), "utf-8").trim();
-  } catch { /* not written */ }
-  return "";
-}
-const ADMIN_TOKEN = resolveAdminToken();
+// Admin token: MUST come from env var FP_ADMIN_TOKEN (set by gate runner).
+// Never read from files, never log, never commit to repo.
+const ADMIN_TOKEN = process.env.FP_ADMIN_TOKEN ?? "";
 const SYNTHETIC_APPROVED_SLUG = "e2e-approved-guide-test";
 
 const PRODUCTION_PATTERNS = [
