@@ -23,6 +23,7 @@ import { useOnboarding } from "../../data/localStore";
 import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../domain/guide";
 import { useEditionProgress } from "../../data/companionStore";
 import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
+import { VISUAL_SLUGS, TemperatureTable, BrazilSchematicMap, MetroDiagram } from "./visuals";
 
 // ---------------------------------------------------------------------------
 // Step 03 backward compat: test-only articles behind localStorage flag
@@ -535,6 +536,16 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
           <p style={{ fontSize: 15, lineHeight: 1.6, color: "var(--ink)", marginBottom: 20, fontWeight: 500 }}>
             {article.summary[lang] || article.summary.en}
           </p>
+
+          {/* Visual component (interactive/diagrammatic, renders below summary) */}
+          {VISUAL_SLUGS.has(articleSlug) && (
+            <div style={{ marginBottom: 20 }}>
+              {articleSlug === "temperatures" && <TemperatureTable lang={lang} />}
+              {articleSlug === "location" && <BrazilSchematicMap lang={lang} />}
+              {articleSlug === "gru-paulista" && <MetroDiagram route="gru-paulista" lang={lang} />}
+              {articleSlug === "luz-transfer" && <MetroDiagram route="luz-transfer" lang={lang} />}
+            </div>
+          )}
 
           {/* Body blocks */}
           {article.blocks.map((block, i) => (

@@ -1,10 +1,36 @@
 # FestPilot — Project Status
 
-> Last updated: 2026-12-25 (**LEIA gates 00-10 GREEN — merged to master**. SHA `aa3633b`. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **808 web unit + 348 server unit + 169 E2E = 1325 total, 0 failures, 0 effective skips**.)
+> Last updated: 2026-12-25 (**26 articles published, 56 blocks visible. SHA `9dc43a2`**. Production PWA: `festpilot.pages.dev`. API: `festpilot.trippilot.workers.dev`. Tests: **808 web unit + 348 server unit + 169 E2E = 1325 total, 0 failures, 0 effective skips**.)
+
+## Guide Visual Transformation (2026-12-25) — 🔄 ACTIVE P0
+
+Reference: 70-page PDF at `/mnt/c/Users/julio/FestPilot-guide-reference/Tomorrowland_Brasil_2027_EN_reference.pdf`
+
+**Goal**: Transform text-heavy guide articles into visually rich, interactive experiences inspired by the PDF. Not a static copy — interactive and adapted to mobile PWA. Use SVG/HTML/CSS native components, not PDF images.
+
+**Status**: PDF inspected (70 pages), visual inventory in progress, design tokens read. Next: create 2-3 navigable examples (location, gru-paulista/luz-transfer, temperatures or passes).
+
+**Constraints**: Don't alter approved editorial content. No invented data/prices. Schematic maps must clearly state they're not geographically exact. All responsive (320/390/430px), PT/EN, accessible (≥44px controls), offline-ready.
+
+## Editorial Publication (2026-12-25) — ✅ COMPLETE
+
+**Wave2+Wave3 published** (Julio's explicit authorization at 07h16 BRT):
+- **18 articles approved via CAS** (expectedRevision): atm, cards, comfort, location, luz-safety, luz-transfer, metro-app, offline, packing, personalize, pitch, plugs, social, temperatures, weather, phrases, car, hotel-area
+- **37 fragment blocks approved** individually
+- **Fragment metadata corrected**: kind (julio/official) + sourceIds patched on 14 articles via new API endpoint
+- **Bugfix deployed** (SHA `9dc43a2`): `touchesContent` false positive when `Object.keys(patch)` included undefined content fields — metadata-only patches no longer demote approved fragments/articles
+
+### Production state (verified 2026-12-25 10h30 BRT)
+- **26 approved articles** (8 original + 18 newly published), **32 drafts remaining**
+- **56 blocks visible** (19 original + 37 new), **5 with pageContent** (last-entry, location, phrases, temperatures, weather)
+- **49 sources referenced**, **13 categories**, PT/EN bilingual 26/26 ✅
+- **18/18 EXACT MATCH** against candidate JSONs (content + metadata audited)
+- **Brasil withTimetable=False**, Belgium withTimetable=True
+- `help` article excluded until location consent flow verified
 
 ## LEIA Parallel Integration (2026-12-25) — ✅ MERGED TO MASTER
 
-Branch: `release-candidate-00-05` → merged to `master` (SHA `aa3633b`)
+Branch: `release-candidate-00-05` → merged to `master` (SHA `aa3633b`, updated to `9dc43a2`)
 
 ### Delivered (SA1-SA5 integrated + hardening)
 - **SA1 Guide/Editorial/09**: Cache isolation by edition+mode+token fingerprint, clearGuideCache on token/edition change, isFetchAborted skips error UI on aborts, setup banner hidden when onboarding completed, admin CRUD routes (PUT/POST) with atomic CAS/409
@@ -20,17 +46,16 @@ Branch: `release-candidate-00-05` → merged to `master` (SHA `aa3633b`)
 - **Ride**: 3 transport conflict E2E tests
 - **i18n**: nav.lineup, lineup.pickMoreFavorites/Sub, lineup.otherArtists, pearls rate/converter labels (EN+PT)
 - **Cache-Control**: no-store header on admin GET /guides/:editionSlug
-
-### Production state (verified 2026-12-25)
-- **8 approved articles**: last-entry, visa, passes, esim, gru-paulista, sao-paulo, tent-package, gathering
-- **13 categories, 21 sources**
-- **Brasil withTimetable=False**, Belgium withTimetable=True
-- **No new articles published** (Wave2 awaiting editorial approval)
+- **Fragment metadata API**: kind + sourceIdsJson support in PATCH fragment endpoint
 
 ### Backlog (remaining)
-- **GUIDE-REVIEW/Wave2**: Articles in `brain/documents/guide-review-batch-1.md` awaiting Julio's approval (none auto-approved)
-- **MAP-PHASE-2**: Map implementation — read docs first, don't start before guide is fully closed
+- **GUIDE-VISUAL**: Visual transformation of guide articles (ACTIVE P0)
+- **Wave4**: 32 remaining draft articles for future editorial approval
+- **MAP-PHASE-2**: Map implementation — read docs first, don't start before guide closed
 - **ARTIST-IMAGES**: 41/118 Brasil artists missing images (source data limitation, not client bug)
+- **T2**: Squad "I'm lost" / location consent audit
+- **T3**: Map technical plan (admin + public)
+- **T4**: Signal script improvement
 
 ---
 
