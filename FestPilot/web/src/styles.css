@@ -1778,7 +1778,7 @@ img.ava, .ava-img { object-fit: cover; padding: 0; }
 
 .board-edit { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .board-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.btn-sm { padding: 7px 14px; font-size: 13px; width: auto; }
+.btn-sm { padding: 7px 14px; font-size: 13px; width: auto; min-height: 44px; }
 
 .board-composer { position: sticky; bottom: 0; display: flex; align-items: flex-end; gap: 10px; padding: 12px 18px calc(14px + var(--safe-bottom));
   background: linear-gradient(to top, var(--bg) 70%, transparent); }

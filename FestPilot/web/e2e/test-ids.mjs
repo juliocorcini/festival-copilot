@@ -24,6 +24,8 @@ export const W1 = ids.w1;
 export const W2 = ids.w2;
 /** Festival B ID (minimal test fixture for edition-switch E2E). */
 export const FESTIVAL_B = ids.festivalB;
+/** Festival B slug (rock-in-rio-test). */
+export const FESTIVAL_B_SLUG = ids.festivalBSlug || "rock-in-rio-test";
 /** Weekend 1 ID from Festival B. */
 export const FESTIVAL_B_W1 = ids.festivalBw1;
 /** Festival Brasil ID (lineup-only mode, with_timetable=0). */

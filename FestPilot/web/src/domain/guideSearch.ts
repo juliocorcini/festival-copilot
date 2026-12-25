@@ -144,13 +144,16 @@ export function searchGuide(index: SearchIndex, query: string): SearchResult[] {
     }
 
     // 3. Alias/slug match
+    let metadataMatched = false;
     const slugNorm = normalize(entry.slug);
     if (queryTokens.some((qt) => tokenMatch(qt, slugNorm))) {
       score += 400;
+      metadataMatched = true;
     }
     for (const aliasToken of entry.aliasTokens) {
       if (queryTokens.some((qt) => tokenMatch(qt, aliasToken))) {
         score += 300;
+        metadataMatched = true;
         break;
       }
     }
@@ -191,8 +194,8 @@ export function searchGuide(index: SearchIndex, query: string): SearchResult[] {
       score += 100;
     }
 
-    // Only include if at least one meaningful token matched.
-    if (score > 0 && matchedCount > 0) {
+    // Only include if at least one meaningful token matched (content or metadata).
+    if (score > 0 && (matchedCount > 0 || metadataMatched)) {
       results.push({ slug: entry.slug, score });
     }
   }

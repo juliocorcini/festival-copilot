@@ -62,8 +62,14 @@ test.describe("[FP10-GOLDEN] [FP10-REGRESSION] Smoke test — local runner", () 
     const guidePubRes = await page.request.get(`${API_URL}/api/guides/${BRASIL_SLUG}`);
     if (guidePubRes.ok()) {
       const guidePub = await guidePubRes.json() as { articles: unknown[]; categories: unknown[] };
-      // All articles should be draft (not approved) in test D1 — 0 public
-      // If some are approved in test seed, they appear — but drafts must NOT
+      // Guard against vacuous truth: seed has 59 articles (1 approved + 58 draft).
+      // Public API filters to approved-only. At least 1 must be returned to prove
+      // the loop below actually iterates (otherwise the for-loop passes on 0 items).
+      expect(
+        guidePub.articles.length,
+        "Guide seed must have at least 1 article (vacuous guard)",
+      ).toBeGreaterThanOrEqual(1);
+      // Every article returned by the public API must be approved, never draft/retired.
       for (const article of guidePub.articles as Array<{ summaryStatus?: string }>) {
         expect(article.summaryStatus).not.toBe("draft");
         expect(article.summaryStatus).not.toBe("retired");

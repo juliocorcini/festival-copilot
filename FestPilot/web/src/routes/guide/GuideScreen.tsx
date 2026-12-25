@@ -96,13 +96,22 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
     try { sessionStorage.setItem(QUERY_SESSION_KEY, query); } catch { /* noop */ }
   }, [query]);
 
-  // Restore scroll on mount
+  const articles = catalog?.articles ?? [];
+  const categories = catalog?.categories ?? [];
+
+  // Restore scroll AFTER articles load (not on empty mount)
+  const scrollRestoredRef = useRef(false);
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem(SCROLL_SESSION_KEY);
-      if (saved && scrollRef.current) scrollRef.current.scrollTop = parseInt(saved, 10);
-    } catch { /* noop */ }
-  }, []);
+    if (!scrollRestoredRef.current && articles.length > 0) {
+      try {
+        const saved = sessionStorage.getItem(SCROLL_SESSION_KEY);
+        if (saved && scrollRef.current) {
+          scrollRef.current.scrollTop = parseInt(saved, 10);
+        }
+      } catch { /* noop */ }
+      scrollRestoredRef.current = true;
+    }
+  }, [articles.length]);
 
   // Save scroll on unmount
   useEffect(() => {
@@ -111,9 +120,6 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
       try { if (el) sessionStorage.setItem(SCROLL_SESSION_KEY, String(el.scrollTop)); } catch { /* noop */ }
     };
   }, []);
-
-  const articles = catalog?.articles ?? [];
-  const categories = catalog?.categories ?? [];
   const savedSlugs = progress.savedArticleSlugs;
 
   // Search (global, independent of phase)
@@ -166,6 +172,12 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const hasContent = articles.length > 0;
   const isSearching = searchArticles !== null;
 
+  // B5: Scroll active tab into view when phase changes
+  useEffect(() => {
+    const el = document.getElementById(`tab-${activePhase}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [activePhase]);
+
   // Active phase definition
   const currentPhase = GUIDE_PHASES.find((p) => p.id === activePhase);
 
@@ -182,7 +194,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
             }}
             data-testid="guide-preview-banner"
           >
-            ⚠️ {t("guide.previewBanner")}
+            ⚠️ {t("guide.previewBanner")} ({slug})
           </div>
         )}
 
@@ -193,7 +205,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
             onClick={() => navigate("/onboarding")}
             data-testid="guide-setup-banner"
           >
-            <span className="ms" style={{ color: "var(--accent)", fontSize: 18 }}>festival</span>
+            <span className="ms" aria-hidden="true" style={{ color: "var(--accent)", fontSize: 18 }}>festival</span>
             <div>{t("guide.publicBanner")}</div>
           </button>
         )}
@@ -202,7 +214,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
         {hasContent && (
           <div style={{ marginBottom: 12 }}>
             <div style={{ position: "relative" }}>
-              <span className="ms" style={{ position: "absolute", left: 12, top: 10, fontSize: 20, color: "var(--muted)" }}>search</span>
+              <span className="ms" aria-hidden="true" style={{ position: "absolute", left: 12, top: 10, fontSize: 20, color: "var(--muted)" }}>search</span>
               <input
                 type="search"
                 data-testid="guide-search"
@@ -225,7 +237,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                   aria-label="Clear search"
                   style={{ position: "absolute", right: 8, top: 8, background: "none", border: "none", cursor: "pointer", padding: 4, minWidth: 44, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center" }}
                 >
-                  <span className="ms" style={{ fontSize: 20, color: "var(--muted)" }}>close</span>
+                  <span className="ms" aria-hidden="true" style={{ fontSize: 20, color: "var(--muted)" }}>close</span>
                 </button>
               )}
             </div>
@@ -245,6 +257,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
             }}
           >
             <PhaseTab
+              id="tab-all"
               active={activePhase === "all"}
               onClick={() => setActivePhase("all")}
               icon="apps"
@@ -253,6 +266,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
             {GUIDE_PHASES.map((phase) => (
               <PhaseTab
                 key={phase.id}
+                id={`tab-${phase.id}`}
                 active={activePhase === phase.id}
                 onClick={() => setActivePhase(phase.id)}
                 icon={phase.icon}
@@ -262,18 +276,20 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
           </div>
         )}
 
+        {/* Content area with tabpanel role */}
+        <div role="tabpanel" aria-labelledby={`tab-${activePhase}`}>
         {/* Search results (global, across all phases) */}
         {isSearching ? (
           searchArticles!.length > 0 ? (
-            <div data-testid="guide-search-results">
+            <div data-testid="guide-search-results" aria-live="polite">
               <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>
                 {t("guide.searchResults")} ({searchArticles!.length})
               </h2>
               <ArticleList articles={searchArticles!} slug={slug} lang={lang} />
             </div>
           ) : (
-            <div className="state" style={{ paddingTop: 32 }} data-testid="guide-no-results">
-              <span className="ms" style={{ fontSize: 48 }}>search_off</span>
+            <div className="state" style={{ paddingTop: 32 }} data-testid="guide-no-results" aria-live="polite">
+              <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>search_off</span>
               <h2>{t("guide.noResults")}</h2>
               <p>{t("guide.noResultsHint")}</p>
             </div>
@@ -283,14 +299,14 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
             {/* Loading / Error */}
             {loading && (
               <div className="state" style={{ paddingTop: 32 }}>
-                <span className="ms" style={{ fontSize: 48 }}>hourglass_empty</span>
+                <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>hourglass_empty</span>
                 <p>{t("guide.loading")}</p>
               </div>
             )}
 
             {error && !loading && (
               <div className="state" style={{ paddingTop: 32 }}>
-                <span className="ms" style={{ fontSize: 48 }}>cloud_off</span>
+                <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>cloud_off</span>
                 <p>{error}</p>
               </div>
             )}
@@ -321,7 +337,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                   return (
                     <div key={phase.id} style={{ marginBottom: 20 }} data-testid={`guide-phase-${phase.id}`}>
                       <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6, color: "var(--accent)", display: "flex", alignItems: "center", gap: 6 }}>
-                        <span className="ms" style={{ fontSize: 18 }}>{phase.icon}</span>
+                        <span className="ms" aria-hidden="true" style={{ fontSize: 18 }}>{phase.icon}</span>
                         {t(phase.labelKey as Parameters<typeof t>[0])}
                         <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>({phaseArts.length})</span>
                       </h2>
@@ -361,22 +377,24 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
             {/* Empty state: no published content yet */}
             {!hasContent && !loading && !error && (
               <div className="state">
-                <span className="ms" style={{ fontSize: 48 }}>auto_stories</span>
+                <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>auto_stories</span>
                 <h2>{t("guide.title")}</h2>
                 <p>{t("guide.comingSoon")}</p>
               </div>
             )}
           </>
         )}
+        </div>{/* tabpanel */}
       </div>
     </>
   );
 }
 
 /** Phase tab button — 44px min touch target, Material icon + label. */
-function PhaseTab({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: string; label: string }): JSX.Element {
+function PhaseTab({ id, active, onClick, icon, label }: { id?: string; active: boolean; onClick: () => void; icon: string; label: string }): JSX.Element {
   return (
     <button
+      id={id}
       role="tab"
       aria-selected={active}
       onClick={onClick}
@@ -389,7 +407,7 @@ function PhaseTab({ active, onClick, icon, label }: { active: boolean; onClick: 
         transition: "all 0.15s ease",
       }}
     >
-      <span className="ms" style={{ fontSize: 16 }}>{icon}</span>
+      <span className="ms" aria-hidden="true" style={{ fontSize: 16 }}>{icon}</span>
       {label}
     </button>
   );
@@ -411,7 +429,7 @@ function ArticleList({ articles, slug, lang }: { articles: GuideArticle[]; slug:
             style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--border)", minHeight: 44 }}
             data-testid={`guide-article-${a.slug}`}
           >
-            <span className="ms" style={{ fontSize: 20, color: "var(--accent)", flexShrink: 0 }}>
+            <span className="ms" aria-hidden="true" style={{ fontSize: 20, color: "var(--accent)", flexShrink: 0 }}>
               {action?.icon ?? "article"}
             </span>
             <span style={{ flex: 1, minWidth: 0 }}>
@@ -422,7 +440,7 @@ function ArticleList({ articles, slug, lang }: { articles: GuideArticle[]; slug:
                 {a.summary[lang] || a.summary.en}
               </span>
             </span>
-            <span className="ms" style={{ color: "var(--muted)", fontSize: 18 }}>chevron_right</span>
+            <span className="ms" aria-hidden="true" style={{ color: "var(--muted)", fontSize: 18 }}>chevron_right</span>
           </Link>
         );
       })}
@@ -505,9 +523,9 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
               }}
               data-testid="guide-preview-banner"
             >
-              ⚠️ {t("guide.previewBanner")}
-            </div>
-          )}
+            ⚠️ {t("guide.previewBanner")} ({slug})
+          </div>
+        )}
           {/* Question — focused on mount for screen reader / keyboard navigation */}
           <h1 ref={titleRef} tabIndex={-1} style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.2, marginBottom: 8, outline: "none" }}>
             {article.title[lang] || article.title.en}
@@ -578,11 +596,11 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
           {/* Action buttons */}
           <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
             <button className="btn btn-ghost" onClick={handleSave} data-testid="guide-save">
-              <span className="ms">{isSaved ? "bookmark" : "bookmark_border"}</span>
+              <span className="ms" aria-hidden="true">{isSaved ? "bookmark" : "bookmark_border"}</span>
               {isSaved ? t("guide.unsave") : t("guide.save")}
             </button>
             <button className="btn btn-ghost" onClick={handleShare} data-testid="guide-share">
-              <span className="ms">share</span>
+              <span className="ms" aria-hidden="true">share</span>
               {t("guide.share")}
             </button>
           </div>
@@ -593,10 +611,10 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
               {nextArticle && (
                 <Link
                   to={`/f/${slug}/guide/${nextArticle.slug}`}
-                  style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", padding: "8px 0" }}
+                  style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", padding: "8px 0", minHeight: 44 }}
                   data-testid="guide-next"
                 >
-                  <span className="ms" style={{ color: "var(--accent)" }}>arrow_forward</span>
+                  <span className="ms" aria-hidden="true" style={{ color: "var(--accent)" }}>arrow_forward</span>
                   <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>
                     {nextArticle.title[lang] || nextArticle.title.en}
                   </span>
@@ -605,10 +623,10 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
               {relatedArticle && relatedArticle.slug !== nextArticle?.slug && (
                 <Link
                   to={`/f/${slug}/guide/${relatedArticle.slug}`}
-                  style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", padding: "8px 0" }}
+                  style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", padding: "8px 0", minHeight: 44 }}
                   data-testid="guide-related"
                 >
-                  <span className="ms" style={{ color: "var(--muted)" }}>link</span>
+                  <span className="ms" aria-hidden="true" style={{ color: "var(--muted)" }}>link</span>
                   <span style={{ fontSize: 14, color: "var(--muted)" }}>
                     {relatedArticle.title[lang] || relatedArticle.title.en}
                   </span>
@@ -645,7 +663,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
         <StackHeader title={t("guide.title")} backTo={`/f/${slug}/guide`} />
         <div className="screen">
           <div className="state" style={{ paddingTop: 40 }}>
-            <span className="ms" style={{ fontSize: 48 }}>hourglass_empty</span>
+            <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>hourglass_empty</span>
             <p>{t("guide.loading")}</p>
           </div>
         </div>
@@ -659,7 +677,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
       <StackHeader title={t("guide.title")} backTo={`/f/${slug}/guide`} />
       <div className="screen">
         <div className="state">
-          <span className="ms" style={{ fontSize: 48 }}>search_off</span>
+          <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>search_off</span>
           <h2>{t("guide.articleNotFound")}</h2>
           <Link to={`/f/${slug}/guide`} className="btn btn-ghost" style={{ marginTop: 16 }}>
             {t("guide.back")}
