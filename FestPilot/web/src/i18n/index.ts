@@ -919,6 +919,12 @@ const EN = {
   "guide.action.source": "Open source",
   "guide.action.phrases": "Phrases",
   "guide.action.help": "Get help",
+  "guide.phase.antes": "Before",
+  "guide.phase.viagem": "Travel",
+  "guide.phase.durante": "Festival",
+  "guide.phase.explorar": "Explore",
+  "guide.allPhases": "All",
+  "guide.alsoInGuide": "Also in this guide",
 
   // Trip section shell (Step 03 — full features in Step 06)
   "trip.title": "Plan my trip",
@@ -2108,6 +2114,12 @@ const PT: Partial<Record<MessageKey, string>> = {
   "guide.action.source": "Abrir fonte",
   "guide.action.phrases": "Frases",
   "guide.action.help": "Pedir ajuda",
+  "guide.phase.antes": "Antes",
+  "guide.phase.viagem": "Viagem",
+  "guide.phase.durante": "Festival",
+  "guide.phase.explorar": "Explorar",
+  "guide.allPhases": "Tudo",
+  "guide.alsoInGuide": "Também neste guia",
 
   // Trip section shell (Step 03)
   "trip.title": "Planejar minha viagem",

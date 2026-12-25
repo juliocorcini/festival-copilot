@@ -150,7 +150,7 @@ test.describe("[FP09-REVIEW] Authenticated guide preview in app", () => {
   test.skip(!TOKEN, "ADMIN_TOKEN not found in server/.dev.vars");
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("guide index shows preview banner and draft articles", async ({ page }) => {
+  test("guide index shows preview banner, phase tabs, and articles", async ({ page }) => {
     // Load page, set token, then reload for useGuide to pick it up
     await page.goto(`/f/${GUIDE_EDITION}/guide`, { waitUntil: "commit" });
     await page.evaluate((t) => localStorage.setItem("fp.admin.token.v1", t), TOKEN);
@@ -160,12 +160,23 @@ test.describe("[FP09-REVIEW] Authenticated guide preview in app", () => {
     const banner = page.getByTestId("guide-preview-banner");
     await expect(banner).toBeVisible({ timeout: 15_000 });
 
-    // Should have article links (all 64 including drafts — 58 canonical + 6 CAS fixtures)
+    // Phase tabs (hybrid B-base UX)
+    const phaseTabs = page.getByTestId("guide-phase-tabs");
+    await expect(phaseTabs).toBeVisible({ timeout: 10_000 });
+
+    // "All" view shows article links (3 per phase summary in All view)
     const articleLinks = page.locator("[data-testid^='guide-article-']");
     await articleLinks.first().waitFor({ state: "visible", timeout: 15_000 });
-    const count = await articleLinks.count();
-    // The public guide app shows ALL articles from admin endpoint (including CAS fixtures)
-    expect(count).toBeGreaterThanOrEqual(58);
+    const countAll = await articleLinks.count();
+    expect(countAll).toBeGreaterThanOrEqual(12); // 4 phases × 3 articles minimum
+
+    // Search across all phases: "visa" should find the article
+    const search = page.getByTestId("guide-search");
+    await search.fill("visa");
+    await page.waitForTimeout(500);
+    const searchResults = page.getByTestId("guide-search-results");
+    await expect(searchResults).toBeVisible({ timeout: 5_000 });
+    await search.clear();
   });
 
   test("article detail shows preview banner and content blocks", async ({ page }) => {

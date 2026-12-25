@@ -13,7 +13,7 @@
  * separate from music: a `guide:slug` edition key tracks guide-only progress.
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { StackHeader } from "../../app/StackHeader";
 import { useT } from "../../i18n";
@@ -22,6 +22,7 @@ import { useGuide } from "../../data/useGuide";
 import { useOnboarding } from "../../data/localStore";
 import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../domain/guide";
 import { useEditionProgress } from "../../data/companionStore";
+import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
 
 // ---------------------------------------------------------------------------
 // Step 03 backward compat: test-only articles behind localStorage flag
@@ -64,6 +65,10 @@ export function GuideScreen(): JSX.Element {
 // Guide Index
 // ---------------------------------------------------------------------------
 
+const PHASE_SESSION_KEY = "fp.guide.phase";
+const QUERY_SESSION_KEY = "fp.guide.query";
+const SCROLL_SESSION_KEY = "fp.guide.scroll";
+
 function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const t = useT();
   const navigate = useNavigate();
@@ -73,28 +78,73 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const { onboarding } = useOnboarding();
   const { progress } = useEditionProgress(`guide:${slug}`);
   const showSetupBanner = !onboarding?.completed;
-  const [query, setQuery] = useState("");
 
-  const testArticles = Object.entries(getTestArticles());
+  // Persist phase, query, scroll via sessionStorage
+  const [activePhase, setActivePhase] = useState<string>(() => {
+    try { return sessionStorage.getItem(PHASE_SESSION_KEY) ?? "all"; } catch { return "all"; }
+  });
+  const [query, setQuery] = useState<string>(() => {
+    try { return sessionStorage.getItem(QUERY_SESSION_KEY) ?? ""; } catch { return ""; }
+  });
+  const scrollRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    try { sessionStorage.setItem(PHASE_SESSION_KEY, activePhase); } catch { /* noop */ }
+  }, [activePhase]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem(QUERY_SESSION_KEY, query); } catch { /* noop */ }
+  }, [query]);
+
+  // Restore scroll on mount
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(SCROLL_SESSION_KEY);
+      if (saved && scrollRef.current) scrollRef.current.scrollTop = parseInt(saved, 10);
+    } catch { /* noop */ }
+  }, []);
+
+  // Save scroll on unmount
+  useEffect(() => {
+    const el = scrollRef.current;
+    return () => {
+      try { if (el) sessionStorage.setItem(SCROLL_SESSION_KEY, String(el.scrollTop)); } catch { /* noop */ }
+    };
+  }, []);
+
+  const articles = catalog?.articles ?? [];
+  const categories = catalog?.categories ?? [];
+  const savedSlugs = progress.savedArticleSlugs;
+
+  // Search (global, independent of phase)
   const searchResults = useMemo(() => {
     if (!query.trim()) return null;
     return search(query);
   }, [query, search]);
 
-  const articles = catalog?.articles ?? [];
-  const categories = catalog?.categories ?? [];
+  const searchArticles = useMemo(() => {
+    if (!searchResults) return null;
+    return searchResults
+      .map((r) => articles.find((a) => a.slug === r.slug))
+      .filter(Boolean) as GuideArticle[];
+  }, [searchResults, articles]);
 
-  // Featured: first 4 articles (or saved articles if any)
-  const savedSlugs = progress.savedArticleSlugs;
-  const featured = useMemo(() => {
-    if (savedSlugs.length > 0) {
-      return articles.filter((a) => savedSlugs.includes(a.slug)).slice(0, 4);
+  // Group articles by phase
+  const articlesByPhase = useMemo(() => {
+    const map = new Map<string, GuideArticle[]>();
+    for (const phase of GUIDE_PHASES) {
+      map.set(phase.id, []);
     }
-    return articles.slice(0, 4);
-  }, [articles, savedSlugs]);
+    for (const a of articles) {
+      const phase = phaseForCategory(a.categoryId);
+      if (phase) {
+        map.get(phase.id)!.push(a);
+      }
+    }
+    return map;
+  }, [articles]);
 
-  // Group articles by category
+  // Group articles by category (for sub-grouping within phase)
   const byCategory = useMemo(() => {
     const map = new Map<string, GuideArticle[]>();
     for (const a of articles) {
@@ -105,20 +155,24 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
     return map;
   }, [articles]);
 
-  // Search result articles
-  const searchArticles = useMemo(() => {
-    if (!searchResults) return null;
-    return searchResults
-      .map((r) => articles.find((a) => a.slug === r.slug))
-      .filter(Boolean) as GuideArticle[];
-  }, [searchResults, articles]);
+  // Featured: saved articles or first 4
+  const featured = useMemo(() => {
+    if (savedSlugs.length > 0) {
+      return articles.filter((a) => savedSlugs.includes(a.slug)).slice(0, 4);
+    }
+    return articles.slice(0, 4);
+  }, [articles, savedSlugs]);
 
-  const hasContent = articles.length > 0 || testArticles.length > 0;
+  const hasContent = articles.length > 0;
+  const isSearching = searchArticles !== null;
+
+  // Active phase definition
+  const currentPhase = GUIDE_PHASES.find((p) => p.id === activePhase);
 
   return (
     <>
       <StackHeader title={t("guide.title")} backTo="/" />
-      <div className="screen" style={{ padding: "0 16px 24px" }}>
+      <div className="screen" ref={scrollRef} style={{ padding: "0 16px 24px" }}>
         {/* Draft preview banner */}
         {isPreview && (
           <div
@@ -144,14 +198,16 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
           </button>
         )}
 
-        {/* Search */}
+        {/* Search — always visible, global (independent of phase) */}
         {hasContent && (
-          <div style={{ marginBottom: 16 }}>
+          <div style={{ marginBottom: 12 }}>
             <div style={{ position: "relative" }}>
               <span className="ms" style={{ position: "absolute", left: 12, top: 10, fontSize: 20, color: "var(--muted)" }}>search</span>
               <input
                 type="search"
                 data-testid="guide-search"
+                enterKeyHint="search"
+                autoComplete="off"
                 placeholder={t("guide.searchPlaceholder")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -159,21 +215,60 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                   width: "100%", padding: "10px 12px 10px 40px", borderRadius: 12,
                   border: "1px solid var(--border)", background: "var(--surface)",
                   fontSize: 15, color: "var(--ink)", outline: "none",
-                  boxSizing: "border-box",
+                  boxSizing: "border-box", minHeight: 44,
                 }}
               />
+              {query && (
+                <button
+                  onClick={() => setQuery("")}
+                  aria-label="Clear search"
+                  style={{ position: "absolute", right: 8, top: 8, background: "none", border: "none", cursor: "pointer", padding: 4, minWidth: 44, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center" }}
+                >
+                  <span className="ms" style={{ fontSize: 20, color: "var(--muted)" }}>close</span>
+                </button>
+              )}
             </div>
           </div>
         )}
 
-        {/* Search results */}
-        {searchArticles !== null ? (
-          searchArticles.length > 0 ? (
+        {/* Phase tabs — sticky, always visible when not searching */}
+        {hasContent && !isSearching && (
+          <div
+            role="tablist"
+            data-testid="guide-phase-tabs"
+            style={{
+              display: "flex", gap: 4, marginBottom: 16, overflowX: "auto",
+              position: "sticky", top: 0, zIndex: 10,
+              background: "var(--bg)", padding: "8px 0 4px",
+              WebkitOverflowScrolling: "touch",
+            }}
+          >
+            <PhaseTab
+              active={activePhase === "all"}
+              onClick={() => setActivePhase("all")}
+              icon="apps"
+              label={t("guide.allPhases")}
+            />
+            {GUIDE_PHASES.map((phase) => (
+              <PhaseTab
+                key={phase.id}
+                active={activePhase === phase.id}
+                onClick={() => setActivePhase(phase.id)}
+                icon={phase.icon}
+                label={t(phase.labelKey as Parameters<typeof t>[0])}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Search results (global, across all phases) */}
+        {isSearching ? (
+          searchArticles!.length > 0 ? (
             <div data-testid="guide-search-results">
               <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>
-                {t("guide.searchResults")} ({searchArticles.length})
+                {t("guide.searchResults")} ({searchArticles!.length})
               </h2>
-              <ArticleList articles={searchArticles} slug={slug} lang={lang} />
+              <ArticleList articles={searchArticles!} slug={slug} lang={lang} />
             </div>
           ) : (
             <div className="state" style={{ paddingTop: 32 }} data-testid="guide-no-results">
@@ -199,55 +294,66 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
               </div>
             )}
 
-            {/* Featured */}
-            {featured.length > 0 && (
-              <div style={{ marginBottom: 24 }}>
-                <h2 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>
-                  {savedSlugs.length > 0 ? t("guide.saved") : t("guide.featured")}
-                </h2>
-                <ArticleList articles={featured} slug={slug} lang={lang} />
+            {/* Phase intro (when a specific phase is selected) */}
+            {currentPhase && (
+              <div style={{ marginBottom: 16, padding: "10px 14px", borderRadius: 8, background: "var(--surface)", fontSize: 13, lineHeight: 1.5, color: "var(--muted)" }}>
+                {lang === "pt" ? currentPhase.introPt : currentPhase.introEn}
               </div>
             )}
 
-            {/* Categories */}
-            {categories.length > 0 && (
-              <div data-testid="guide-categories">
-                {categories.map((cat) => {
-                  const catArticles = byCategory.get(cat.id) ?? [];
-                  if (catArticles.length === 0) return null;
+            {/* "All" view: saved + phases */}
+            {activePhase === "all" ? (
+              <>
+                {/* Saved */}
+                {featured.length > 0 && (
+                  <div style={{ marginBottom: 24 }}>
+                    <h2 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>
+                      {savedSlugs.length > 0 ? t("guide.saved") : t("guide.featured")}
+                    </h2>
+                    <ArticleList articles={featured} slug={slug} lang={lang} />
+                  </div>
+                )}
+                {/* All phases with sub-categories */}
+                {GUIDE_PHASES.map((phase) => {
+                  const phaseArts = articlesByPhase.get(phase.id) ?? [];
+                  if (phaseArts.length === 0) return null;
                   return (
-                    <div key={cat.id} style={{ marginBottom: 20 }}>
-                      <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
-                        {cat.name[lang] || cat.name.en}
+                    <div key={phase.id} style={{ marginBottom: 20 }} data-testid={`guide-phase-${phase.id}`}>
+                      <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6, color: "var(--accent)", display: "flex", alignItems: "center", gap: 6 }}>
+                        <span className="ms" style={{ fontSize: 18 }}>{phase.icon}</span>
+                        {t(phase.labelKey as Parameters<typeof t>[0])}
+                        <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>({phaseArts.length})</span>
                       </h2>
+                      <ArticleList articles={phaseArts.slice(0, 3)} slug={slug} lang={lang} />
+                      {phaseArts.length > 3 && (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          style={{ marginTop: 4, fontSize: 12 }}
+                          onClick={() => setActivePhase(phase.id)}
+                        >
+                          {lang === "pt" ? `Ver todos (${phaseArts.length})` : `See all (${phaseArts.length})`} →
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </>
+            ) : (
+              /* Specific phase: show all articles grouped by category */
+              <>
+                {currentPhase && currentPhase.categoryIds.map((catId) => {
+                  const catArticles = byCategory.get(catId) ?? [];
+                  if (catArticles.length === 0) return null;
+                  const cat = categories.find((c) => c.id === catId);
+                  return (
+                    <div key={catId} style={{ marginBottom: 20 }}>
+                      <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>
+                        {cat ? (cat.name[lang] || cat.name.en) : catId}
+                      </h3>
                       <ArticleList articles={catArticles} slug={slug} lang={lang} />
                     </div>
                   );
                 })}
-              </div>
-            )}
-
-            {/* Step 03 test articles fallback */}
-            {testArticles.length > 0 && articles.length === 0 && !loading && (
-              <>
-                <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 12 }}>{t("guide.explore")}</h2>
-                <div className="ob-options">
-                  {testArticles.map(([key, art]) => (
-                    <Link
-                      key={key}
-                      to={`/f/${slug}/guide/${key}`}
-                      className="opt"
-                      style={{ textDecoration: "none" }}
-                      data-testid={`guide-article-${key}`}
-                    >
-                      <span className="opt-ico"><span className="ms">article</span></span>
-                      <span className="opt-main">
-                        <span className="opt-title">{art.title[lang] ?? art.title.en}</span>
-                      </span>
-                      <span className="ms">chevron_right</span>
-                    </Link>
-                  ))}
-                </div>
               </>
             )}
 
@@ -263,6 +369,28 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
         )}
       </div>
     </>
+  );
+}
+
+/** Phase tab button — 44px min touch target, Material icon + label. */
+function PhaseTab({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: string; label: string }): JSX.Element {
+  return (
+    <button
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      style={{
+        display: "flex", alignItems: "center", gap: 4, padding: "6px 12px",
+        borderRadius: 20, border: active ? "2px solid var(--accent)" : "1px solid var(--border)",
+        background: active ? "var(--accent)" : "var(--surface)",
+        color: active ? "#fff" : "var(--ink)", fontSize: 13, fontWeight: 600,
+        cursor: "pointer", whiteSpace: "nowrap", minHeight: 44, flexShrink: 0,
+        transition: "all 0.15s ease",
+      }}
+    >
+      <span className="ms" style={{ fontSize: 16 }}>{icon}</span>
+      {label}
+    </button>
   );
 }
 
