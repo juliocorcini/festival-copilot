@@ -80,29 +80,11 @@ export function AirportCompare({ lang }: Props): JSX.Element {
               borderRadius: 12,
               padding: "12px 14px",
               borderLeft: `3px solid ${apt.color}`,
-              position: "relative",
             }}
           >
-            {apt.badge && (
-              <span
-                style={{
-                  position: "absolute",
-                  top: 8,
-                  right: 10,
-                  fontSize: 10,
-                  fontWeight: 700,
-                  color: apt.color,
-                  textTransform: "uppercase",
-                  letterSpacing: 0.5,
-                }}
-              >
-                {lang === "pt" ? apt.badge.pt : apt.badge.en}
-              </span>
-            )}
-
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
               <span className="ms" style={{ fontSize: 22, color: apt.color }}>{apt.icon}</span>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>
                   {lang === "pt" ? apt.namePt : apt.nameEn}
                 </div>
@@ -110,6 +92,22 @@ export function AirportCompare({ lang }: Props): JSX.Element {
                   {lang === "pt" ? apt.typePt : apt.typeEn}
                 </div>
               </div>
+              {apt.badge && (
+                <span
+                  style={{
+                    marginLeft: "auto",
+                    fontSize: 10,
+                    fontWeight: 700,
+                    color: apt.color,
+                    textTransform: "uppercase",
+                    letterSpacing: 0.5,
+                    whiteSpace: "nowrap",
+                    lineHeight: "22px",
+                  }}
+                >
+                  {lang === "pt" ? apt.badge.pt : apt.badge.en}
+                </span>
+              )}
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 3, paddingLeft: 30 }}>

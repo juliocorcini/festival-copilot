@@ -13,7 +13,8 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
-const DIST = join(import.meta.dirname, "..", "dist", "assets");
+// Allow override for testing (GUARD_DIST env var points to custom dist/assets).
+const DIST = process.env.GUARD_DIST || join(import.meta.dirname, "..", "dist", "assets");
 
 // Fail-closed: dist/assets must exist
 if (!existsSync(DIST)) {

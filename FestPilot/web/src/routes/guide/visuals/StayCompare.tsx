@@ -75,22 +75,11 @@ export function StayCompare({ lang }: Props): JSX.Element {
               borderRadius: 12,
               padding: "12px 14px",
               borderLeft: `3px solid ${opt.color}`,
-              position: "relative",
             }}
           >
-            {opt.badge && (
-              <span
-                style={{
-                  position: "absolute", top: 8, right: 10, fontSize: 10, fontWeight: 700,
-                  color: opt.color, textTransform: "uppercase", letterSpacing: 0.5,
-                }}
-              >
-                {lang === "pt" ? opt.badge.pt : opt.badge.en}
-              </span>
-            )}
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
               <span className="ms" style={{ fontSize: 22, color: opt.color }}>{opt.icon}</span>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "var(--ink)" }}>
                   {lang === "pt" ? opt.namePt : opt.nameEn}
                 </div>
@@ -98,6 +87,22 @@ export function StayCompare({ lang }: Props): JSX.Element {
                   {lang === "pt" ? opt.descPt : opt.descEn}
                 </div>
               </div>
+              {opt.badge && (
+                <span
+                  style={{
+                    marginLeft: "auto",
+                    fontSize: 10,
+                    fontWeight: 700,
+                    color: opt.color,
+                    textTransform: "uppercase",
+                    letterSpacing: 0.5,
+                    whiteSpace: "nowrap",
+                    lineHeight: "22px",
+                  }}
+                >
+                  {lang === "pt" ? opt.badge.pt : opt.badge.en}
+                </span>
+              )}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 3, paddingLeft: 30 }}>
               {opt.features.map((f, j) => {

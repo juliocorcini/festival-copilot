@@ -8,6 +8,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:deploy": "tsc --noEmit && VITE_API_URL=https://festpilot.trippilot.workers.dev vite build --mode deploy && node scripts/guard-prod-bundle.mjs",
+    "guard": "node scripts/guard-prod-bundle.mjs",
+    "deploy": "node scripts/deploy-web.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
