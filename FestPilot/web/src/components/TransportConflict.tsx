@@ -157,10 +157,19 @@ function timeToMs(hhmm: string, refDate: string): number | null {
   const h = parseInt(match[1], 10);
   const m = parseInt(match[2], 10);
   if (h < 0 || h > 23 || m < 0 || m > 59) return null;
-  const base = new Date(refDate);
+  // Append T00:00:00 so the date parses as LOCAL time, not UTC.
+  // (Date-only strings like "2027-05-01" are parsed as UTC midnight,
+  // but setHours operates in local time — causing a day mismatch in UTC−N zones.)
+  const base = new Date(refDate + "T00:00:00");
   base.setHours(h, m, 0, 0);
   if (h < 6) base.setDate(base.getDate() + 1);
   return base.getTime();
+}
+
+/** Format an ISO timestamp as HH:MM in the user's local timezone. */
+function formatLocalHHMM(iso: string): string {
+  const dt = new Date(iso);
+  return `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
 }
 
 function formatMinutes(ms: number): string {
@@ -241,7 +250,7 @@ export function LastShowConflictPanel({ referenceDate }: { referenceDate?: strin
             <p>⚠ {t("transport.ride.conflict").replace("{time}", formatMinutes(conflict.timeLostMs))}</p>
           )}
           <p className="row-sub">
-            {t("transport.ride.mustLeave")} {conflict.departureTime.substring(11, 16)}
+            {t("transport.ride.mustLeave")} {formatLocalHHMM(conflict.departureTime)}
           </p>
           {conflict.isSimulation && <p className="row-sub" style={{ fontStyle: "italic" }}>{t("transport.ride.simulation")}</p>}
         </div>

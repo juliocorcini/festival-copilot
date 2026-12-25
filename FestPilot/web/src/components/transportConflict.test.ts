@@ -22,15 +22,15 @@ import type { TravelMatrix } from "../domain/types";
 
 const MIN = 60_000;
 
-/** Build an absolute ms timestamp for a time on a reference day (2027-05-01).
- *  Hours < 6 roll into the next calendar day (madrugada). */
+/**
+ * Build an absolute ms timestamp for a BRT time on the festival night (2027-05-01).
+ * Hours < 6 are early morning of 2027-05-02 (madrugada).
+ * Uses explicit -03:00 offset so the result is timezone-agnostic (works in UTC CI). */
 function ms(hh: number, mm: number): number {
-  const d = new Date("2027-05-01T00:00:00-03:00");
-  if (hh < 6) {
-    d.setDate(d.getDate() + 1);
-  }
-  d.setHours(hh, mm, 0, 0);
-  return d.getTime();
+  const day = hh < 6 ? "2027-05-02" : "2027-05-01";
+  const h = String(hh).padStart(2, "0");
+  const m = String(mm).padStart(2, "0");
+  return new Date(`${day}T${h}:${m}:00-03:00`).getTime();
 }
 
 function slot(id: string, stageId: string | null, startMs: number, endMs: number): PlanSlot {

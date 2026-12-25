@@ -59,7 +59,7 @@ export function MetroDiagram({ route, lang }: Props): JSX.Element {
 
       {/* Link to official map */}
       <a
-        href="https://www.metro.sp.gov.br/pdf/mapa-da-rede-metro.pdf"
+        href="https://www.metro.sp.gov.br/sua-viagem/mapa-da-rede/"
         target="_blank"
         rel="noopener noreferrer"
         className="btn btn-ghost"

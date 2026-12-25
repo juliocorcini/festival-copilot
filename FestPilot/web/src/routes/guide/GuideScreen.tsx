@@ -23,7 +23,14 @@ import { useOnboarding } from "../../data/localStore";
 import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../domain/guide";
 import { useEditionProgress } from "../../data/companionStore";
 import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
-import { VISUAL_SLUGS, TemperatureTable, BrazilSchematicMap, MetroDiagram, PhraseCards, PackingChecklist, PlugDiagram, OfflineChecklist, WeatherOverview, PaymentMethods, TicketCompare, StepGuide, SafetyTips, ComfortCompare } from "./visuals";
+import {
+  VISUAL_SLUGS, TemperatureTable, BrazilSchematicMap, MetroDiagram,
+  PhraseCards, PackingChecklist, PlugDiagram, OfflineChecklist,
+  WeatherOverview, PaymentMethods, TicketCompare, StepGuide,
+  SafetyTips, ComfortCompare, EntryTimes, VisaCheck, PassCompare,
+  EsimSetup, AtmGuide, TransportCompare, AreaCompare, TentCompare,
+  CampingTips, NeighborhoodCards, GatheringHighlight,
+} from "./visuals";
 
 // ---------------------------------------------------------------------------
 // Step 03 backward compat: test-only articles behind localStorage flag
@@ -555,6 +562,17 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
               {articleSlug === "metro-app" && <StepGuide article="metro-app" lang={lang} />}
               {articleSlug === "luz-safety" && <SafetyTips lang={lang} />}
               {articleSlug === "comfort" && <ComfortCompare lang={lang} />}
+              {articleSlug === "last-entry" && <EntryTimes lang={lang} />}
+              {articleSlug === "visa" && <VisaCheck lang={lang} />}
+              {articleSlug === "passes" && <PassCompare lang={lang} />}
+              {articleSlug === "esim" && <EsimSetup lang={lang} />}
+              {articleSlug === "atm" && <AtmGuide lang={lang} />}
+              {articleSlug === "car" && <TransportCompare lang={lang} />}
+              {articleSlug === "hotel-area" && <AreaCompare lang={lang} />}
+              {articleSlug === "tent-package" && <TentCompare lang={lang} />}
+              {articleSlug === "pitch" && <CampingTips lang={lang} />}
+              {articleSlug === "sao-paulo" && <NeighborhoodCards lang={lang} />}
+              {articleSlug === "gathering" && <GatheringHighlight lang={lang} />}
             </div>
           )}
 
