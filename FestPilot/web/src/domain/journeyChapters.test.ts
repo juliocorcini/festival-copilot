@@ -121,6 +121,15 @@ describe("journeyChapters", () => {
     expect(published.length).toBe(52);
   });
 
+  it("routes editorial additions to the chronological chapter when supplied by the public catalog", () => {
+    expect(chapterForSlug("departure-checklist")?.id).toBe("exit");
+    expect(chapterForSlug("bracelet-delivery")?.id).toBe("prep");
+    expect(chapterForSlug("ticket-change-refund")?.id).toBe("prep");
+    expect(chapterForSlug("accessible-festival")?.id).toBe("festival");
+    expect(chapterForSlug("access-reentry")?.id).toBe("festival");
+    expect(chapterForSlug("sp-pinacoteca-luz")?.id).toBe("saopaulo");
+  });
+
   it("SAFETY_SLUGS are all assigned to chapters", () => {
     for (const s of SAFETY_SLUGS) {
       expect(ASSIGNED_SLUGS.has(s)).toBe(true);

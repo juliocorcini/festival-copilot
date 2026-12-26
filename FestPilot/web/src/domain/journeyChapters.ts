@@ -79,7 +79,7 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
     icon: "badge",
     color: "#8B6914",
     colorEnd: "#D4A843",
-    slugs: ["visa", "passes", "last-entry", "personalize", "esim", "cards", "atm", "plugs", "weather", "temperatures", "packing", "offline", "social"],
+    slugs: ["visa", "passes", "ticket-change-refund", "bracelet-delivery", "last-entry", "personalize", "esim", "cards", "atm", "plugs", "weather", "temperatures", "packing", "offline", "social"],
     categoryIds: ["tickets", "phone-money-power", "weather-packing"],
     illustrationSlot: "ch-prep-luggage",
     phaseId: "antes",
@@ -107,7 +107,7 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
     icon: "location_city",
     color: "#B71C1C",
     colorEnd: "#EF5350",
-    slugs: ["sao-paulo", "food", "dining", "phrases", "shopping"],
+    slugs: ["sao-paulo", "sp-rainy-day", "food", "dining", "sp-food-markets", "phrases", "sp-pinacoteca-luz", "shopping", "sp-art-nature", "sp-arrival-return"],
     categoryIds: ["s-o-paulo-food", "explore"],
     illustrationSlot: "ch-saopaulo-city",
     phaseId: "viagem",
@@ -155,7 +155,7 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
     icon: "celebration",
     color: "#F57F17",
     colorEnd: "#FFD54F",
-    slugs: ["allowed", "tabs", "pearls", "meals", "meetup", "help", "preparty", "day-one", "day-two"],
+    slugs: ["allowed", "accessible-festival", "access-reentry", "medication", "tabs", "pearls", "meals", "meetup", "help", "preparty", "day-one", "day-two"],
     categoryIds: ["gates-lockers-pearls", "music-friends", "practical"],
     illustrationSlot: "ch-festival-stage",
     phaseId: "durante",
@@ -169,7 +169,7 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
     icon: "luggage",
     color: "#5D4037",
     colorEnd: "#8D6E63",
-    slugs: [], // departure-checklist is a candidate, not yet published
+    slugs: ["departure-checklist"], // Only rendered when the public catalog contains this slug.
     categoryIds: [],
     illustrationSlot: "ch-exit-departure",
     phaseId: "explorar",
@@ -219,11 +219,14 @@ export const SAFETY_SLUGS: ReadonlySet<string> = new Set([
   "luz-safety",  // station safety
   "allowed",     // gate entry rules
   "last-entry",  // entry times
+  "accessible-festival",
+  "access-reentry",
+  "medication",
 ]);
 
 /** Entry requirement slugs — always visible, cannot be "completed". */
 export const ENTRY_REQUIREMENT_SLUGS: ReadonlySet<string> = new Set([
-  "passes", "visa", "personalize", "esim", "cards",
+  "passes", "visa", "personalize", "esim", "cards", "ticket-change-refund", "bracelet-delivery",
 ]);
 
 /**

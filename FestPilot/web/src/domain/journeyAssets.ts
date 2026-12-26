@@ -192,8 +192,8 @@ export const CONTEXTUAL_ASSETS: Record<string, ContextualAsset> = {
   },
 
   // ── Pending integration (JULIO-APPROVED-RELEASE, 26 Dec) ─────
-  // Assets below await coordinated release with Main. Do not publish independently.
-  // "accessible-festival": { file: "festival-accessibility.webp", ... } // draft only
+  // Asset metadata does not publish content. Render only from the public catalog.
+  "accessible-festival": { file: "festival-accessibility.webp", altPt: "Acessibilidade e assistência no festival", altEn: "Accessibility and assistance at the festival", informative: true },
   // These assets are only visible when the Brazil 2027 catalog contains the published article.
   "bracelet-delivery": {
     file: "bracelet-delivery.webp",
@@ -207,8 +207,10 @@ export const CONTEXTUAL_ASSETS: Record<string, ContextualAsset> = {
     altEn: "Illustration of medication and documents for the festival",
     informative: true,
   },
-  // "ticket-change-refund": { file: "tickets-bracelet.webp", ... }
-  // "access-reentry": { file: "festival-entry.webp", ... }
+  "ticket-change-refund": { file: "tickets-bracelet.webp", altPt: "Pulseira e documentos do festival", altEn: "Festival wristband and documents", informative: true },
+  "access-reentry": { file: "festival-entry.webp", altPt: "Entrada e controle de acesso do festival", altEn: "Festival entry and access control", informative: true },
+  "sp-pinacoteca-luz": { file: "sp-culture.webp", altPt: "Pinacoteca e Parque da Luz, São Paulo", altEn: "Pinacoteca and Luz Park, São Paulo", informative: true },
+  "sp-arrival-return": { file: "sp-bridge.webp", altPt: "Ponte Estaiada, São Paulo", altEn: "Cable-stayed bridge, São Paulo", informative: true },
   // "hotel-neighborhood": { file: TBD (Global Journey context), ... }
   // Slug aliases for existing images:
   //   shuttle-coach → shuttle, tent-packages → camp-arrival,
