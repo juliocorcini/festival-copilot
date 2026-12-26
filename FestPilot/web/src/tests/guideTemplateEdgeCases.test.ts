@@ -232,14 +232,16 @@ describe("Unicode and bilingual encoding", () => {
 
 // ═══════════════════════════════════════════════════════════════
 // 5. Edition Isolation (API-level)
-//    Requires a running local API on :8787. Skipped in CI (no server).
-//    Run locally: FP_API_TEST=1 npx vitest run guideTemplateEdgeCases
+//    Requires a running local API. Skipped unless FP_API_BASE_URL is set.
+//    Run: FP_API_BASE_URL=http://127.0.0.1:8787 npx vitest run guideTemplateEdgeCases
+//    Or via: npm run test:integration (web workspace)
 // ═══════════════════════════════════════════════════════════════
 
-const apiDescribe = process.env.FP_API_TEST ? describe : describe.skip;
+const API_BASE = process.env.FP_API_BASE_URL;
+const apiDescribe = API_BASE ? describe : describe.skip;
 
 apiDescribe("Edition isolation (API)", () => {
-  const API = "http://127.0.0.1:8787/api/guides";
+  const API = `${API_BASE}/api/guides`;
 
   it("BR2027 and Belgium return different article sets", async () => {
     const [br, be] = await Promise.all([
@@ -300,7 +302,7 @@ apiDescribe("Edition isolation (API)", () => {
 // ═══════════════════════════════════════════════════════════════
 
 apiDescribe("CAS concurrency (expectedRevision)", () => {
-  const API = "http://127.0.0.1:8787/api/guides";
+  const API = `${API_BASE}/api/guides`;
 
   it("public catalog does NOT expose revision (admin-only field)", async () => {
     const res = await fetch(`${API}/tomorrowland-brasil-2027`);
