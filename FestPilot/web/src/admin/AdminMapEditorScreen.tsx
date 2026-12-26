@@ -54,6 +54,8 @@ export function AdminMapEditorScreen(): JSX.Element {
   const [controls, setControls] = useState<ControlPoint[]>([]);
   const [stages, setStages] = useState<EditStage[]>([]);
   const [mode, setMode] = useState<ClickMode>({ kind: "idle" });
+  const [dragging, setDragging] = useState<{ kind: "control"; id: string } | { kind: "stage"; name: string } | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -152,11 +154,25 @@ export function AdminMapEditorScreen(): JSX.Element {
 
   const placedStages = useMemo(() => stages.filter((s) => s.lng !== null && s.lat !== null), [stages]);
 
+  /** Convert a pointer/mouse event's client coords into SVG viewBox coords. */
+  function toSvg(e: { clientX: number; clientY: number; currentTarget?: EventTarget | null }): [number, number] | null {
+    if (!canvas) return null;
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    return [
+      ((e.clientX - rect.left) / rect.width) * canvas.width,
+      ((e.clientY - rect.top) / rect.height) * canvas.height,
+    ];
+  }
+
   function onCanvasClick(e: React.MouseEvent<SVGSVGElement>): void {
+    // Suppress click after a drag — the pointerUp already committed the position.
+    if (dragging) return;
     if (!canvas || mode.kind === "idle") return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
-    const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+    const pt = toSvg(e);
+    if (!pt) return;
+    const [x, y] = pt;
     if (mode.kind === "control") {
       setControls((cs) => [...cs, { id: newId(), x: round(x, 1), y: round(y, 1), lng: null, lat: null }]);
       setBanner({ tone: "info", icon: "place", message: "Control point dropped — type its real lng/lat." });
@@ -179,6 +195,45 @@ export function AdminMapEditorScreen(): JSX.Element {
       const name = mode.name;
       setStages((ss) => ss.map((s) => (s.name === name ? { ...s, iconLng: round(geo[0], 7), iconLat: round(geo[1], 7) } : s)));
       setBanner({ tone: "ok", icon: "check", message: `Icon for "${name}" positioned.` });
+    }
+  }
+
+  function onDragStart(target: { kind: "control"; id: string } | { kind: "stage"; name: string }, e: React.PointerEvent): void {
+    e.stopPropagation();
+    e.preventDefault();
+    // Pointer capture ensures move/up fire even if the cursor leaves the element.
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    setDragging(target);
+  }
+
+  function onDragMove(e: React.PointerEvent<SVGSVGElement>): void {
+    if (!dragging || !canvas) return;
+    const pt = toSvg(e);
+    if (!pt) return;
+    const [x, y] = pt;
+    if (dragging.kind === "control") {
+      const id = dragging.id;
+      setControls((cs) => cs.map((c) => (c.id === id ? { ...c, x: round(x, 1), y: round(y, 1) } : c)));
+    } else if (dragging.kind === "stage" && affine) {
+      const geo = svgToGeo(affine, x, y);
+      if (!geo) return;
+      const name = dragging.name;
+      setStages((ss) => ss.map((s) => (s.name === name ? { ...s, lng: round(geo[0], 7), lat: round(geo[1], 7) } : s)));
+    }
+  }
+
+  function onDragEnd(e: React.PointerEvent): void {
+    if (dragging) {
+      (e.target as Element).releasePointerCapture?.(e.pointerId);
+      setDragging(null);
+    }
+  }
+
+  /** Handle browser-initiated pointer cancellation (e.g. system gesture takes over). */
+  function onDragCancel(e: React.PointerEvent): void {
+    if (dragging) {
+      (e.target as Element).releasePointerCapture?.(e.pointerId);
+      setDragging(null);
     }
   }
 
@@ -314,15 +369,25 @@ export function AdminMapEditorScreen(): JSX.Element {
             </div>
             {baseNightUrl && canvas ? (
               <svg
-                className="map-editor-svg"
+                ref={svgRef}
+                className={`map-editor-svg${dragging ? " dragging" : ""}`}
                 viewBox={`0 0 ${canvas.width} ${canvas.height}`}
                 onClick={onCanvasClick}
+                onPointerMove={onDragMove}
+                onPointerUp={onDragEnd}
+                onPointerLeave={onDragEnd}
+                onPointerCancel={onDragCancel}
                 role="img"
                 aria-label="map canvas"
               >
                 <image href={baseNightUrl} x={0} y={0} width={canvas.width} height={canvas.height} />
                 {controls.map((c) => (
-                  <g key={c.id} className="map-cp">
+                  <g
+                    key={c.id}
+                    className={`map-cp${dragging?.kind === "control" && dragging.id === c.id ? " dragging" : ""}`}
+                    style={{ cursor: mode.kind === "idle" ? "grab" : undefined, ...(mode.kind === "idle" ? { touchAction: "none" } : {}) }}
+                    onPointerDown={(e) => mode.kind === "idle" && onDragStart({ kind: "control", id: c.id }, e)}
+                  >
                     <circle cx={c.x} cy={c.y} r={Math.max(6, canvas.width / 110)} />
                     <line x1={c.x - 14} y1={c.y} x2={c.x + 14} y2={c.y} />
                     <line x1={c.x} y1={c.y - 14} x2={c.x} y2={c.y + 14} />
@@ -348,7 +413,11 @@ export function AdminMapEditorScreen(): JSX.Element {
                               className="map-editor-stage-icon"
                             />
                           )}
-                          <g className={`map-pin${(mode.kind === "stage" || mode.kind === "stage-icon") && mode.name === s.name ? " on" : ""}`}>
+                          <g
+                            className={`map-pin${(mode.kind === "stage" || mode.kind === "stage-icon") && mode.name === s.name ? " on" : ""}${dragging?.kind === "stage" && dragging.name === s.name ? " dragging" : ""}`}
+                            style={{ cursor: mode.kind === "idle" ? "grab" : undefined, ...(mode.kind === "idle" ? { touchAction: "none" } : {}) }}
+                            onPointerDown={(e) => mode.kind === "idle" && onDragStart({ kind: "stage", name: s.name }, e)}
+                          >
                             <circle cx={px} cy={py} r={r} />
                             <text x={px} y={py - r - 4} textAnchor="middle">
                               {s.name}
