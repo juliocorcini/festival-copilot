@@ -48,10 +48,11 @@ type MockArticle = {
 };
 
 let mockCatalog: { articles: MockArticle[]; edition: string } | null = null;
+let mockCatalogLoading = false;
 vi.mock("../data/useGuide", () => ({
   useGuide: (_slug: string) => ({
     catalog: mockCatalog,
-    loading: false,
+    loading: mockCatalogLoading,
     error: null,
     isPreview: false,
     isOffline: false,
@@ -129,6 +130,7 @@ function renderSection(editionSlug = "tomorrowland-brasil-2027") {
 beforeEach(() => {
   mockProgress = { savedArticleSlugs: [] };
   mockCatalog = null;
+  mockCatalogLoading = false;
   mockNavigate.mockClear();
   localStorage.clear();
 });
@@ -164,6 +166,33 @@ describe("SavedArticlesSection", () => {
       // But no visible article items (catalog is null → none resolve)
       const items = container.querySelectorAll(".saved-article-item");
       expect(items.length).toBe(0);
+    });
+  });
+
+  describe("loading state", () => {
+    it("shows skeleton placeholders while catalog is loading", () => {
+      mockCatalog = null;
+      mockCatalogLoading = true;
+      mockProgress = { savedArticleSlugs: ["a", "b", "c"] };
+
+      const { container } = renderSection();
+      const section = container.querySelector(".saved-articles-loading");
+      expect(section).toBeTruthy();
+      expect(section!.getAttribute("aria-busy")).toBe("true");
+      // Shows skeleton divs (up to 3)
+      const skeletons = section!.querySelectorAll("div[style*='height: 44px']") as NodeListOf<HTMLElement>;
+      expect(skeletons.length).toBeGreaterThanOrEqual(1);
+      expect(skeletons.length).toBeLessThanOrEqual(3);
+    });
+
+    it("does not show loading state when catalog is ready", () => {
+      mockCatalog = { articles: [makeArticle("a")], edition: "tomorrowland-brasil-2027" };
+      mockCatalogLoading = false;
+      mockProgress = { savedArticleSlugs: ["a"] };
+
+      const { container } = renderSection();
+      const loading = container.querySelector(".saved-articles-loading");
+      expect(loading).toBeNull();
     });
   });
 

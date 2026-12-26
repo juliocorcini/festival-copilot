@@ -50,7 +50,7 @@ export function SavedArticlesSection({ editionSlug }: SavedArticlesSectionProps)
   const t = useT();
   const locale = useLocale();
   const { progress } = useEditionProgress(`guide:${editionSlug}`);
-  const { catalog } = useGuide(editionSlug);
+  const { catalog, loading: catalogLoading } = useGuide(editionSlug);
 
   const savedSlugs = progress.savedArticleSlugs;
 
@@ -105,6 +105,30 @@ export function SavedArticlesSection({ editionSlug }: SavedArticlesSectionProps)
         <p style={{ margin: 0, fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>
           {t("savedArticles.empty")}
         </p>
+      </section>
+    );
+  }
+
+  // Catalog still loading — show minimal skeleton with count hint
+  if (catalogLoading && articles.length === 0) {
+    return (
+      <section className="card saved-articles-section saved-articles-loading" aria-label={t("savedArticles.title")} aria-busy="true">
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+          <span className="ms" aria-hidden="true" style={{ fontSize: 20, color: "var(--accent)" }}>bookmark</span>
+          <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "var(--ink)" }}>{t("savedArticles.title")}</h3>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          {savedSlugs.slice(0, 3).map((_, i) => (
+            <div
+              key={i}
+              style={{
+                height: 44, borderRadius: 8,
+                background: "var(--glass)", border: "1px solid var(--border)",
+                animation: "pulse 1.5s ease-in-out infinite",
+              }}
+            />
+          ))}
+        </div>
       </section>
     );
   }
