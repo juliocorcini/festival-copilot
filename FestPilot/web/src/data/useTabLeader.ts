@@ -1,17 +1,23 @@
 /**
- * Tab leader election via BroadcastChannel — only the leader tab polls the server.
+ * Scoped, visibility-aware tab leader election via BroadcastChannel.
  *
- * Protocol:
- * 1. Each tab claims leadership by broadcasting a heartbeat.
- * 2. If a newer heartbeat arrives, the tab yields leadership.
- * 3. If the leader tab closes (no heartbeat within 2× interval), another tab claims.
+ * Purpose: When multiple tabs poll the same resource (groupId + hook),
+ * only the leader tab actually fires setInterval. This reduces D1 reads
+ * when users have multiple tabs of the same group open.
  *
- * Fallback: if BroadcastChannel is unavailable (Safari <15.4, Workers),
- * every tab acts as leader (safe — just no dedup).
+ * Security constraints:
+ * - Channel is scoped by `scopeKey` (groupId + hook name) — tabs polling
+ *   different groups or different resources never interfere.
+ * - ONLY visible tabs can be leaders. A hidden tab immediately yields.
+ * - NO DATA is shared over the channel — only "I'm alive" heartbeats.
+ *   Each tab fetches its own data when it becomes leader.
+ * - GPS coordinates, tokens, and user data never cross the channel.
+ *
+ * Fallback: if BroadcastChannel is unavailable, every visible tab polls
+ * (safe — just no dedup).
  */
 import { useEffect, useRef, useState } from "react";
 
-const CHANNEL_NAME = "fp-tab-leader";
 const HEARTBEAT_MS = 5_000;
 const TIMEOUT_MS = HEARTBEAT_MS * 2.5;
 
@@ -21,13 +27,23 @@ function getTabId(): string {
   return tabId;
 }
 
-export function useTabLeader(): boolean {
+/**
+ * @param scopeKey Unique key scoping the leader election.
+ *   Convention: `fp-leader-{hookName}-{groupId}`.
+ *   Pass empty string or undefined to disable (returns true = always poll).
+ */
+export function useTabLeader(scopeKey?: string): boolean {
   const [isLeader, setIsLeader] = useState(true);
   const channelRef = useRef<BroadcastChannel | null>(null);
-  const lastLeaderHeartbeat = useRef(0);
+  const lastLeaderTs = useRef(0);
   const currentLeader = useRef<string>(getTabId());
 
   useEffect(() => {
+    if (!scopeKey) {
+      setIsLeader(true);
+      return;
+    }
+
     if (typeof BroadcastChannel === "undefined") {
       setIsLeader(true);
       return;
@@ -36,52 +52,90 @@ export function useTabLeader(): boolean {
     const myId = getTabId();
     let channel: BroadcastChannel;
     try {
-      channel = new BroadcastChannel(CHANNEL_NAME);
+      channel = new BroadcastChannel(scopeKey);
     } catch {
       setIsLeader(true);
       return;
     }
     channelRef.current = channel;
 
+    const isVisible = (): boolean => document.visibilityState === "visible";
+
     const claim = (): void => {
+      if (!isVisible()) return;
       currentLeader.current = myId;
-      lastLeaderHeartbeat.current = Date.now();
+      lastLeaderTs.current = Date.now();
       setIsLeader(true);
-      try { channel.postMessage({ type: "heartbeat", tabId: myId, ts: Date.now() }); } catch {}
+      try { channel.postMessage({ type: "hb", id: myId, ts: Date.now() }); } catch {}
     };
 
-    channel.onmessage = (ev: MessageEvent) => {
-      const data = ev.data as { type?: string; tabId?: string; ts?: number } | undefined;
-      if (!data || data.type !== "heartbeat") return;
-      if (data.tabId === myId) return;
-
-      const theirTs = data.ts ?? 0;
-      if (data.tabId && theirTs >= lastLeaderHeartbeat.current) {
-        currentLeader.current = data.tabId;
-        lastLeaderHeartbeat.current = theirTs;
+    const yield_ = (): void => {
+      if (currentLeader.current === myId) {
+        currentLeader.current = "";
         setIsLeader(false);
+        try { channel.postMessage({ type: "yield", id: myId }); } catch {}
       }
     };
 
-    claim();
+    channel.onmessage = (ev: MessageEvent) => {
+      const data = ev.data as { type?: string; id?: string; ts?: number } | undefined;
+      if (!data) return;
 
-    const heartbeatId = setInterval(() => {
-      if (currentLeader.current === myId) {
-        try { channel.postMessage({ type: "heartbeat", tabId: myId, ts: Date.now() }); } catch {}
-        lastLeaderHeartbeat.current = Date.now();
-      } else {
-        if (Date.now() - lastLeaderHeartbeat.current > TIMEOUT_MS) {
+      if (data.type === "yield" && data.id === currentLeader.current) {
+        lastLeaderTs.current = 0;
+        if (isVisible()) claim();
+        return;
+      }
+
+      if (data.type === "hb" && data.id !== myId) {
+        const theirTs = data.ts ?? 0;
+        if (theirTs >= lastLeaderTs.current) {
+          currentLeader.current = data.id!;
+          lastLeaderTs.current = theirTs;
+          setIsLeader(false);
+        }
+      }
+    };
+
+    const onVisibility = (): void => {
+      if (isVisible()) {
+        if (!currentLeader.current || Date.now() - lastLeaderTs.current > TIMEOUT_MS) {
           claim();
         }
+      } else {
+        yield_();
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+
+    if (isVisible()) {
+      claim();
+    } else {
+      setIsLeader(false);
+    }
+
+    const heartbeatId = setInterval(() => {
+      if (!isVisible()) {
+        yield_();
+        return;
+      }
+      if (currentLeader.current === myId) {
+        try { channel.postMessage({ type: "hb", id: myId, ts: Date.now() }); } catch {}
+        lastLeaderTs.current = Date.now();
+      } else if (Date.now() - lastLeaderTs.current > TIMEOUT_MS) {
+        claim();
       }
     }, HEARTBEAT_MS);
 
     return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
       clearInterval(heartbeatId);
+      try { channel.postMessage({ type: "yield", id: myId }); } catch {}
       try { channel.close(); } catch {}
       channelRef.current = null;
     };
-  }, []);
+  }, [scopeKey]);
 
   return isLeader;
 }

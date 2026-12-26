@@ -64,8 +64,9 @@ export function useMeetingPoints(groupId: string | undefined): MeetingPointsStat
     };
   }, [groupId, reload]);
 
-  // Slow tick — only when visible + leader.
-  const isLeader = useTabLeader();
+  // Slow tick — only when visible + scoped leader for this group.
+  const pointsScope = groupId ? `fp-leader-points-${groupId}` : undefined;
+  const isLeader = useTabLeader(pointsScope);
   useVisibilityInterval(reload, POINTS_TICK_MS, !!groupId && isLeader);
 
   useGroupLive(groupId, reload);
@@ -134,7 +135,8 @@ export function useMeetingPoint(groupId: string | undefined, mpId: string | unde
     };
   }, [groupId, mpId, reload]);
 
-  const mpLeader = useTabLeader();
+  const mpScope = groupId && mpId ? `fp-leader-mp-${groupId}-${mpId}` : undefined;
+  const mpLeader = useTabLeader(mpScope);
   useVisibilityInterval(reload, POINTS_TICK_MS, !!groupId && !!mpId && mpLeader);
   useGroupLive(groupId, reload);
 
@@ -199,7 +201,8 @@ export function useSafety(groupId: string | undefined): SafetyState {
   }, [groupId, reload]);
 
   // Safety is urgent but still benefits from visibility-aware dedup.
-  const safetyLeader = useTabLeader();
+  const safetyScope = groupId ? `fp-leader-safety-${groupId}` : undefined;
+  const safetyLeader = useTabLeader(safetyScope);
   useVisibilityInterval(reload, SAFETY_TICK_MS, !!groupId && safetyLeader);
 
   useGroupLive(groupId, reload);

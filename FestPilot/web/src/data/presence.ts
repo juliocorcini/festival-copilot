@@ -69,8 +69,9 @@ export function useGroupPresence(groupId: string | undefined): GroupPresenceStat
     };
   }, [groupId, reload]);
 
-  // Slow tick — only ticks when tab is visible AND this tab is the leader.
-  const isLeader = useTabLeader();
+  // Slow tick — only ticks when tab is visible AND this tab is the scoped leader.
+  const leaderScope = groupId ? `fp-leader-presence-${groupId}` : undefined;
+  const isLeader = useTabLeader(leaderScope);
   useVisibilityInterval(reload, ROSTER_TICK_MS, !!groupId && isLeader);
 
   useGroupLive(groupId, reload);

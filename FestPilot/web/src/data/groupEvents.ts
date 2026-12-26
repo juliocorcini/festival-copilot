@@ -65,8 +65,9 @@ export function useGroupEvents(groupId: string | undefined): GroupEventsState {
     };
   }, [groupId, reload]);
 
-  // Slow tick — only when visible + leader.
-  const isLeader = useTabLeader();
+  // Slow tick — only when visible + scoped leader for this group.
+  const leaderScope = groupId ? `fp-leader-events-${groupId}` : undefined;
+  const isLeader = useTabLeader(leaderScope);
   useVisibilityInterval(reload, EVENTS_TICK_MS, !!groupId && isLeader);
 
   useGroupLive(groupId, reload);
