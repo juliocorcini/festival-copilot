@@ -6,11 +6,13 @@ import { mkdir } from "node:fs/promises";
 const base = process.env.FP_TRANSIT_PREVIEW_URL;
 assert(base && ["localhost", "127.0.0.1"].includes(new URL(base).hostname), "Set FP_TRANSIT_PREVIEW_URL to loopback preview");
 const edition = "tomorrowland-brasil-2027";
-const slugs = ["gru-paulista", "luz-transfer", "cgh-rail"];
+const slugs = ["gru-paulista", "luz-transfer", "cgh-rail", "metro-app", "luz-safety"];
 const titles = [
   { en: "From GRU to Paulista Avenue", pt: "Do GRU à Avenida Paulista" },
   { en: "Luz Station connections", pt: "Conexões na Estação da Luz" },
-  { en: "Rail from Congonhas", pt: "Trem desde Congonhas" }
+  { en: "Rail from Congonhas", pt: "Trem desde Congonhas" },
+  { en: "Metro network map and apps", pt: "Mapa da rede e aplicativos" },
+  { en: "Safety at Luz", pt: "Segurança na Luz" }
 ];
 const catalog = {
   edition, revision: 1, categories: [{ id: "from-the-airport", name: { en: "Transport", pt: "Transporte" } }], sources: {},
@@ -37,14 +39,24 @@ try {
     const page = await context.newPage();
     for (const slug of slugs) {
       await page.goto(base + "/f/" + edition + "/guide/" + slug);
-      const visual = page.getByTestId(slug === "cgh-rail" ? "guide-visual-cgh-rail" : "guide-visual-metro");
+      const visual = page.getByTestId(slug === "gru-paulista" || slug === "luz-transfer" ? "guide-visual-metro" : "guide-visual-" + slug);
       await visual.waitFor({ state: "visible", timeout: 15000 });
       const text = await visual.innerText();
       const mandatory = slug === "gru-paulista"
         ? ["Aeroporto–Guarulhos", "Palmeiras–Barra Funda", "Luz", "Vila Sônia", "Paulista–Pernambucanas", "República", "Trianon-Masp", lang === "pt" ? "Permaneça" : "Stay on the same train"]
-        : slug === "luz-transfer" ? [lang === "pt" ? "Estação da Luz" : "Luz Station", "Vila Sônia", "Jabaquara", "Sé"] 
+        : slug === "luz-transfer" ? [lang === "pt" ? "Estação da Luz" : "Luz Station", "Vila Sônia", "Jabaquara", "Sé"]
+        : slug === "metro-app" ? ["Google Play", "App Store", "Trivia", "Uber/99", lang === "pt" ? "Mapa oficial completo" : "Full official network map", lang === "pt" ? "ampliar, deslocar e salvar" : "zoom, pan and save"]
+        : slug === "luz-safety" ? ["Uber/99", "Santa Ifigênia", lang === "pt" ? "Dentro da Estação da Luz" : "Inside Luz Station", lang === "pt" ? "atenção normal" : "normally aware"]
         : ["Aeroporto de Congonhas", "Morumbi", "Osasco", "Berrini", "Pinheiros", "Campo Belo", "Santa Cruz", "Tucuruvi", "Chácara Klabin", "Vila Madalena", "Trianon-Masp", lang === "pt" ? "Horário experimental da Linha 17 Ouro" : "Line 17 Gold trial operating hours", "2027"];
       for (const needle of mandatory) assert(text.includes(needle), slug + " missing " + needle);
+      if (slug === "metro-app") {
+        const link = page.getByTestId("metro-map-pdf");
+        assert.equal(await link.getAttribute("href"), "https://www.metro.sp.gov.br/wp-content/uploads/2026/07/mapa-da-rede.pdf");
+        assert.equal(await link.getAttribute("target"), "_blank");
+        assert.equal(await visual.locator('a[href*="play.google.com"]').count(), 2);
+        assert.equal(await visual.locator('a[href*="apps.apple.com"]').count(), 2);
+      }
+      if (slug === "luz-safety") assert(!/last set|último show|festival shuttle/i.test(text));
       assert(await visual.evaluate(el => el.scrollWidth <= el.clientWidth + 1), slug + " visual overflows at " + width);
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), slug + " page overflows at " + width);
       await visual.screenshot({ path: shots + "/" + slug + "-" + lang + "-" + width + ".png" });

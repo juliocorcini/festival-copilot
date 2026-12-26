@@ -12,7 +12,7 @@ export interface RailLeg {
 }
 
 export const LINES = {
-  express: { line: { pt: "Expresso Aeroporto (CPTM)", en: "Airport Express (CPTM)" }, color: "#006633" },
+  express: { line: { pt: "Expresso Aeroporto (Trivia)", en: "Airport Express (Trivia)" }, color: "#006633" },
   l1: { line: { pt: "Linha 1 Azul", en: "Line 1 Blue" }, color: "#0455a1" },
   l2: { line: { pt: "Linha 2 Verde", en: "Line 2 Green" }, color: "#008060" },
   l4: { line: { pt: "Linha 4 Amarela", en: "Line 4 Yellow" }, color: "#e0b600" },
@@ -51,6 +51,6 @@ export function TransitNotice({ lang, pt, en }: { lang: TransitLang; pt: string;
 
 export function TransitSource({ lang, href = "https://www.metro.sp.gov.br/sua-viagem/mapa-da-rede/", label }: { lang: TransitLang; href?: string; label?: BilingualText }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" className="btn btn-ghost" style={{ width: "100%", minHeight: 44, display: "flex", justifyContent: "center", alignItems: "center", gap: 5, marginTop: 10, textDecoration: "none", whiteSpace: "normal", textAlign: "center", fontSize: 12, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 10, boxSizing: "border-box", color: "var(--ink)" }}>
-    <span aria-hidden="true" className="ms">map</span>{label?.[lang] ?? (lang === "pt" ? "Mapa oficial do Metrô/CPTM" : "Official Metro/CPTM map")} <span aria-hidden="true">↗</span>
+    <span aria-hidden="true" className="ms">map</span>{label?.[lang] ?? (lang === "pt" ? "Mapa oficial da rede de metrô e trens" : "Official metro and rail network map")} <span aria-hidden="true">↗</span>
   </a>;
 }

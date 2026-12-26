@@ -17,7 +17,7 @@ export function MetroDiagram({ route, lang }: { route: RouteType; lang: TransitL
   return <div className="guide-visual metro-diagram" data-testid="guide-visual-metro">
     {route === "gru-paulista" ? <>
       <h3 style={{ fontSize: 16, margin: "0 0 6px" }}>{pt ? "GRU → Avenida Paulista" : "GRU → Paulista Avenue"}</h3>
-      <TransitNotice lang={lang} pt="No aeroporto, siga o traslado gratuito até a estação Aeroporto–Guarulhos (CPTM), próxima ao Terminal 1. A estação não fica dentro dos terminais." en="At the airport, take the free shuttle to Aeroporto–Guarulhos CPTM station, near Terminal 1. The station is not inside the terminals." />
+      <TransitNotice lang={lang} pt="No aeroporto, siga o traslado gratuito até a estação Aeroporto–Guarulhos, próxima ao Terminal 1. A estação não fica dentro dos terminais." en="At the airport, take the free shuttle to Aeroporto–Guarulhos railway station, near Terminal 1. The station is not inside the terminals." />
       <RailLegs legs={[GRU_TO_LUZ, LUZ_TO_PAULISTA]} lang={lang} />
       <section style={{ marginTop: 13 }}>
         <h4 style={{ fontSize: 14, margin: "0 0 5px" }}>{pt ? "Opcional: MASP / Trianon" : "Optional: MASP / Trianon"}</h4>
@@ -34,6 +34,7 @@ export function MetroDiagram({ route, lang }: { route: RouteType; lang: TransitL
       <TransitNotice lang={lang} pt="Para outros destinos, confira a placa da estação e o mapa oficial. Se for sair para a rua, confira a saída do seu destino." en="For other destinations, check the station signs and official map. If leaving the network, check which exit serves your destination." />
     </> : <TransitNotice lang={lang} pt="Consulte o mapa oficial para planejar o trajeto." en="Check the official map to plan your route." />}
     <TransitSource lang={lang} />
+    <TransitSource lang={lang} href="https://www.triviatrens.com.br/linhas" label={{ pt: "Confira o Expresso Aeroporto (Trivia)", en: "Check Airport Express service (Trivia)" }} />
     <p style={{ fontSize: 11, color: "var(--muted)", marginTop: 8, lineHeight: 1.4, textAlign: "center" }}>{pt ? "Rota esquemática, sem escala. Horários e serviço podem mudar; confirme antes de viajar." : "Schematic route, not to scale. Service and schedules may change; confirm before travelling."}</p>
   </div>;
 }
