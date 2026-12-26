@@ -25,6 +25,7 @@ import {
   patchFragment,
   appendFragment,
   rollbackAppendedFragment,
+  insertEvidence,
   setArticleStatus,
   updateArticleRevision,
   type ArticleRevisionPatch,
@@ -806,6 +807,47 @@ admin.post("/guides/:editionSlug/articles/:articleSlug/:operation", async (c) =>
     return c.json({ error: "revision conflict", expectedRevision }, 409);
   }
   return c.json({ article: result.article });
+});
+
+// ---------------------------------------------------------------------------
+// Evidence — INSERT-only endpoint for adding source references to an edition.
+// Never overwrites or replaces existing evidence records.
+// ---------------------------------------------------------------------------
+
+/** Max body bytes for a single evidence insert. */
+const MAX_EVIDENCE_BODY_BYTES = 10_000;
+
+admin.post("/guides/:editionSlug/evidence", async (c) => {
+  const bounded = await readBoundedBody(c.req.raw, MAX_EVIDENCE_BODY_BYTES);
+  if (!bounded.ok) return c.json({ error: "request body too large" }, 413);
+  const body = (() => { try { return JSON.parse(bounded.body) as Record<string, unknown>; } catch { return null; } })();
+  if (!body || Array.isArray(body)) return c.json({ error: "invalid JSON body" }, 400);
+
+  const allowed = new Set(["id", "url", "titleEn", "titlePt", "publisher", "checkedAtUtc", "validUntil"]);
+  if (Object.keys(body).some((k) => !allowed.has(k))) return c.json({ error: "unknown field" }, 400);
+  if (typeof body.id !== "string" || typeof body.url !== "string") {
+    return c.json({ error: "id (string) and url (HTTPS string) are required" }, 400);
+  }
+
+  const result = await insertEvidence(c.env.DB, c.req.param("editionSlug"), {
+    id: body.id,
+    url: body.url,
+    titleEn: (body.titleEn as string | null | undefined) ?? null,
+    titlePt: (body.titlePt as string | null | undefined) ?? null,
+    publisher: (body.publisher as string | null | undefined) ?? null,
+    checkedAtUtc: (body.checkedAtUtc as string | null | undefined) ?? null,
+    validUntil: (body.validUntil as string | null | undefined) ?? null,
+  });
+
+  if (!result.ok) {
+    if (result.reason === "edition_not_found") return c.json({ error: "edition not found" }, 404);
+    if (result.reason === "conflict") return c.json({ error: "evidence id already exists with different content", id: body.id }, 409);
+    return c.json({ error: "invalid input — id must match s\\d{3,5}, url must be HTTPS, lengths within limits" }, 400);
+  }
+  if (result.replay) {
+    return c.json({ evidence: result.evidence, replay: true }, 200);
+  }
+  return c.json({ evidence: result.evidence }, 201);
 });
 
 // R11.1c — load a festival's current map for the editor (null when none is published yet).

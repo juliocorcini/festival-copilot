@@ -473,6 +473,106 @@ export async function replaceEvidence(
   return evidence.length;
 }
 
+/**
+ * Insert a single evidence record into an edition. INSERT-only — never updates
+ * or overwrites existing records.
+ *
+ * Idempotency: replaying the same id + identical canonical payload returns
+ * { ok: true, replay: true } without modifying the database. If the id exists
+ * but the payload differs, returns { ok: false, reason: "conflict" }.
+ */
+export async function insertEvidence(
+  db: D1Database,
+  editionSlug: string,
+  evidence: Omit<GuideEvidence, "editionSlug">,
+): Promise<
+  | { ok: true; evidence: GuideEvidence; replay?: boolean }
+  | { ok: false; reason: "edition_not_found" | "conflict" | "invalid_input" }
+> {
+  const ev = evidence;
+  if (!ev.id || typeof ev.id !== "string" || !/^s\d{3,5}$/.test(ev.id)) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  if (!ev.url || typeof ev.url !== "string" || ev.url.length > 2048) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  try {
+    const parsed = new URL(ev.url);
+    if (parsed.protocol !== "https:") return { ok: false, reason: "invalid_input" };
+    if (!parsed.hostname || parsed.hostname.length < 3) return { ok: false, reason: "invalid_input" };
+    if (parsed.username || parsed.password) return { ok: false, reason: "invalid_input" };
+  } catch {
+    return { ok: false, reason: "invalid_input" };
+  }
+  if (ev.titleEn !== null && (typeof ev.titleEn !== "string" || ev.titleEn.length > 500)) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  if (ev.titlePt !== null && (typeof ev.titlePt !== "string" || ev.titlePt.length > 500)) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  if (ev.publisher !== null && (typeof ev.publisher !== "string" || ev.publisher.length > 200)) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  const validDate = (v: string | null) =>
+    v === null || (typeof v === "string" && Number.isFinite(Date.parse(v)) && new Date(v).toISOString() === v);
+  if (!validDate(ev.checkedAtUtc) || !validDate(ev.validUntil)) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  const edition = await getGuideEdition(db, editionSlug);
+  if (!edition) return { ok: false, reason: "edition_not_found" };
+
+  try {
+    await db.prepare(
+      "INSERT INTO guide_evidence (id, edition_slug, url, title_en, title_pt, publisher, checked_at_utc, valid_until) VALUES (?,?,?,?,?,?,?,?)",
+    ).bind(ev.id, editionSlug, ev.url, ev.titleEn ?? null, ev.titlePt ?? null, ev.publisher ?? null, ev.checkedAtUtc ?? null, ev.validUntil ?? null).run();
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : "";
+    if (msg.includes("UNIQUE") || msg.includes("unique") || msg.includes("constraint")) {
+      const existing = await db.prepare(
+        "SELECT * FROM guide_evidence WHERE id = ? AND edition_slug = ?",
+      ).bind(ev.id, editionSlug).first<EvidenceRow>();
+      if (existing && isCanonicalMatch(ev, existing)) {
+        return {
+          ok: true,
+          replay: true,
+          evidence: {
+            id: existing.id,
+            editionSlug: existing.edition_slug,
+            url: existing.url,
+            titleEn: existing.title_en,
+            titlePt: existing.title_pt,
+            publisher: existing.publisher,
+            checkedAtUtc: existing.checked_at_utc,
+            validUntil: existing.valid_until,
+          },
+        };
+      }
+      return { ok: false, reason: "conflict" };
+    }
+    throw e;
+  }
+  return {
+    ok: true,
+    evidence: { ...ev, editionSlug },
+  };
+}
+
+/** Compare incoming evidence payload against an existing DB row (canonical match). */
+function isCanonicalMatch(
+  incoming: Omit<GuideEvidence, "editionSlug">,
+  row: EvidenceRow,
+): boolean {
+  const norm = (v: string | null | undefined): string | null => v ?? null;
+  return (
+    incoming.url === row.url &&
+    norm(incoming.titleEn) === norm(row.title_en) &&
+    norm(incoming.titlePt) === norm(row.title_pt) &&
+    norm(incoming.publisher) === norm(row.publisher) &&
+    norm(incoming.checkedAtUtc) === norm(row.checked_at_utc) &&
+    norm(incoming.validUntil) === norm(row.valid_until)
+  );
+}
+
 export async function listEvidence(db: D1Database, editionSlug: string): Promise<GuideEvidence[]> {
   const { results } = await db
     .prepare("SELECT * FROM guide_evidence WHERE edition_slug = ? ORDER BY id")
