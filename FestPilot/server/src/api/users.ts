@@ -24,10 +24,11 @@ interface UserRow {
   avatar_url: string | null;
   avatar_color: string | null;
   locale: string | null;
+  last_seen_utc: string | null;
 }
 
 const SELECT_COLS =
-  "id, firebase_uid, auth_provider, is_anonymous, display_name, avatar_url, avatar_color, locale";
+  "id, firebase_uid, auth_provider, is_anonymous, display_name, avatar_url, avatar_color, locale, last_seen_utc";
 
 function toDto(row: UserRow): UserDto {
   return {
@@ -38,6 +39,68 @@ function toDto(row: UserRow): UserDto {
     isAnonymous: row.is_anonymous === 1,
     provider: row.auth_provider,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Module-level auth cache (best-effort for warm Workers isolates).
+// Bounded by entry count + TTL. Never leaks unbounded memory.
+// ---------------------------------------------------------------------------
+const AUTH_CACHE_TTL_MS = 5 * 60_000; // 5 minutes
+const AUTH_CACHE_MAX = 500;
+
+interface CachedAuth {
+  dto: UserDto;
+  lastSeenUtc: string;
+  cachedAt: number;
+}
+
+const authCache = new Map<string, CachedAuth>();
+
+function getCachedAuth(firebaseUid: string): CachedAuth | null {
+  const entry = authCache.get(firebaseUid);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > AUTH_CACHE_TTL_MS) {
+    authCache.delete(firebaseUid);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedAuth(firebaseUid: string, dto: UserDto, lastSeenUtc: string): void {
+  // Evict oldest when at capacity (FIFO — Map insertion order).
+  if (authCache.size >= AUTH_CACHE_MAX) {
+    const oldest = authCache.keys().next().value;
+    if (oldest) authCache.delete(oldest);
+  }
+  authCache.set(firebaseUid, { dto, lastSeenUtc, cachedAt: Date.now() });
+}
+
+/** Invalidate a user's auth cache (call on profile edits, avatar changes, logout). */
+export function invalidateAuthCache(firebaseUid: string): void {
+  authCache.delete(firebaseUid);
+}
+
+/** Visible for testing only. */
+export function _authCacheSize(): number {
+  return authCache.size;
+}
+
+/** Clear the entire auth cache. Called between tests (different in-memory DBs) and on deploy. */
+export function _clearAuthCache(): void {
+  authCache.clear();
+}
+
+// ---------------------------------------------------------------------------
+// last_seen_utc throttle: skip the UPDATE if the user was seen within this window.
+// Saves ~90% of write operations for high-frequency pollers (presence: 30s, safety: 15s).
+// ---------------------------------------------------------------------------
+const LAST_SEEN_THROTTLE_MS = 5 * 60_000; // 5 minutes
+
+function isLastSeenFresh(lastSeenUtc: string | null, nowIso: string): boolean {
+  if (!lastSeenUtc) return false;
+  const lastMs = new Date(lastSeenUtc).getTime();
+  const nowMs = new Date(nowIso).getTime();
+  return nowMs - lastMs < LAST_SEEN_THROTTLE_MS;
 }
 
 async function findByUid(db: D1Database, firebaseUid: string): Promise<UserRow | null> {
@@ -67,6 +130,14 @@ export async function ensureUser(
   profile?: ProfileInput,
   country?: string | null
 ): Promise<UserDto> {
+  // Fast path: warm-isolate cache hit, no profile edit, last_seen still fresh → 0 D1 queries.
+  if (!hasProfileEdit(profile)) {
+    const cached = getCachedAuth(identity.firebaseUid);
+    if (cached && isLastSeenFresh(cached.lastSeenUtc, nowIso)) {
+      return cached.dto;
+    }
+  }
+
   const existing = await findByUid(db, identity.firebaseUid);
 
   if (!existing) {
@@ -92,10 +163,13 @@ export async function ensureUser(
         nowIso
       )
       .run();
-    return (await findByUid(db, identity.firebaseUid).then((r) => r && toDto(r)))!;
+    const dto = (await findByUid(db, identity.firebaseUid).then((r) => r && toDto(r)))!;
+    setCachedAuth(identity.firebaseUid, dto, nowIso);
+    return dto;
   }
 
   if (hasProfileEdit(profile)) {
+    invalidateAuthCache(identity.firebaseUid);
     await db
       .prepare(
         `UPDATE app_user SET
@@ -119,15 +193,26 @@ export async function ensureUser(
         identity.firebaseUid
       )
       .run();
-    return (await findByUid(db, identity.firebaseUid).then((r) => r && toDto(r)))!;
+    const dto = (await findByUid(db, identity.firebaseUid).then((r) => r && toDto(r)))!;
+    setCachedAuth(identity.firebaseUid, dto, nowIso);
+    return dto;
   }
 
-  // No profile edit: still refresh the metrics fields (last-seen + country) on every touch.
+  // No profile edit: throttle the last_seen UPDATE to avoid write-per-request.
+  // With 30s presence polling × N users, this eliminates ~90% of writes.
+  if (isLastSeenFresh(existing.last_seen_utc, nowIso)) {
+    const dto = toDto(existing);
+    setCachedAuth(identity.firebaseUid, dto, existing.last_seen_utc!);
+    return dto;
+  }
+
   await db
     .prepare(`UPDATE app_user SET last_seen_utc = ?, country = COALESCE(?, country) WHERE firebase_uid = ?`)
     .bind(nowIso, country ?? null, identity.firebaseUid)
     .run();
-  return toDto(existing);
+  const dto = toDto(existing);
+  setCachedAuth(identity.firebaseUid, dto, nowIso);
+  return dto;
 }
 
 /** Look up a user DTO by internal id (used by the group repos to render members). */
@@ -147,10 +232,14 @@ export async function setAvatarUrl(
   url: string | null,
   nowIso: string
 ): Promise<UserDto | null> {
+  invalidateAuthCache(firebaseUid);
   await db
     .prepare(`UPDATE app_user SET avatar_url = ?, last_seen_utc = ? WHERE firebase_uid = ?`)
     .bind(url, nowIso, firebaseUid)
     .run();
   const row = await findByUid(db, firebaseUid);
-  return row ? toDto(row) : null;
+  if (!row) return null;
+  const dto = toDto(row);
+  setCachedAuth(firebaseUid, dto, nowIso);
+  return dto;
 }

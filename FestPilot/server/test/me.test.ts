@@ -5,7 +5,7 @@ import type { Database } from "sql.js";
 import { describe, expect, it } from "vitest";
 
 import { parseAuthIdentity, type AuthIdentity } from "../src/auth";
-import { ensureUser, getUserById } from "../src/api/users";
+import { ensureUser, getUserById, _authCacheSize } from "../src/api/users";
 import { createSqliteDb, makeD1 } from "./d1-shim";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -123,5 +123,109 @@ describe("lightweight identity (DEC-060) — email, country, last-seen", () => {
     await ensureUser(d1, identity, "t0", { displayName: "Julio", email: "j@x.com" }, "BE");
     await ensureUser(d1, identity, "t1", { displayName: "Julio C." }, "BE");
     expect(readRow(db).email).toBe("j@x.com");
+  });
+});
+
+describe("auth cache — throttle + warm-isolate cache (perf)", () => {
+  const identity = parseAuthIdentity(`Bearer anon.${ULID}`)!;
+
+  it("populates cache on first ensureUser call", async () => {
+    const { d1 } = await freshDb();
+    expect(_authCacheSize()).toBe(0);
+    await ensureUser(d1, identity, "2026-07-01T10:00:00Z");
+    expect(_authCacheSize()).toBe(1);
+  });
+
+  it("skips UPDATE when last_seen_utc is within 5-minute window", async () => {
+    const { db, d1 } = await freshDb();
+    await ensureUser(d1, identity, "2026-07-01T10:00:00Z");
+    const readLastSeen = () =>
+      db.exec("SELECT last_seen_utc FROM app_user LIMIT 1")[0]!.values[0]![0] as string;
+    expect(readLastSeen()).toBe("2026-07-01T10:00:00Z");
+
+    // 2 minutes later: should be throttled (< 5 min window), last_seen stays the same
+    await ensureUser(d1, identity, "2026-07-01T10:02:00Z");
+    expect(readLastSeen()).toBe("2026-07-01T10:00:00Z"); // NOT updated — throttled
+
+    // 6 minutes later: outside window, last_seen should update
+    await ensureUser(d1, identity, "2026-07-01T10:06:00Z");
+    expect(readLastSeen()).toBe("2026-07-01T10:06:00Z"); // updated
+  });
+
+  it("profile edits always bypass the cache and UPDATE", async () => {
+    const { d1 } = await freshDb();
+    const first = await ensureUser(d1, identity, "2026-07-01T10:00:00Z");
+    expect(first.displayName).toBeNull();
+
+    // Profile edit within the throttle window: must still apply
+    const updated = await ensureUser(d1, identity, "2026-07-01T10:01:00Z", {
+      displayName: "Julio",
+    });
+    expect(updated.id).toBe(first.id);
+    expect(updated.displayName).toBe("Julio");
+  });
+
+  it("returns correct user even from cache (same id, same fields)", async () => {
+    const { d1 } = await freshDb();
+    const first = await ensureUser(d1, identity, "2026-07-01T10:00:00Z", {
+      displayName: "Alice",
+      avatarColor: "#FF0000",
+    });
+    // Second call within throttle window — served from cache
+    const cached = await ensureUser(d1, identity, "2026-07-01T10:01:00Z");
+    expect(cached.id).toBe(first.id);
+    expect(cached.displayName).toBe("Alice");
+    expect(cached.avatarColor).toBe("#FF0000");
+  });
+
+  it("isolates cache entries per user — no cross-user leakage", async () => {
+    const { d1 } = await freshDb();
+    const id1 = parseAuthIdentity("Bearer anon.01J0AZ1234567890ABCDEFGHJK")!;
+    const id2 = parseAuthIdentity("Bearer anon.01J0AZ1234567890ABCDEFGHJM")!;
+
+    const alice = await ensureUser(d1, id1, "2026-07-01T10:00:00Z", { displayName: "Alice" });
+    const bob = await ensureUser(d1, id2, "2026-07-01T10:00:00Z", { displayName: "Bob" });
+
+    expect(alice.id).not.toBe(bob.id);
+    expect(_authCacheSize()).toBe(2);
+
+    // Cached call for Alice returns Alice, not Bob
+    const aliceCached = await ensureUser(d1, id1, "2026-07-01T10:01:00Z");
+    expect(aliceCached.id).toBe(alice.id);
+    expect(aliceCached.displayName).toBe("Alice");
+
+    // Cached call for Bob returns Bob, not Alice
+    const bobCached = await ensureUser(d1, id2, "2026-07-01T10:01:00Z");
+    expect(bobCached.id).toBe(bob.id);
+    expect(bobCached.displayName).toBe("Bob");
+  });
+
+  it("cache does NOT store sensitive PII fields (email, country)", async () => {
+    const { d1 } = await freshDb();
+    const user = await ensureUser(
+      d1, identity, "2026-07-01T10:00:00Z",
+      { displayName: "Julio", email: "j@x.com" }, "BE"
+    );
+    // UserDto has no email or country — verify the returned object
+    expect(user).not.toHaveProperty("email");
+    expect(user).not.toHaveProperty("country");
+    expect(user).not.toHaveProperty("last_seen_utc");
+
+    // Cached version should also lack PII
+    const cached = await ensureUser(d1, identity, "2026-07-01T10:01:00Z");
+    expect(cached).not.toHaveProperty("email");
+    expect(cached).not.toHaveProperty("country");
+    expect(cached).not.toHaveProperty("last_seen_utc");
+  });
+
+  it("profile edit invalidates cache and returns updated data", async () => {
+    const { d1 } = await freshDb();
+    await ensureUser(d1, identity, "2026-07-01T10:00:00Z", { displayName: "Before" });
+    expect(_authCacheSize()).toBe(1);
+
+    // Edit within throttle window — must bypass cache and reflect changes
+    const updated = await ensureUser(d1, identity, "2026-07-01T10:01:00Z", { displayName: "After" });
+    expect(updated.displayName).toBe("After");
+    expect(_authCacheSize()).toBe(1); // re-cached with new data
   });
 });
