@@ -3265,36 +3265,73 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   align-self: center;
 }
 
-/* Hero card */
+/* Hero block — wraps hero card + optional inline components (map, etc.) */
+.journey-hero-block {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 6px;
+}
+
+/* Hero card — with optional contextual image */
 .journey-card-hero {
   flex-direction: column;
-  padding: 16px;
+  overflow: hidden;
   background:
     linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015)),
     rgba(20, 17, 12, 0.5);
   border: 1px solid var(--border);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  margin-bottom: 4px;
+  margin-bottom: 6px;
+}
+.journey-card-hero-img-wrap {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.2);
+}
+.journey-card-hero-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.journey-card-hero-img.loaded { opacity: 1; }
+.journey-card-hero-content {
+  padding: 14px 16px;
+}
+.journey-card-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 .journey-card-hero-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   background: rgba(245, 166, 35, 0.15);
   color: var(--accent);
-  margin-bottom: 10px;
 }
-.journey-card-hero-icon .ms { font-size: 22px; }
+.journey-card-hero-icon .ms { font-size: 20px; }
+.journey-safety-badge {
+  display: flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(224, 86, 59, 0.15);
+  color: var(--danger-ink);
+}
 .journey-card-hero-title {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 800;
   line-height: 1.2;
   color: var(--ink);
-  margin: 0 0 6px;
+  margin: 0 0 4px;
 }
 .journey-card-hero-summary {
   font-size: 13px;
@@ -3304,7 +3341,7 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
 }
 .journey-card-hero .journey-card-arrow {
   align-self: flex-end;
-  margin-top: 8px;
+  padding: 0 16px 12px 0;
 }
 
 /* Mid card */
@@ -3420,6 +3457,26 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   font-size: 12px;
 }
 
+/* Schematic map — editorial style */
+.journey-map-figure {
+  margin: 12px 0 16px;
+  padding: 0;
+}
+.journey-map-svg {
+  width: 100%;
+  max-width: 400px;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+.journey-map-caption {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  margin-top: 6px;
+  font-style: italic;
+}
+
 /* Footer */
 .journey-footer {
   display: flex;
@@ -3444,10 +3501,35 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
 
 /* ---- Persona panel ---- */
 .journey-persona {
-  padding: 12px 16px 20px;
+  padding: 0 16px 20px;
+  position: relative;
+}
+.journey-persona-ambient {
+  position: relative;
+  width: calc(100% + 32px);
+  margin: 0 -16px;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  margin-bottom: -40px; /* overlap with card below */
+}
+.journey-persona-ambient-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.journey-persona-ambient-fade {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 60%;
+  background: linear-gradient(to bottom, transparent, var(--bg));
 }
 .journey-persona-card {
   padding: 20px;
+  position: relative;
+  z-index: 1;
 }
 .journey-persona-header {
   display: flex;
@@ -3669,4 +3751,15 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
 @keyframes journey-fab-in {
   from { opacity: 0; transform: translateY(16px); }
   to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Journey: reduced-motion safety */
+@media (prefers-reduced-motion: reduce) {
+  .journey-card-hero-img,
+  .journey-resume-fab,
+  .journey-persona-ambient-img {
+    animation: none !important;
+    transition: none !important;
+  }
+  .journey-card-hero-img { opacity: 1; }
 }

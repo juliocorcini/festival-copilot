@@ -1,0 +1,212 @@
+/**
+ * Journey Mode — contextual asset mapping.
+ *
+ * Maps article slugs to contextual illustration assets from Dave's pack.
+ * Assets live in /public/assets/journey/ and are loaded via standard <img>.
+ *
+ * Rules (from VISUAL-INVENTORY.md):
+ * - Never repeat the same image in consecutive articles within a chapter
+ * - Not every article needs a photo — text content is primary
+ * - Assets are ILLUSTRATIVE — decorative or contextual, not informational
+ * - Draft assets (festival-accessibility, festival-lockers) are for future use only
+ * - Chapter covers (ch-*) may be reused for the first article of their chapter
+ */
+
+export interface ContextualAsset {
+  /** Asset filename (without path). */
+  file: string;
+  /** Alt text for accessibility (empty string if purely decorative). */
+  altPt: string;
+  altEn: string;
+  /** Whether the image is informative (needs alt) or decorative (alt=""). */
+  informative: boolean;
+}
+
+/**
+ * Map of article slug → contextual asset.
+ * Articles not listed here get no contextual image (text-only card).
+ * Some articles share the same asset — only the first occurrence per chapter
+ * is marked informative; subsequent reuses are decorative.
+ *
+ * Ordering follows VISUAL-INVENTORY.md § 3 mapping.
+ */
+export const CONTEXTUAL_ASSETS: Record<string, ContextualAsset> = {
+  // ── Chapter 1: Documents & Tickets ────────────────────────────
+  "visa": {
+    file: "tickets-bracelet.webp",
+    altPt: "Pulseira e documentos de festival",
+    altEn: "Festival wristband and documents",
+    informative: true,
+  },
+  "personalize": {
+    file: "tickets-bracelet.webp",
+    altPt: "",
+    altEn: "",
+    informative: false, // same asset as visa, decorative reuse
+  },
+
+  // ── Chapter 2: Preparation ────────────────────────────────────
+  "packing": {
+    file: "packing-gear.webp",
+    altPt: "Mala e equipamentos para o festival",
+    altEn: "Festival luggage and gear",
+    informative: true,
+  },
+  "esim": {
+    file: "connectivity-payment.webp",
+    altPt: "Smartphone, eSIM e conectividade",
+    altEn: "Smartphone, eSIM and connectivity",
+    informative: true,
+  },
+  // "cards" omitted — consecutive with esim, same asset would repeat
+
+  // ── Chapter 3: Transport ──────────────────────────────────────
+  "airport": {
+    file: "transportation-rail.webp",
+    altPt: "Plataforma de transporte urbano",
+    altEn: "Urban transport platform",
+    informative: true,
+  },
+  "luz-transfer": {
+    file: "transportation-rail.webp",
+    altPt: "",
+    altEn: "",
+    informative: false,
+  },
+  // "cgh-rail" omitted — consecutive with luz-transfer, same asset would repeat
+  "shuttle": {
+    file: "shuttle-coach.webp",
+    altPt: "Ônibus shuttle para o festival",
+    altEn: "Festival shuttle coach",
+    informative: true,
+  },
+  // "car" omitted — consecutive with shuttle, same asset would repeat
+
+  // ── Chapter 4: Stay ───────────────────────────────────────────
+  "tent-package": {
+    file: "tent-packages.webp",
+    altPt: "Pacotes de barracas e camping",
+    altEn: "Tent packages and camping",
+    informative: true,
+  },
+  // "camp-arrival" omitted — consecutive with tent-package, same asset would repeat
+
+  // ── Chapter 5: DreamVille ─────────────────────────────────────
+  "gathering": {
+    file: "gathering-night.webp",
+    altPt: "Encontro noturno no camping",
+    altEn: "Evening gathering at the camp",
+    informative: true,
+  },
+  "comfort": {
+    file: "dreamville-comfort.webp",
+    altPt: "Área de descanso e conforto no camping",
+    altEn: "Rest and comfort area at the camp",
+    informative: true,
+  },
+  // "rest" omitted — consecutive with comfort, same asset would repeat
+
+  // ── Chapter 6: At the Festival ────────────────────────────────
+  "allowed": {
+    file: "festival-entry.webp",
+    altPt: "Entrada do festival e controle",
+    altEn: "Festival entrance and control",
+    informative: true,
+  },
+  "pearls": {
+    file: "festival-cashless.webp",
+    altPt: "Pagamento cashless com pulseira",
+    altEn: "Cashless wristband payment",
+    informative: true,
+  },
+  // "tabs" omitted — consecutive with pearls, same asset would repeat
+  "meals": {
+    file: "festival-food.webp",
+    altPt: "Opções de alimentação no festival",
+    altEn: "Festival food options",
+    informative: true,
+  },
+  "meetup": {
+    file: "friends-meetup.webp",
+    altPt: "Encontro de amigos no festival",
+    altEn: "Friends meeting at the festival",
+    informative: true,
+  },
+
+  // ── Chapter 7: São Paulo ──────────────────────────────────────
+  "sao-paulo": {
+    file: "sp-culture.webp",
+    altPt: "São Paulo — cultura e arte urbana",
+    altEn: "São Paulo — urban culture and art",
+    informative: true,
+  },
+  "food": {
+    file: "sp-food.webp",
+    altPt: "Gastronomia paulistana",
+    altEn: "São Paulo gastronomy",
+    informative: true,
+  },
+  // "dining" omitted — consecutive with food, same asset would repeat
+  "shopping": {
+    file: "sp-culture.webp",
+    altPt: "",
+    altEn: "",
+    informative: false,
+  },
+
+  // ── Chapter 8: Beyond ─────────────────────────────────────────
+  "preparty": {
+    file: "sp-nightlife.webp",
+    altPt: "Vida noturna em São Paulo",
+    altEn: "São Paulo nightlife",
+    informative: true,
+  },
+  // "clubs" omitted — consecutive with preparty, same asset would repeat
+  "rio": {
+    file: "rio-scenic.webp",
+    altPt: "Rio de Janeiro — paisagem icônica",
+    altEn: "Rio de Janeiro — iconic landscape",
+    informative: true,
+  },
+  "floripa": {
+    file: "floripa-beaches.webp",
+    altPt: "Praias de Florianópolis",
+    altEn: "Florianópolis beaches",
+    informative: true,
+  },
+  // "beach" omitted — consecutive with floripa, same asset would repeat
+  "northeast": {
+    file: "northeast-coast.webp",
+    altPt: "Litoral nordestino brasileiro",
+    altEn: "Brazilian northeast coast",
+    informative: true,
+  },
+};
+
+/** Get the asset for a slug. Returns null if no contextual asset. */
+export function contextualAssetForSlug(slug: string): ContextualAsset | null {
+  return CONTEXTUAL_ASSETS[slug] ?? null;
+}
+
+/** Base path for journey assets. */
+export const JOURNEY_ASSET_BASE = "/assets/journey";
+
+/**
+ * Determine the visual tier for an article card.
+ *
+ * - hero: Article has a contextual image → large card with photo
+ * - mid:  First 3 articles without image in a chapter → icon + title + summary
+ * - mini: Remaining articles → compact row
+ *
+ * Safety articles (help, luz-safety, allowed, last-entry) always get at least mid tier.
+ */
+export function tierForArticle(
+  slug: string,
+  indexInChapter: number,
+  isSafety: boolean,
+): "hero" | "mid" | "mini" {
+  if (CONTEXTUAL_ASSETS[slug]) return "hero";
+  if (isSafety) return "mid";
+  if (indexInChapter < 3) return "mid";
+  return "mini";
+}

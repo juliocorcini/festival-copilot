@@ -14,7 +14,11 @@ import {
   type JourneyPersona,
   type PersonaQuestion,
 } from "../../domain/journeyPersona";
+import { JOURNEY_ASSET_BASE } from "../../domain/journeyAssets";
 import type { TranslateFn } from "../../i18n";
+
+/** Single ambient image for the persona card — NOT repeated per question. */
+const PERSONA_BG_IMAGE = `${JOURNEY_ASSET_BASE}/ch-prep-luggage.webp`;
 
 interface Props {
   persona: JourneyPersona;
@@ -44,6 +48,19 @@ export function JourneyPersonaPanel({ persona, onSubmit, onSkip, t }: Props): JS
 
   return (
     <div className="journey-persona" role="region" aria-label={t("journey.personalize")}>
+      {/* Ambient contextual image — single photo, not repeated per question */}
+      <div className="journey-persona-ambient">
+        <img
+          src={PERSONA_BG_IMAGE}
+          alt=""
+          className="journey-persona-ambient-img"
+          loading="eager"
+          width={640}
+          height={427}
+        />
+        <div className="journey-persona-ambient-fade" />
+      </div>
+
       <div className="journey-persona-card glass">
         <div className="journey-persona-header">
           <span className="ms" style={{ fontSize: 24, color: "var(--accent)" }}>tune</span>

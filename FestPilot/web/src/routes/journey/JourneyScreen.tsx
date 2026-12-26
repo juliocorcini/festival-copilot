@@ -16,8 +16,9 @@ import { useT } from "../../i18n";
 import { useLanguage } from "../../app/settings";
 import { useGuide } from "../../data/useGuide";
 import { useEditionProgress, type JourneyMode } from "../../data/companionStore";
-import { JOURNEY_CHAPTERS, ASSIGNED_SLUGS, chapterForCategory, type JourneyChapter } from "../../domain/journeyChapters";
+import { JOURNEY_CHAPTERS, ASSIGNED_SLUGS, SAFETY_SLUGS, chapterForCategory, type JourneyChapter } from "../../domain/journeyChapters";
 import { DEFAULT_PERSONA, shouldCollapseChapter, badgeFor, BADGE_COLORS, BADGE_LABELS, type JourneyPersona } from "../../domain/journeyPersona";
+import { tierForArticle } from "../../domain/journeyAssets";
 import type { GuideArticle } from "../../domain/guide";
 import { JourneyChapterBar } from "./JourneyChapterBar";
 import { JourneyIndexDrawer } from "./JourneyIndexDrawer";
@@ -456,7 +457,7 @@ function ChapterSection({
                   article={article}
                   slug={slug}
                   lang={lang}
-                  tier={idx === 0 ? "hero" : idx < 3 ? "mid" : "mini"}
+                  tier={tierForArticle(article.slug, idx, SAFETY_SLUGS.has(article.slug))}
                 />
               ))}
             </div>
