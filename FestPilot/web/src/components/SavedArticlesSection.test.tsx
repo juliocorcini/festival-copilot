@@ -21,9 +21,10 @@ vi.mock("react-router-dom", async () => {
 });
 
 let mockProgress: { savedArticleSlugs: string[] } = { savedArticleSlugs: [] };
+let mockProgressByKey: Record<string, { savedArticleSlugs: string[] }> = {};
 vi.mock("../data/companionStore", () => ({
-  useEditionProgress: (_key: string) => ({
-    progress: mockProgress,
+  useEditionProgress: (key: string) => ({
+    progress: mockProgressByKey[key] ?? mockProgress,
     setProgress: vi.fn(),
   }),
 }));
@@ -129,6 +130,7 @@ function renderSection(editionSlug = "tomorrowland-brasil-2027") {
 
 beforeEach(() => {
   mockProgress = { savedArticleSlugs: [] };
+  mockProgressByKey = {};
   mockCatalog = null;
   mockCatalogLoading = false;
   mockNavigate.mockClear();
@@ -445,6 +447,63 @@ describe("SavedArticlesSection", () => {
       const { container } = renderSection();
       const item = container.querySelector(".saved-article-item") as HTMLElement;
       expect(item.style.minHeight).toBe("44px");
+    });
+  });
+
+  describe("cross-edition isolation", () => {
+    it("uses guide:slug key — different editions see different saved articles", () => {
+      mockProgressByKey["guide:edition-a"] = { savedArticleSlugs: ["art-1", "art-2"] };
+      mockProgressByKey["guide:edition-b"] = { savedArticleSlugs: ["art-3"] };
+
+      mockCatalog = {
+        articles: [makeArticle("art-1"), makeArticle("art-2"), makeArticle("art-3")],
+        edition: "edition-a",
+      };
+
+      // Edition A: should show 2 articles
+      const { container: containerA } = renderSection("edition-a");
+      const itemsA = containerA.querySelectorAll(".saved-article-item");
+      expect(itemsA.length).toBe(2);
+
+      cleanup();
+
+      // Edition B: should show 1 article
+      mockCatalog = {
+        articles: [makeArticle("art-1"), makeArticle("art-2"), makeArticle("art-3")],
+        edition: "edition-b",
+      };
+      const { container: containerB } = renderSection("edition-b");
+      const itemsB = containerB.querySelectorAll(".saved-article-item");
+      expect(itemsB.length).toBe(1);
+      expect(itemsB[0].textContent).toContain("art-3-EN");
+    });
+
+    it("checklist localStorage is per-storageKey — no cross-edition leak", () => {
+      const payloadA = makeChecklistPayload("edition-a-checklist", [3]);
+      const payloadB = makeChecklistPayload("edition-b-checklist", [3]);
+      localStorage.setItem("festpilot-checklist-edition-a-checklist", JSON.stringify(["0-0", "0-1"]));
+      // No localStorage for edition-b-checklist
+
+      mockProgressByKey["guide:edition-a"] = { savedArticleSlugs: ["art-a"] };
+      mockProgressByKey["guide:edition-b"] = { savedArticleSlugs: ["art-b"] };
+
+      // Edition A: 2/3 progress
+      mockCatalog = {
+        articles: [makeArticle("art-a", { templateType: "checklist", templatePayload: payloadA })],
+        edition: "edition-a",
+      };
+      const { container: cA } = renderSection("edition-a");
+      expect(cA.textContent).toContain("2/3");
+
+      cleanup();
+
+      // Edition B: 0/3 progress (different localStorage key)
+      mockCatalog = {
+        articles: [makeArticle("art-b", { templateType: "checklist", templatePayload: payloadB })],
+        edition: "edition-b",
+      };
+      const { container: cB } = renderSection("edition-b");
+      expect(cB.textContent).toContain("0/3");
     });
   });
 
