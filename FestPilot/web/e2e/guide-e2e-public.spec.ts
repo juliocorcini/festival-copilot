@@ -1,7 +1,7 @@
 /**
  * Guide Public E2E — 39 tests.
  *
- * Tests the public guide API and UI with 52 seeded approved articles + BR2028 synthetic.
+ * Tests the public guide API and UI with 46 approved + 6 draft articles + BR2028 synthetic.
  * Runs against local wrangler + preview build (localhost:4173 / localhost:8787).
  *
  * Seed: `node web/e2e/seed-guide-e2e.mjs`
@@ -312,11 +312,11 @@ test.describe("Cross-edition safety", () => {
     }
   });
 
-  test("BR27 article count ≥ 52", async () => {
+  test("BR27 approved article count ≥ 46 (6 are drafts)", async () => {
     const res = await fetch(`${API_URL}/api/guides/${EDITION_BR27}`);
     if (res.ok) {
       const data = await res.json();
-      expect(data.articles.length).toBeGreaterThanOrEqual(52);
+      expect(data.articles.length).toBeGreaterThanOrEqual(46);
     }
   });
 
@@ -356,6 +356,18 @@ test.describe("Privacy & security", () => {
     const data = await res.json();
     for (const art of data.articles) {
       expect(art.summaryStatus).not.toBe("draft");
+    }
+  });
+
+  test("6 draft slugs are absent from public catalog", async () => {
+    const DRAFT_SLUGS = ["budget", "gru-shuttle", "lineup", "lockers", "metro-night", "tent-rental"];
+    const res = await fetch(`${API_URL}/api/guides/${EDITION_BR27}`);
+    if (res.ok) {
+      const data = await res.json();
+      const publicSlugs = new Set(data.articles.map((a: { slug: string }) => a.slug));
+      for (const draft of DRAFT_SLUGS) {
+        expect(publicSlugs.has(draft), `draft "${draft}" leaked to public API`).toBe(false);
+      }
     }
   });
 

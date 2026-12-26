@@ -3,8 +3,11 @@
  * Seed guide data for E2E tests via admin API (portable, no docker exec needed).
  *
  * Seeds:
- * 1. tomorrowland-brasil-2027: 52 approved articles + 6 categories + 6 fragments each
+ * 1. tomorrowland-brasil-2027: 46 approved articles + 6 draft articles = 52 total, 6 categories
  * 2. tomorrowland-brasil-2028 (synthetic): 5 approved articles for cross-edition safety
+ *
+ * DRAFT articles (never approved, never published):
+ *   budget, gru-shuttle, lineup, lockers, metro-night, tent-rental
  *
  * Usage: node web/e2e/seed-guide-e2e.mjs [apiUrl] [adminToken]
  *   Defaults: http://127.0.0.1:8787  (token from FP_ADMIN_TOKEN env var)
@@ -94,6 +97,10 @@ const ARTICLES_BR27 = [
   { slug: "beach",         cat: "explore",         title: "Beach Guide" },
 ];
 
+/** Articles that must NEVER be approved (remain as drafts in the E2E DB).
+ * These exercise the draft-safety contract: public API must never expose them. */
+const DRAFT_SLUGS = new Set(["budget", "gru-shuttle", "lineup", "lockers", "metro-night", "tent-rental"]);
+
 /** 5 synthetic articles for BR2028 cross-edition safety testing. */
 const ARTICLES_BR28 = [
   { slug: "visa",          cat: "arrival-entry",   title: "Visa Requirements 2028" },
@@ -149,13 +156,17 @@ async function seedEdition(editionSlug, articles, label) {
       // 409 = revision conflict (already exists at higher rev), that's fine
       successCount++;
 
-      // Approve the article
-      const approveRes = await fetch(`${API_URL}/admin/guides/${editionSlug}/articles/${art.slug}/approve`, {
-        method: "POST",
-        headers: { "x-admin-token": ADMIN_TOKEN },
-      });
-      if (!approveRes.ok && approveRes.status !== 409) {
-        console.warn(`  WARN: approve ${art.slug} → ${approveRes.status}`);
+      // Approve ONLY non-draft articles. Draft slugs stay unpublished.
+      if (!DRAFT_SLUGS.has(art.slug)) {
+        const approveRes = await fetch(`${API_URL}/admin/guides/${editionSlug}/articles/${art.slug}/approve`, {
+          method: "POST",
+          headers: { "x-admin-token": ADMIN_TOKEN },
+        });
+        if (!approveRes.ok && approveRes.status !== 409) {
+          console.warn(`  WARN: approve ${art.slug} → ${approveRes.status}`);
+        }
+      } else {
+        console.log(`  DRAFT: ${art.slug} (not approved, as intended)`);
       }
     } else {
       const body = await res.text().catch(() => "");
@@ -201,6 +212,8 @@ async function main() {
   console.log("\n✓ Guide E2E seed complete.");
   console.log(`  BR2027: ${br27.count} articles ${br27.seeded ? "(freshly seeded)" : "(already present)"}`);
   console.log(`  BR2028: ${br28.count} articles ${br28.seeded ? "(freshly seeded)" : "(already present)"}`);
+  console.log(`  Draft slugs (not approved): ${[...DRAFT_SLUGS].join(", ")}`);
+  console.log(`  Expected public: 46 BR27 approved + 5 BR28 approved = 51 total`);
 }
 
 main().catch((e) => {
