@@ -166,6 +166,8 @@ export interface PrecisePin {
   accuracyMeters: number | null;
   /** When the precise SHARE window auto-expires (server-hard TTL — `share_until`). */
   expiresAtUtc: string;
+  /** Freshness deadline of this specific coordinate. */
+  fixExpiresAtUtc: string;
   /** When the underlying fix was taken (drives the "exact · 2m ago" honesty clause). */
   updatedAtUtc: string;
   ageSeconds: number;
@@ -203,6 +205,7 @@ export function precisePinOf(input: PreciseInput, nowMs: number): PrecisePin | n
     lng: input.lng,
     accuracyMeters: input.accuracyMeters,
     expiresAtUtc: input.shareUntil,
+    fixExpiresAtUtc: input.fixExpiresAt,
     updatedAtUtc: input.updatedAt,
     ageSeconds: Math.max(0, Math.round((nowMs - Date.parse(input.updatedAt)) / 1000)),
   };

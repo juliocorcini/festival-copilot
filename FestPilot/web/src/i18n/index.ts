@@ -358,6 +358,7 @@ const EN = {
 
   // Map
   "map.loadError": "Could not load the map: {error}",
+  "map.baseUnavailable": "map image is unavailable",
   "map.unavailable": "The festival map is not available yet.",
   "map.unavailableHint": "When the map is ready, it will appear here automatically.",
   "map.retryLoad": "Try again",
@@ -1687,6 +1688,7 @@ const PT: Partial<Record<MessageKey, string>> = {
   "plan.toastInserted": "{label} adicionado ao seu dia",
 
   "map.loadError": "Não foi possível carregar o mapa: {error}",
+  "map.baseUnavailable": "imagem do mapa indisponível",
   "map.unavailable": "O mapa do festival ainda não está disponível.",
   "map.unavailableHint": "Quando o mapa estiver pronto, ele aparecerá aqui automaticamente.",
   "map.retryLoad": "Tentar novamente",
