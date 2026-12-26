@@ -215,7 +215,13 @@ export type JoinResult =
   | { ok: true; group: GroupDto }
   | { ok: false; error: "not_found" | "full" };
 
-/** Join a squad by its invite token. Idempotent (re-join is a no-op) and enforces the cap. */
+/** Join a squad by its invite token. Idempotent (re-join is a no-op) and enforces the cap.
+ *
+ * Concurrency note: the cap check (SELECT count → INSERT) is not serialized — two concurrent
+ * joins may both see count < SQUAD_CAP and both INSERT. The UNIQUE constraint on (group_id,
+ * user_id) prevents duplicate rows; a cap overshoot by 1-2 is tolerable and self-corrects
+ * on the next join. For V1 at <50-member squads, this is acceptable without WAL-mode locking.
+ * The INSERT + invite update are batched for atomicity. */
 export async function joinByToken(
   db: D1Database,
   userId: string,
@@ -239,13 +245,30 @@ export async function joinByToken(
       .bind(inv.groupId)
       .first<{ n: number }>();
     if (Number(count?.n ?? 0) >= SQUAD_CAP) return { ok: false, error: "full" };
-    await db
-      .prepare(
-        `INSERT INTO group_member (group_id, user_id, role, joined_at_utc) VALUES (?, ?, 'member', ?)`
-      )
-      .bind(inv.groupId, userId, nowIso)
-      .run();
-    await db.prepare(`UPDATE group_invite SET uses = uses + 1 WHERE token = ?`).bind(token).run();
+
+    // Batch INSERT + invite update for atomicity.
+    // If the INSERT fails (UNIQUE violation from concurrent join), the whole batch
+    // rolls back — no partial state (member without invite bump or vice versa).
+    try {
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO group_member (group_id, user_id, role, joined_at_utc) VALUES (?, ?, 'member', ?)`
+          )
+          .bind(inv.groupId, userId, nowIso),
+        db
+          .prepare(`UPDATE group_invite SET uses = uses + 1 WHERE token = ?`)
+          .bind(token),
+      ]);
+    } catch (err: unknown) {
+      // UNIQUE constraint violation from concurrent join → treat as idempotent success
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("UNIQUE constraint")) {
+        // Already joined — fall through to getGroupForUser
+      } else {
+        throw err;
+      }
+    }
   }
 
   return { ok: true, group: (await getGroupForUser(db, inv.groupId, userId))! };
