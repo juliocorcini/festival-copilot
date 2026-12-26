@@ -78,6 +78,15 @@ describe("journeyAssets", () => {
     expect(contextualAssetForSlug("medication", BRAZIL_GUIDE_EDITION)?.file).toBe("festival-medication.webp");
   });
 
+  it("uses the Ilhabela ferry illustration only for its exact Brazil 2027 article", () => {
+    const expected = "ilhabela-ferry.webp";
+    expect(contextualAssetForSlug("ilhabela-ferry", BRAZIL_GUIDE_EDITION)?.file).toBe(expected);
+    expect(contextualAssetForSlug("ilhabela-ferry", "tomorrowland-brasil-2028")).toBeNull();
+    expect(contextualAssetForSlug("ilhabela-ferry", "tomorrowland-belgium-2026")).toBeNull();
+    expect(Object.entries(CONTEXTUAL_ASSETS).filter(([, asset]) => asset.file === expected).map(([slug]) => slug)).toEqual(["ilhabela-ferry"]);
+    expect(tierForArticle("ilhabela-ferry", 4, false, BRAZIL_GUIDE_EDITION)).toBe("hero");
+  });
+
   it("uses the airport cover for Q&A without repeating it in the journey chapter", () => {
     expect(contextualAssetForSlug("airport", BRAZIL_GUIDE_EDITION)?.file).toBe("ch-travel-airport.webp");
     expect(tierForArticle("airport", 1, false, BRAZIL_GUIDE_EDITION)).toBe("mid");

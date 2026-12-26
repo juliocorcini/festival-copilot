@@ -1,0 +1,107 @@
+/* Consistent Amber Glass cards, with no externally loaded illustration.
+   All content remains in flow and legible at narrow phone widths. */
+.reviewed-faq {
+  margin: 0 0 20px;
+  min-width: 0;
+}
+.reviewed-faq-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.reviewed-faq-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  background: var(--glass);
+}
+.reviewed-faq-icon {
+  color: var(--accent);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 12px;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: grid;
+  place-items: center;
+}
+.reviewed-faq-copy {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reviewed-faq-copy h2 {
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1.32;
+  color: var(--ink);
+  margin: 0 0 8px;
+}
+.reviewed-faq-copy p {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.62;
+  margin: 0;
+  white-space: pre-line;
+}
+.reviewed-faq[data-layout="steps"] .reviewed-faq-item {
+  margin-left: 12px;
+}
+.reviewed-faq[data-layout="steps"] .reviewed-faq-item::before {
+  content: "";
+  position: absolute;
+  left: -13px;
+  top: 30px;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.reviewed-faq[data-layout="steps"] .reviewed-faq-item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 37px;
+  bottom: -43px;
+  width: 1px;
+  background: var(--line);
+}
+.reviewed-faq[data-layout="checklist"] .reviewed-faq-item {
+  border-left: 3px solid var(--help);
+}
+.reviewed-faq[data-layout="checklist"] .reviewed-faq-icon {
+  color: var(--help);
+}
+.reviewed-faq[data-layout="comparison"] .reviewed-faq-item {
+  flex-direction: column;
+  gap: 10px;
+}
+.reviewed-faq[data-layout="comparison"] .reviewed-faq-copy {
+  width: 100%;
+}
+.reviewed-faq[data-layout="emergency"] .reviewed-faq-item {
+  border-left: 3px solid var(--danger-ink);
+}
+.reviewed-faq[data-layout="emergency"] .reviewed-faq-icon {
+  color: var(--danger-ink);
+}
+.reviewed-faq[data-layout="emergency"] .reviewed-faq-copy h2 {
+  color: var(--danger-ink);
+  font-size: 18px;
+}
+.reviewed-faq[data-layout="comparison"] .reviewed-faq-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+}
+@media (max-width: 359px) {
+  .reviewed-faq-item { padding: 11px; gap: 9px; }
+  .reviewed-faq-icon { width: 30px; height: 30px; flex-basis: 30px; border-radius: 8px; }
+}

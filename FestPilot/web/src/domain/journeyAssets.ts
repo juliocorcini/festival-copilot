@@ -165,6 +165,12 @@ export const CONTEXTUAL_ASSETS: Record<string, ContextualAsset> = {
     altEn: "",
     informative: false,
   },
+  "ilhabela-ferry": {
+    file: "ilhabela-ferry.webp",
+    altPt: "Ilustração da travessia de balsa entre São Sebastião e Ilhabela",
+    altEn: "Illustration of the ferry crossing between São Sebastião and Ilhabela",
+    informative: true,
+  },
   "laroc": {
     file: "valinhos-laroc.webp",
     altPt: "Laroc Club em Valinhos",

@@ -75,11 +75,22 @@ const STOPWORDS = new Set([
   "a", "an", "the", "is", "it", "in", "on", "at", "to", "of", "or", "and", "for", "do", "i",
   "o", "e", "de", "da", "do", "em", "no", "na", "um", "uma", "que", "se", "eu", "pro", "por",
   "com", "my", "can", "how", "what", "where", "when", "which",
+  // Connectors and question scaffolding add no topic. In particular "sem"
+  // must not make every article about being without a signal match Pix sem CPF.
+  "sem", "without", "with", "from", "per", "by", "into", "about", "as", "are", "does", "did",
+  "me", "your", "you", "our", "minha", "meu", "meus", "minhas", "seu", "sua", "para",
+  "nas", "nos", "das", "dos", "ao", "aos", "pelo", "pela", "como", "onde", "qual", "quais",
+  "quanto", "quantos", "quanta", "quantas", "quando",
 ]);
 function tokenMatch(queryToken: string, entryToken: string): boolean {
   if (queryToken === entryToken) return true;
   if (Math.min(queryToken.length, entryToken.length) < 4) return false;
-  return entryToken.includes(queryToken) || queryToken.includes(entryToken);
+  // Only a typed prefix of a longer word, or a simple plural, is a match.
+  // A shorter unrelated indexed word is not evidence for a longer intent
+  // (volta ≠ voltage, pass ≠ passport). Preserve prefixes for live typing.
+  const plural = (a: string, b: string) => a === b + "s" || a === b + "es";
+  return plural(queryToken, entryToken) || plural(entryToken, queryToken) ||
+    (entryToken.startsWith(queryToken) && queryToken.length / entryToken.length >= 0.5);
 }
 function anyMatch(q: string, tokens: string[]): boolean { return tokens.some(t => tokenMatch(q,t)); }
 function matches(queries: string[], tokens: string[]): number { return queries.filter(q => anyMatch(q,tokens)).length; }
@@ -103,7 +114,7 @@ export function searchGuide(index: SearchIndex, query: string): SearchResult[] {
   const normQuery = normalize(query);
   const queries = [...new Set(tokenize(normQuery).filter(t => t.length >= 2 && !STOPWORDS.has(t)))];
   if (!queries.length) return [];
-  const results: SearchResult[] = [];
+  const results: Array<SearchResult & { coverage: number }> = [];
   for (const entry of index.entries) {
     const body = entry.sections.flatMap(s => s.tokens);
     let coverage = 0, substantive = 0, score = 0;
@@ -121,9 +132,10 @@ export function searchGuide(index: SearchIndex, query: string): SearchResult[] {
       score += Math.max(title ? 60 : 0, keywords ? 45 : 0, summary ? 25 : 0, inBody ? 18 : 0, alias ? 28 : 0, slug ? 30 : 0);
     }
     if (!coverage) continue;
-    // Keep partial textual results as fallback, but suppress metadata-only
-    // partials for multi-term questions (e.g. one generic alias "metro").
-    if (queries.length > 1 && substantive === 0 && coverage < queries.length) continue;
+    // Partial results must cover a meaningful portion of the intent and
+    // match actual title/keywords/summary/body, not just a loose alias.
+    if (coverage < queries.length &&
+        (substantive === 0 || coverage < Math.ceil(queries.length / 2))) continue;
     score += Math.round(100 * coverage / queries.length);
     if (coverage === queries.length && queries.length > 1) score += 900;
     if (Object.values(entry.titleNorm).includes(normQuery)) score += 1000;
@@ -143,8 +155,13 @@ export function searchGuide(index: SearchIndex, query: string): SearchResult[] {
       const en = excerpt(best.text.en,queries), pt = excerpt(best.text.pt,queries);
       if (en && pt) snippet = { en,pt };
     }
-    results.push({ slug: entry.slug, score, ...(snippet ? { snippet } : {}) });
+    results.push({ slug: entry.slug, score, coverage, ...(snippet ? { snippet } : {}) });
   }
-  results.sort((a,b) => b.score-a.score || a.slug.localeCompare(b.slug));
-  return results;
+  // If a complete intent match exists, don't dilute it with partial matches
+  // solely because they share a common word. Otherwise use the best available
+  // coverage as a deliberate fallback for natural-language questions.
+  const bestCoverage = Math.max(0, ...results.map(r => r.coverage));
+  return results.filter(r => r.coverage === bestCoverage)
+    .sort((a,b) => b.score-a.score || a.slug.localeCompare(b.slug))
+    .map(({ coverage: _coverage, ...result }) => result);
 }
