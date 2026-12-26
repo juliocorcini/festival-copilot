@@ -48,6 +48,48 @@ describe("editorial content editor",()=>{
     expect(adminSend).toHaveBeenCalledWith("/guides/festival-test/articles/last-entry","PUT",
       {expectedRevision:3,keywords:"updated keywords",aliasesJson:'["New alias","Outra pergunta"]',summaryEn:"Old EN"});
   });
+  it("changes callout kind alone for review and verifies the exact returned kind",async()=>{
+    const old={...article,callout:{kind:"julio",title:{en:"Safety",pt:"Segurança"},text:{en:"Advice",pt:"Dica"}}};
+    const reload=vi.fn().mockResolvedValue({articles:[{...old,revision:4,status:"review",callout:{...old.callout,kind:"practical"}}]});
+    render(<EditorialContentEditor article={old} editionSlug="festival-test" sources={sources} busy={false} onReload={reload}/>);
+    fireEvent.click(screen.getByRole("button",{name:/Edit article text/}));
+    fireEvent.change(screen.getByLabelText("Callout kind"),{target:{value:"practical"}});
+    fireEvent.click(screen.getByRole("button",{name:"Save text for review"}));
+    await waitFor(()=>expect(screen.getByRole("status").textContent).toContain("Saved for review"));
+    expect(adminSend).toHaveBeenCalledTimes(1);
+    expect(adminSend).toHaveBeenCalledWith("/guides/festival-test/articles/last-entry","PUT",
+      {expectedRevision:3,calloutKind:"practical",summaryEn:"Old EN"});
+  });
+  it("preserves unclassified null and rejects a selected kind without bilingual text",()=>{
+    render(<EditorialContentEditor article={article} editionSlug="festival-test" sources={sources} busy={false} onReload={vi.fn()}/>);
+    fireEvent.click(screen.getByRole("button",{name:/Edit article text/}));
+    const kind=screen.getByLabelText("Callout kind") as HTMLSelectElement;
+    expect(kind.value).toBe("");
+    fireEvent.change(kind,{target:{value:"practical"}});
+    expect((screen.getByRole("button",{name:"Save text for review"}) as HTMLButtonElement).disabled).toBe(true);
+    expect(adminSend).not.toHaveBeenCalled();
+  });
+  it("does not report success if the callout kind readback still disagrees",async()=>{
+    const old={...article,callout:{kind:"julio",title:{en:"Safety",pt:"Segurança"},text:{en:"Advice",pt:"Dica"}}};
+    const reload=vi.fn().mockResolvedValue({articles:[{...old,revision:4,status:"review"}]});
+    render(<EditorialContentEditor article={old} editionSlug="festival-test" sources={sources} busy={false} onReload={reload}/>);
+    fireEvent.click(screen.getByRole("button",{name:/Edit article text/}));
+    fireEvent.change(screen.getByLabelText("Callout kind"),{target:{value:"practical"}});
+    fireEvent.click(screen.getByRole("button",{name:"Save text for review"}));
+    await waitFor(()=>expect(screen.getByRole("status").textContent).toContain("fresh revision not verified"));
+  });
+  it("clears classification as null and accepts backend default tip readback",async()=>{
+    const old={...article,callout:{kind:"julio",title:{en:"Safety",pt:"Segurança"},text:{en:"Advice",pt:"Dica"}}};
+    const reload=vi.fn().mockResolvedValue({articles:[{...old,revision:4,status:"review",callout:{...old.callout,kind:"tip"}}]});
+    render(<EditorialContentEditor article={old} editionSlug="festival-test" sources={sources} busy={false} onReload={reload}/>);
+    fireEvent.click(screen.getByRole("button",{name:/Edit article text/}));
+    fireEvent.change(screen.getByLabelText("Callout kind"),{target:{value:""}});
+    fireEvent.click(screen.getByRole("button",{name:"Save text for review"}));
+    await waitFor(()=>expect(screen.getByRole("status").textContent).toContain("Saved for review"));
+    expect(adminSend).toHaveBeenCalledTimes(1);
+    expect(adminSend).toHaveBeenCalledWith("/guides/festival-test/articles/last-entry","PUT",
+      {expectedRevision:3,calloutKind:null,summaryEn:"Old EN"});
+  });
   it("edits precisely one existing fragment at original sort order, without replacing siblings",async()=>{
     const withBlocks={...article,blocks:[
       {id:"f1",sortOrder:4,kind:"official",status:"approved",heading:{en:"Old heading",pt:"Titulo antigo"},text:{en:"Wrong",pt:"Errado"},sourceIds:["s1"],validUntil:"2027-05-01",verifiedAt:"2026-12-01"},

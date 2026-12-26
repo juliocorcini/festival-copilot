@@ -780,6 +780,7 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
   const initial={
     titleEn:a.title.en,titlePt:a.title.pt,
     summaryEn:a.summary.en, summaryPt:a.summary.pt,
+    calloutKind:a.callout?.kind==="tip"?"":a.callout?.kind??"",
     calloutTitleEn:a.callout?.title.en??"", calloutTitlePt:a.callout?.title.pt??"",
     calloutTextEn:a.callout?.text.en??"", calloutTextPt:a.callout?.text.pt??"",
     pageContentEn:a.pageContent?.en.join("\n")??"", pageContentPt:a.pageContent?.pt.join("\n")??"",
@@ -797,6 +798,8 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
   const aliases=content.aliasesText.split("\n").map(x=>x.trim()).filter(Boolean);
   const validContent=content.keywords.length<=4000&&aliases.length<=50&&aliases.every(x=>x.length<=300)&&new Set(aliases).size===aliases.length&&!!content.titleEn.trim()&&!!content.titlePt.trim()&&!!content.summaryEn.trim()&&!!content.summaryPt.trim()&&
     pair(content.calloutTitleEn,content.calloutTitlePt)&&pair(content.calloutTextEn,content.calloutTextPt)&&
+    (!content.calloutKind||(Object.prototype.hasOwnProperty.call(KIND_EMOJI,content.calloutKind)&&!!content.calloutTextEn.trim()&&!!content.calloutTextPt.trim()))&&
+    (content.calloutKind!=="official"||articleSources.length>0)&&
     pair(content.pageContentEn,content.pageContentPt)&&validSources(articleSources)&&
     (a.summaryKind!=="official"||articleSources.length>0);
   const sourcesChanged=JSON.stringify(articleSources)!==JSON.stringify(a.sourceIds);
@@ -810,6 +813,7 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
     if(url===path) {
       return fresh.status!=="approved"&&fieldsMatch({
         titleEn:fresh.title.en,titlePt:fresh.title.pt,summaryEn:fresh.summary.en,summaryPt:fresh.summary.pt,
+        calloutKind:fresh.callout?.kind==="tip"?null:fresh.callout?.kind??null,
         calloutTitleEn:fresh.callout?.title.en??"",calloutTitlePt:fresh.callout?.title.pt??"",
         calloutTextEn:fresh.callout?.text.en??"",calloutTextPt:fresh.callout?.text.pt??"",
         pageContentEn:JSON.stringify(fresh.pageContent?.en??[]),pageContentPt:JSON.stringify(fresh.pageContent?.pt??[]),
@@ -865,6 +869,7 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
     const patch:Record<string,unknown>={};
     for(const k of Object.keys(content) as (keyof typeof content)[]) {
       if(content[k]===initial[k]) continue;
+      if(k==="calloutKind"){patch.calloutKind=content.calloutKind||null;continue;}
       if(k==="aliasesText"){patch.aliasesJson=JSON.stringify(aliases);continue;}
       patch[k]=k.startsWith("pageContent")?JSON.stringify(content[k].split("\n").map(x=>x.trim()).filter(Boolean)):
         k==="relatedSlug"||k==="nextSlug"?content[k]||null:content[k];
@@ -872,7 +877,7 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
     if(sourcesChanged)patch.sourceIdsJson=JSON.stringify(articleSources);
     // Existing API treats metadata-only patches as non-content. Include the unchanged
     // summary to explicitly stage source/link corrections for review as well.
-    if(sourcesChanged||"relatedSlug" in patch||"nextSlug" in patch||"keywords" in patch||"aliasesJson" in patch) patch.summaryEn=content.summaryEn;
+    if(sourcesChanged||"relatedSlug" in patch||"nextSlug" in patch||"keywords" in patch||"aliasesJson" in patch||"calloutKind" in patch) patch.summaryEn=content.summaryEn;
     void mutate("PUT",path,patch,"Saved for review. Approve separately after checking both languages.");
   };
   const add=()=>void mutate("POST",path+"/fragments",{
@@ -906,6 +911,12 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
         <label key={k} style={{display:"block",fontSize:12}}>{k.replace(/([A-Z])/g," $1")}
           <textarea style={fieldStyle} value={content[k]} disabled={disabled} onChange={e=>setContent({...content,[k]:e.target.value})}/>
         </label>)}
+      <label style={{display:"block",fontSize:12}}>Callout kind
+        <select value={content.calloutKind} disabled={disabled} onChange={e=>setContent({...content,calloutKind:e.target.value})}>
+          <option value="">Unclassified (default tip if text is present)</option>
+          {Object.keys(KIND_EMOJI).map(k=><option key={k} value={k}>{k}</option>)}
+        </select>
+      </label>
       <label style={{display:"block",fontSize:12}}>Keywords
         <textarea style={fieldStyle} value={content.keywords} disabled={disabled} onChange={e=>setContent({...content,keywords:e.target.value})}/>
       </label>
@@ -922,7 +933,7 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
         </select>
       </label>)}
       <button className="btn btn-sm" disabled={disabled||!changed||!validContent} onClick={saveContent}>Save text for review</button>
-      {!validContent&&<p role="alert">Provide both languages, non-empty titles and summaries, unique aliases and valid sources for official content.</p>}
+      {!validContent&&<p role="alert">Provide both languages, non-empty titles and summaries, unique aliases, bilingual callout text when a kind is selected, and valid sources for official content.</p>}
       <hr/>
       <h4>Edit existing fragments</h4>
       {a.blocks.map(b=><div key={b.id??b.sortOrder} style={{marginTop:8}}>

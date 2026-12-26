@@ -306,6 +306,8 @@ export interface PrecisePresenceDto {
   lng: number;
   accuracyMeters: number | null;
   expiresAtUtc: string;
+  /** Freshness deadline; optional during rolling deploy with older workers. */
+  fixExpiresAtUtc?: string;
   updatedAtUtc: string;
   ageSeconds: number;
 }
