@@ -374,3 +374,28 @@ describe("legacy lineup subscribers react to selected festival", () => {
     expect(getLineup.mock.calls.map(c => c[0])).toEqual([F1_ID, F2_ID]);
   });
 });
+
+describe("automatic reconnect",()=>{
+  it("recovers a cold offline load with one shared request on the online event",async()=>{
+    getLineup.mockRejectedValueOnce(new Error("offline"));
+    render(<><Consumer label="a" festivalId={F1_ID}/><Consumer label="b" festivalId={F1_ID}/></>);
+    await waitFor(()=>expect(screen.getByTestId("a")).toHaveTextContent("error:-"));
+    expect(screen.getByTestId("b")).toHaveTextContent("error:-");
+    act(()=>window.dispatchEvent(new Event("online")));
+    await waitFor(()=>expect(screen.getByTestId("a")).toHaveTextContent("ready:Tomorrowland"));
+    expect(screen.getByTestId("b")).toHaveTextContent("ready:Tomorrowland");
+    expect(getLineup).toHaveBeenCalledTimes(2);
+  });
+  it("refreshes cached/stale data after connectivity returns without crossing editions", async()=>{
+    const {rerender}=render(<Consumer label="a" festivalId={F1_ID}/>);
+    await waitFor(()=>expect(screen.getByTestId("a")).toHaveTextContent("ready:Tomorrowland"));
+    rerender(<Consumer label="a" festivalId={F2_ID}/>);
+    await waitFor(()=>expect(screen.getByTestId("a")).toHaveTextContent("ready:Rock in Rio"));
+    const updated={...lineup2,festival:{...lineup2.festival,name:"Updated lineup"}};
+    getLineup.mockResolvedValueOnce(updated);
+    act(()=>window.dispatchEvent(new Event("online")));
+    await waitFor(()=>expect(screen.getByTestId("a")).toHaveTextContent("ready:Updated lineup"));
+    expect(getLineup).toHaveBeenCalledTimes(3);
+    expect(getLineup).toHaveBeenLastCalledWith(F2_ID,{weekend:undefined,day:undefined});
+  });
+});

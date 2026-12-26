@@ -48,6 +48,13 @@ export function useLineup(festivalId: string | null | undefined, query: { weeken
 
   useEffect(() => {
     ensureLineup({ festivalId: fid, weekend, day });
+    if (!fid) return;
+    // Network-first service worker fallback can supply an older cached lineup.
+    // Refresh this active edition after connectivity returns. Shared-cache
+    // in-flight dedup ensures multiple mounted consumers cost one request.
+    const reconnect = (): void => reloadLineup({ festivalId: fid, weekend, day });
+    window.addEventListener("online", reconnect);
+    return () => window.removeEventListener("online", reconnect);
   }, [fid, weekend, day]);
 
   const reload = useCallback(

@@ -27,7 +27,9 @@ function cacheSupported(): boolean {
 async function isCached(url: string): Promise<boolean> {
   if (!cacheSupported()) return false;
   try {
-    const hit = await caches.match(url, { ignoreSearch: true, ignoreVary: true });
+    // The service worker uses exact request URLs; a filtered day/weekend
+    // response cannot satisfy the unfiltered lineup used by these views.
+    const hit = await caches.match(url, { ignoreSearch: false, ignoreVary: true });
     return Boolean(hit);
   } catch {
     return false;
