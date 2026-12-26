@@ -369,14 +369,21 @@ admin.put("/guides/:editionSlug/articles/:articleSlug", async (c) => {
   const expectedRevision = readExpectedRevision(body);
   if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
 
-  const result = await updateArticleRevision(
-    c.env.DB,
-    c.req.param("editionSlug"),
-    c.req.param("articleSlug"),
-    readArticleRevisionPatch(body),
-    expectedRevision,
-    new Date().toISOString(),
-  );
+  let result: Awaited<ReturnType<typeof updateArticleRevision>>;
+  try {
+    result = await updateArticleRevision(
+      c.env.DB,
+      c.req.param("editionSlug"),
+      c.req.param("articleSlug"),
+      readArticleRevisionPatch(body),
+      expectedRevision,
+      new Date().toISOString(),
+    );
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[admin] updateArticleRevision error:", msg);
+    return c.json({ error: "internal error", detail: msg }, 500);
+  }
   if (!result.ok) {
     if (result.reason === "not_found") return c.json({ error: "article not found" }, 404);
     if (result.reason === "invalid_transition") return c.json({ error: "invalid field value" }, 400);

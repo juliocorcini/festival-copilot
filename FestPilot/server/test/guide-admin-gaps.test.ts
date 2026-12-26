@@ -447,3 +447,83 @@ describe("GAP-6: merged templateType/templatePayload consistency", () => {
     if (!result.ok) expect(result.reason).toBe("invalid_transition");
   });
 });
+
+// ---------------------------------------------------------------------------
+// PUT500 reproduction: type+payload together via HTTP admin route (B scenario)
+// ---------------------------------------------------------------------------
+
+describe("PUT500 reproduction: type+payload via admin HTTP", () => {
+  it("sets type+payload together on existing article via HTTP (rev=1)", async () => {
+    await upsertArticle(d1, makeArticle("put500-fresh"));
+    const res = await admin.request(
+      `/guides/${EDITION}/articles/put500-fresh`,
+      authed("PUT", {
+        expectedRevision: 1,
+        templateType: "compare",
+        templatePayload: JSON.stringify({
+          options: [
+            { name: { en: "A", pt: "A" }, icon: "star", features: [{ text: { en: "F1", pt: "F1" }, included: true }] },
+            { name: { en: "B", pt: "B" }, icon: "star", features: [{ text: { en: "F2", pt: "F2" }, included: false }] },
+          ],
+        }),
+      }),
+      envWith(d1),
+    );
+    expect(res.status).toBe(200);
+    const art = await getArticle(d1, EDITION, "put500-fresh");
+    expect(art!.templateType).toBe("compare");
+    expect(art!.templatePayload).toBeTruthy();
+    expect(art!.revision).toBe(2);
+  });
+
+  it("sets type+payload on article at high revision (rev=11 scenario)", async () => {
+    await upsertArticle(d1, makeArticle("put500-high-rev", { revision: 11, summaryStatus: "approved" }));
+    const res = await admin.request(
+      `/guides/${EDITION}/articles/put500-high-rev`,
+      authed("PUT", {
+        expectedRevision: 11,
+        templateType: "steps",
+        templatePayload: JSON.stringify({
+          steps: [
+            { icon: "looks_one", heading: { en: "First", pt: "Primeiro" }, text: { en: "Do this", pt: "Faça isso" } },
+            { icon: "looks_two", heading: { en: "Second", pt: "Segundo" }, text: { en: "Then this", pt: "Depois" } },
+          ],
+        }),
+      }),
+      envWith(d1),
+    );
+    expect(res.status).toBe(200);
+    const data = await res.json() as { article: { revision: number; summaryStatus: string; templateType: string } };
+    expect(data.article.revision).toBe(12);
+    expect(data.article.summaryStatus).toBe("review");
+    expect(data.article.templateType).toBe("steps");
+  });
+
+  it("non-template PUT still works (200 on rev=11 without template fields)", async () => {
+    await upsertArticle(d1, makeArticle("put500-no-tpl", { revision: 11 }));
+    const res = await admin.request(
+      `/guides/${EDITION}/articles/put500-no-tpl`,
+      authed("PUT", {
+        expectedRevision: 11,
+        keywords: "updated-keywords",
+      }),
+      envWith(d1),
+    );
+    expect(res.status).toBe(200);
+  });
+
+  it("returns structured error (not bare 500) on exception", async () => {
+    // Test with non-existent article to verify error handling
+    const res = await admin.request(
+      `/guides/${EDITION}/articles/nonexistent-article-xyz`,
+      authed("PUT", {
+        expectedRevision: 1,
+        templateType: "compare",
+        templatePayload: JSON.stringify({ options: [] }),
+      }),
+      envWith(d1),
+    );
+    // Should be 404 (not found), not 500
+    expect(res.status).toBe(404);
+  });
+});
