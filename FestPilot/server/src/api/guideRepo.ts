@@ -518,43 +518,49 @@ export async function insertEvidence(
   if (!validDate(ev.checkedAtUtc) || !validDate(ev.validUntil)) {
     return { ok: false, reason: "invalid_input" };
   }
-  const edition = await getGuideEdition(db, editionSlug);
-  if (!edition) return { ok: false, reason: "edition_not_found" };
-
-  try {
-    await db.prepare(
-      "INSERT INTO guide_evidence (id, edition_slug, url, title_en, title_pt, publisher, checked_at_utc, valid_until) VALUES (?,?,?,?,?,?,?,?)",
-    ).bind(ev.id, editionSlug, ev.url, ev.titleEn ?? null, ev.titlePt ?? null, ev.publisher ?? null, ev.checkedAtUtc ?? null, ev.validUntil ?? null).run();
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : "";
-    if (msg.includes("UNIQUE") || msg.includes("unique") || msg.includes("constraint")) {
-      const existing = await db.prepare(
-        "SELECT * FROM guide_evidence WHERE id = ? AND edition_slug = ?",
-      ).bind(ev.id, editionSlug).first<EvidenceRow>();
-      if (existing && isCanonicalMatch(ev, existing)) {
-        return {
-          ok: true,
-          replay: true,
-          evidence: {
-            id: existing.id,
-            editionSlug: existing.edition_slug,
-            url: existing.url,
-            titleEn: existing.title_en,
-            titlePt: existing.title_pt,
-            publisher: existing.publisher,
-            checkedAtUtc: existing.checked_at_utc,
-            validUntil: existing.valid_until,
-          },
-        };
-      }
-      return { ok: false, reason: "conflict" };
-    }
-    throw e;
+  // A single transactional batch: either the new evidence and edition cache
+  // revision both commit, or neither does. The unique composite key serializes
+  // concurrent attempts; DO NOTHING preserves existing records for exact replay
+  // comparison. A no-op (missing edition or duplicate ID) never bumps revision.
+  const [insert, bump] = await db.batch([
+    db.prepare(
+      `INSERT INTO guide_evidence (id, edition_slug, url, title_en, title_pt, publisher, checked_at_utc, valid_until)
+       SELECT ?, slug, ?, ?, ?, ?, ?, ? FROM guide_edition WHERE slug=?
+       ON CONFLICT(id, edition_slug) DO NOTHING`,
+    ).bind(ev.id, ev.url, ev.titleEn ?? null, ev.titlePt ?? null, ev.publisher ?? null, ev.checkedAtUtc ?? null, ev.validUntil ?? null, editionSlug),
+    db.prepare(
+      "UPDATE guide_edition SET revision=revision+1, updated_at_utc=? WHERE slug=? AND changes()=1",
+    ).bind(new Date().toISOString(), editionSlug),
+  ]);
+  if (insert.meta.changes === 1 && bump.meta.changes === 1) {
+    return { ok: true, evidence: { ...ev, editionSlug } };
   }
-  return {
-    ok: true,
-    evidence: { ...ev, editionSlug },
-  };
+  if (insert.meta.changes !== 0 || bump.meta.changes !== 0) {
+    throw new Error("evidence insert/revision metadata mismatch; reload before retry");
+  }
+  const existing = await db.prepare(
+    "SELECT * FROM guide_evidence WHERE id = ? AND edition_slug = ?",
+  ).bind(ev.id, editionSlug).first<EvidenceRow>();
+  if (existing && isCanonicalMatch(ev, existing)) {
+    return {
+      ok: true,
+      replay: true,
+      evidence: {
+        id: existing.id,
+        editionSlug: existing.edition_slug,
+        url: existing.url,
+        titleEn: existing.title_en,
+        titlePt: existing.title_pt,
+        publisher: existing.publisher,
+        checkedAtUtc: existing.checked_at_utc,
+        validUntil: existing.valid_until,
+      },
+    };
+  }
+  if (!existing && !(await getGuideEdition(db, editionSlug))) {
+    return { ok: false, reason: "edition_not_found" };
+  }
+  return { ok: false, reason: "conflict" };
 }
 
 /** Compare incoming evidence payload against an existing DB row (canonical match). */

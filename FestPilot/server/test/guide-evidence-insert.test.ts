@@ -22,8 +22,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createSqliteDb, makeD1 } from "./d1-shim";
 import {
   insertEvidence,
+  getGuideEdition,
   listEvidence,
-  replaceCategories,
   upsertGuideEdition,
 } from "../src/api/guideRepo";
 
@@ -291,5 +291,53 @@ describe("insertEvidence", () => {
     if (result.ok) {
       expect(result.evidence.validUntil).toBe("2027-05-04T00:00:00.000Z");
     }
+  });
+});
+
+
+describe("evidence cache revision is atomic and insert-only",()=>{
+  const fixture={id:"s555",url:"https://example.com/source",titleEn:null,titlePt:null,publisher:null,checkedAtUtc:null,validUntil:null};
+  const revision=async(slug=EDITION)=>(await getGuideEdition(db,slug))!.revision;
+  it("bumps only for new insert; replay, conflict, invalid input and missing edition do not bump",async()=>{
+    expect(await revision()).toBe(1);
+    expect((await insertEvidence(db,EDITION,fixture)).ok).toBe(true);
+    expect(await revision()).toBe(2);
+    expect(await insertEvidence(db,EDITION,fixture)).toMatchObject({ok:true,replay:true});
+    expect(await insertEvidence(db,EDITION,{...fixture,url:"https://other.com/"})).toEqual({ok:false,reason:"conflict"});
+    expect(await insertEvidence(db,EDITION,{...fixture,id:"bad"})).toEqual({ok:false,reason:"invalid_input"});
+    expect(await insertEvidence(db,"missing",fixture)).toEqual({ok:false,reason:"edition_not_found"});
+    expect(await revision()).toBe(2);
+    expect(await listEvidence(db,EDITION)).toMatchObject([{id:fixture.id,url:fixture.url}]);
+  });
+  it("one identical concurrent insert, one replay; conflicting concurrent insert never overwrites",async()=>{
+    const same=await Promise.all([insertEvidence(db,EDITION,fixture),insertEvidence(db,EDITION,fixture)]);
+    expect(same.filter(x=>x.ok&&!x.replay)).toHaveLength(1);
+    expect(same.filter(x=>x.ok&&x.replay)).toHaveLength(1);
+    expect(await revision()).toBe(2);
+    const other={...fixture,id:"s556"};
+    const diff=await Promise.all([insertEvidence(db,EDITION,other),insertEvidence(db,EDITION,{...other,url:"https://other.com/"})]);
+    expect(diff.filter(x=>x.ok)).toHaveLength(1);
+    expect(diff.filter(x=>!x.ok&&x.reason==="conflict")).toHaveLength(1);
+    expect(await revision()).toBe(3);
+    expect(await listEvidence(db,EDITION)).toHaveLength(2);
+  });
+  it("rolls back a new evidence insert when cache revision update fails",async()=>{
+    rawDb.run("CREATE TRIGGER simulate_cache_failure BEFORE UPDATE ON guide_edition BEGIN SELECT RAISE(ABORT, 'simulated cache update failure'); END");
+    await expect(insertEvidence(db,EDITION,fixture)).rejects.toThrow("simulated cache update failure");
+    expect(await listEvidence(db,EDITION)).toHaveLength(0);
+    expect(await revision()).toBe(1);
+    rawDb.run("DROP TRIGGER simulate_cache_failure");
+    expect((await insertEvidence(db,EDITION,fixture)).ok).toBe(true);
+    expect(await revision()).toBe(2);
+  });
+  it("scopes the same ID and cache revision to each edition",async()=>{
+    await upsertGuideEdition(db,{slug:"edition-2",origin:"test",sourceHash:null},"2026-12-26T00:00:00.000Z");
+    await insertEvidence(db,EDITION,fixture);
+    expect(await revision()).toBe(2);
+    expect(await revision("edition-2")).toBe(1);
+    expect((await insertEvidence(db,"edition-2",{...fixture,url:"https://other.com/"})).ok).toBe(true);
+    expect(await revision()).toBe(2);
+    expect(await revision("edition-2")).toBe(2);
+    expect((await listEvidence(db,EDITION))[0].url).toBe(fixture.url);
   });
 });
