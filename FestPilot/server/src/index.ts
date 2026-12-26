@@ -14,6 +14,14 @@ export { GroupRoom } from "./group/room";
 
 const app = new Hono<{ Bindings: Env }>();
 
+// Global error handler: never expose SQL schema or internal details to clients.
+// Logs the full error server-side, returns a generic public message.
+app.onError((err, c) => {
+  const msg = err instanceof Error ? err.message : String(err);
+  console.error("[global] unhandled error:", msg);
+  return c.json({ error: "internal error" }, 500);
+});
+
 app.get("/", (c) => c.json({ name: "FestPilot API", ok: true }));
 app.route("/api", api);
 

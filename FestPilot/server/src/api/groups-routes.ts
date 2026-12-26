@@ -112,8 +112,14 @@ groups.post("/", async (c) => {
   const festivalId = readString(body.festivalId, 64);
   const emoji = readString(body.emoji, 8);
   if (!name || !festivalId) return c.json({ error: "name and festivalId are required" }, 400);
-  const group = await createGroup(c.env.DB, user.id, { name, emoji, festivalId }, new Date().toISOString());
-  return c.json({ group }, 201);
+  try {
+    const group = await createGroup(c.env.DB, user.id, { name, emoji, festivalId }, new Date().toISOString());
+    return c.json({ group }, 201);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[groups] createGroup error:", msg);
+    return c.json({ error: "internal error" }, 500);
+  }
 });
 
 // Resolve an invite link/QR to its group (the pre-join card #23.6). No membership needed.
