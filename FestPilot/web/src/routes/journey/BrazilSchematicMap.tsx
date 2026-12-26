@@ -61,6 +61,80 @@ export const REGIONAL_POINTS: Point[] = [
   { id: "cgh", label: "CGH", lat: -(23+37/60+34/3600), lon: -(46+39/60+23/3600), type: "airport", lx: 233, ly: 230 },
 ];
 
+/** Spherical great-circle distance between the existing, approximate map reference points.
+ * Mean Earth radius (IUGG): 6,371.0088 km. This is not driving distance/time.
+ */
+export function regionalDistanceKm(a: Pick<Point, "lat" | "lon">, b: Pick<Point, "lat" | "lon">): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  const bounded = Math.min(1, Math.max(0, h));
+  return 2 * 6371.0088 * Math.atan2(Math.sqrt(bounded), Math.sqrt(1 - bounded));
+}
+
+const point = (id: string): Point => REGIONAL_POINTS.find(item => item.id === id)!;
+export const MAEDA_DISTANCES = REGIONAL_POINTS
+  .filter(item => item.id !== "maeda")
+  .map(item => ({ id: item.id, km: regionalDistanceKm(point("maeda"), item) }))
+  .sort((a,b) => a.km - b.km);
+export const CITY_AIRPORT_DISTANCES = [
+  { city: "campinas", airport: "vcp" },
+  { city: "sp", airport: "cgh" },
+  { city: "guarulhos", airport: "gru" },
+].map(pair => ({ ...pair, km: regionalDistanceKm(point(pair.city), point(pair.airport)) }));
+
+const DISTANCE_LABELS: Record<string, { pt: string; en: string }> = {
+  itu: { pt: "Itu (centro)", en: "Itu (centre)" },
+  vcp: { pt: "VCP · Viracopos", en: "VCP · Viracopos" },
+  campinas: { pt: "Campinas (centro)", en: "Campinas (centre)" },
+  sp: { pt: "São Paulo (centro)", en: "São Paulo (centre)" },
+  cgh: { pt: "CGH · Congonhas", en: "CGH · Congonhas" },
+  guarulhos: { pt: "Guarulhos (centro)", en: "Guarulhos (centre)" },
+  gru: { pt: "GRU · Guarulhos", en: "GRU · Guarulhos" },
+};
+const formatKm = (km: number) => `≈ ${Math.round(km)} km`;
+
+function RegionalDistances({ lang }: { lang: "en" | "pt" }): JSX.Element {
+  const pt = lang === "pt";
+  const maxKm = Math.max(...MAEDA_DISTANCES.map(item => item.km));
+  const row = { display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: "3px 10px", alignItems: "baseline" } as const;
+  return (
+    <section aria-label={pt ? "Distâncias aproximadas em linha reta" : "Approximate straight-line distances"} data-testid="regional-distances" style={{ margin: "0 0 14px", padding: 12, border: "1px solid #a7b09b", borderRadius: 12, background: "#f9f3e7" }}>
+      <div style={{ fontSize: 15, fontWeight: 750, color: "#253027" }}>{pt ? "Distâncias em linha reta" : "Straight-line distances"}</div>
+      <p style={{ margin: "4px 0 12px", fontSize: 12 }}>
+        {pt ? "Estimativas entre os pontos do mapa, arredondadas em km. Não são distâncias rodoviárias nem tempos de viagem." : "Estimates between map points, rounded to km. Not road distances or travel times."}
+      </p>
+      <div data-testid="regional-distance-from-maeda">
+        <div style={{ fontWeight: 750, margin: "0 0 8px", color: "#a4470e" }}>{pt ? "A partir do Parque Maeda" : "From Parque Maeda"}</div>
+        <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
+          {MAEDA_DISTANCES.map(item => (
+            <li key={item.id} data-testid={`regional-distance-maeda-${item.id}`} style={row}>
+              <span style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{DISTANCE_LABELS[item.id][lang]}</span>
+              <strong style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: "#253027" }}>{formatKm(item.km)}</strong>
+              <span aria-hidden="true" style={{ gridColumn: "1 / -1", display: "block", height: 4, borderRadius: 4, background: "#e5dfce" }}>
+                <span style={{ display: "block", height: "100%", borderRadius: 4, width: `${item.km / maxKm * 100}%`, background: point(item.id).type === "airport" ? "#527c8b" : "#84986d" }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div data-testid="regional-distance-city-airport" style={{ borderTop: "1px solid #d2d3c1", marginTop: 12, paddingTop: 10 }}>
+        <div style={{ fontWeight: 750, color: "#245c70", marginBottom: 6 }}>{pt ? "Cidade e aeroporto" : "City and airport"}</div>
+        <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 7 }}>
+          {CITY_AIRPORT_DISTANCES.map(item => (
+            <li key={item.airport} data-testid={`regional-distance-city-${item.airport}`} style={row}>
+              <span style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{point(item.city).label} ↔ {point(item.airport).label}</span>
+              <strong style={{ color: "#245c70", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{formatKm(item.km)}</strong>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p style={{ margin: "9px 0 0", fontSize: 11.5 }}>{pt ? "Referências: pontos centrais aproximados das cidades (IBGE), aeródromos (DECEA) e ponto do Parque Maeda. Confira o trajeto real antes de viajar." : "References: approximate city centres (IBGE), aerodromes (DECEA) and the Parque Maeda reference point. Check your actual route before travelling."}</p>
+    </section>
+  );
+}
+
 const ink = "#253027";
 const muted = "#526253";
 const airport = "#245c70";
@@ -141,13 +215,14 @@ export function BrazilSchematicMap({ lang }: Props): JSX.Element {
           <text x={REGIONAL_SCALE_20KM} y={16} fontSize={11.5} textAnchor="middle" stroke="none" fontFamily="system-ui, sans-serif">20 km</text>
         </g>
       </svg>
-      <figcaption id={captionId} style={{ color: "#3d4940", fontSize: 13, lineHeight: 1.45, padding: "9px 3px 0" }}>
+      <figcaption style={{ color: "#3d4940", fontSize: 13, lineHeight: 1.45, padding: "9px 3px 0" }}>
         <div style={{ display: "flex", gap: "14px", flexWrap: "wrap", justifyContent: "center", marginBottom: 8, fontSize: 12.5, fontWeight: 650 }}>
           <span><span aria-hidden="true" style={{ color: venue }}>● </span>{pt ? "Festival" : "Festival venue"}</span>
           <span><span aria-hidden="true" style={{ color: airport }}>✈ </span>{pt ? "Aeroporto" : "Airport"}</span>
           <span><span aria-hidden="true" style={{ color: ink }}>● </span>{pt ? "Cidade" : "City"}</span>
 
         </div>
+        <RegionalDistances lang={lang} />
         <div data-testid="regional-landcover-legend" style={{ margin: "0 0 10px" }}>
           <strong>{pt ? "Cobertura do solo (2021)" : "Land cover (2021)"}</strong>
           <ul style={{ listStyle: "none", padding: 0, margin: "5px 0", display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: "5px 8px", fontSize: 12 }}>
@@ -159,7 +234,7 @@ export function BrazilSchematicMap({ lang }: Props): JSX.Element {
             ))}
           </ul>
         </div>
-        <p style={{ margin: "0 0 8px", fontWeight: 600 }}>{description}</p>
+        <p id={captionId} style={{ margin: "0 0 8px", fontWeight: 600 }}>{description}</p>
         <dl style={{ margin: "0 0 8px", display: "grid", gridTemplateColumns: "max-content 1fr", gap: "4px 8px" }}>
           <dt><strong>GRU</strong></dt><dd style={{ margin: 0 }}>{pt ? "Aeroporto Internacional de São Paulo–Guarulhos" : "São Paulo–Guarulhos International Airport"}</dd>
           <dt><strong>CGH</strong></dt><dd style={{ margin: 0 }}>{pt ? "Aeroporto de São Paulo–Congonhas" : "São Paulo–Congonhas Airport"}</dd>

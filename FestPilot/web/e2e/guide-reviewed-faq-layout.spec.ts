@@ -78,6 +78,27 @@ for(const lang of ["en","pt"] as const) for(const width of [320,390]){
     });
     expect(terrainSize).toEqual([320,320]);
     await expect(map.getByTestId("regional-landcover-legend")).toContainText(lang==="pt"?"Cobertura do solo (2021)":"Land cover (2021)");
+    const distances=map.getByTestId("regional-distances");
+    await expect(distances).toContainText(lang==="pt"?"Distâncias em linha reta":"Straight-line distances");
+    await expect(distances).toContainText(lang==="pt"?"Não são distâncias rodoviárias":"Not road distances");
+    const fromMaeda=map.getByTestId("regional-distance-from-maeda");
+    const cityAirport=map.getByTestId("regional-distance-city-airport");
+    await expect(fromMaeda.locator("li")).toHaveCount(7);
+    await expect(cityAirport.locator("li")).toHaveCount(3);
+    await expect(map.getByTestId("regional-distance-maeda-campinas")).toContainText("≈ 57 km");
+    await expect(map.getByTestId("regional-distance-maeda-sp")).toContainText("≈ 76 km");
+    await expect(map.getByTestId("regional-distance-city-cgh")).toContainText("≈ 9 km");
+    await expect(map.getByTestId("regional-distance-city-gru")).toContainText("≈ 7 km");
+    const distanceLayout=await distances.evaluate(el=>({
+      overflow:el.scrollWidth>el.clientWidth+1,
+      overlaps:[...el.querySelectorAll("li")].some(li=>{
+        const label=li.firstElementChild!.getBoundingClientRect(),val=li.children[1].getBoundingClientRect();
+        return li.scrollWidth>li.clientWidth+1 || label.right>val.left-1;
+      })
+    }));
+    expect(distanceLayout).toEqual({overflow:false,overlaps:false});
+    await fromMaeda.screenshot({path:test.info().outputPath("regional-distances-maeda.png")});
+    await cityAirport.screenshot({path:test.info().outputPath("regional-distances-airports.png")});
     const names=await map.locator("dd").allTextContents();
     if(lang==="pt") expect(names).toEqual(["Aeroporto Internacional de São Paulo–Guarulhos","Aeroporto de São Paulo–Congonhas","Aeroporto Internacional de Viracopos (Campinas)"]);
     else expect(names).toEqual(["São Paulo–Guarulhos International Airport","São Paulo–Congonhas Airport","Viracopos International Airport (Campinas)"]);
@@ -100,6 +121,7 @@ for(const lang of ["en","pt"] as const) for(const width of [320,390]){
     // The inline terrain remains decodable with browser networking disabled.
     await context.setOffline(true);
     expect(await terrain.evaluate(async el => {const img=new Image();img.src=el.getAttribute("href")!;await img.decode();return img.naturalWidth;})).toBe(320);
+    await expect(map.getByTestId("regional-distance-city-gru")).toContainText("≈ 7 km");
     await context.setOffline(false);
     // Same unrelated slug in a different edition never receives the BR-specific asset or layout.
     await page.goto(`/f/${OTHER}/guide/ilhabela-ferry`);
