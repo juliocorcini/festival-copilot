@@ -74,8 +74,10 @@ npm run deploy
 # No "internal error" responses within first 5 minutes
 
 # 3. Check guide draft safety
-curl -s https://festpilot.trippilot.workers.dev/api/guides/tomorrowland-brasil-2027 | \
-  jq '[.articles[].slug] | if any(startswith("draft-")) then "FAIL: drafts leaked!" else "OK: no draft-only articles in public API" end'
+for s in budget gru-shuttle lineup lockers metro-night tent-rental; do
+  curl -s "https://festpilot.trippilot.workers.dev/api/guides/tomorrowland-brasil-2027" | \
+    jq --arg s "$s" 'if [.articles[].slug] | any(. == $s) then "FAIL: draft \($s) leaked!" else "OK: \($s) not in public API" end'
+done
 ```
 
 ## Rollback Procedure
@@ -134,8 +136,8 @@ R2 objects are immutable (versioned keys). No backup needed — objects are neve
 - **NEVER deploy web before server** (the new web may call APIs the old server doesn't have)
 - **NEVER run mass D1 operations in production** (53% daily quota)
 - **Monitor D1 reads after deploy** — mitigations should bring usage below 35%
-- **Keep 52+6 articles** — 52 approved, 6 draft-only, 6 categories
-- **Draft-only slugs NEVER approved**: draft-budget, draft-shuttle, draft-lineup, draft-lockers, draft-metro, draft-tent
+- **Keep 52+6 articles** — 52 approved, 6 original drafts, 6 categories
+- **Draft slugs NEVER approved**: budget, gru-shuttle, lineup, lockers, metro-night, tent-rental
 - **Error responses**: generic `{ error: "internal error" }`, never SQL schema
 
 ## Key Commits in This Release

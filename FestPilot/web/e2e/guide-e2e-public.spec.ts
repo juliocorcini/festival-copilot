@@ -1,7 +1,7 @@
 /**
  * Guide Public E2E — 40 tests.
  *
- * Tests the public guide API and UI with 52 approved + 6 draft-only articles + BR2028 synthetic (58 total BR27).
+ * Tests the public guide API and UI with 52 approved + 6 original drafts = 58 BR27 + 5 BR28 synthetic.
  * Runs against local wrangler + preview build (localhost:4173 / localhost:8787).
  *
  * Seed: `node web/e2e/seed-guide-e2e.mjs`
@@ -312,11 +312,11 @@ test.describe("Cross-edition safety", () => {
     }
   });
 
-  test("BR27 approved article count ≥ 52 (6 extra drafts excluded)", async () => {
+  test("BR27 approved article count === 52 (6 drafts excluded)", async () => {
     const res = await fetch(`${API_URL}/api/guides/${EDITION_BR27}`);
     if (res.ok) {
       const data = await res.json();
-      expect(data.articles.length).toBeGreaterThanOrEqual(52);
+      expect(data.articles.length).toBe(52);
     }
   });
 
@@ -359,8 +359,8 @@ test.describe("Privacy & security", () => {
     }
   });
 
-  test("6 draft-only slugs are absent from public catalog", async () => {
-    const DRAFT_SLUGS = ["draft-budget", "draft-shuttle", "draft-lineup", "draft-lockers", "draft-metro", "draft-tent"];
+  test("6 original draft slugs are absent from public catalog", async () => {
+    const DRAFT_SLUGS = ["budget", "gru-shuttle", "lineup", "lockers", "metro-night", "tent-rental"];
     const res = await fetch(`${API_URL}/api/guides/${EDITION_BR27}`);
     if (res.ok) {
       const data = await res.json();
