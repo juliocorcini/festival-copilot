@@ -21,6 +21,8 @@ import { useLanguage } from "../../app/settings";
 import { useGuide } from "../../data/useGuide";
 import { useOnboarding } from "../../data/localStore";
 import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../domain/guide";
+import { relatedArticleLinks } from "../../domain/guideDiscovery";
+import type { SearchResult } from "../../domain/guideSearch";
 import { TemplateRenderer } from "./visuals/TemplateRenderer";
 import type { TemplateType } from "../../domain/guideTemplates";
 import { useEditionProgress } from "../../data/companionStore";
@@ -340,7 +342,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
               <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>
                 {t("guide.searchResults")} ({searchArticles!.length})
               </h2>
-              <ArticleList articles={searchArticles!} slug={slug} lang={lang} onArticleClick={onArticleClick} />
+              <ArticleList articles={searchArticles!} slug={slug} lang={lang} onArticleClick={onArticleClick} searchResults={searchResults ?? undefined} />
             </div>
           ) : (
             <div className="state" style={{ paddingTop: 32 }} data-testid="guide-no-results" aria-live="polite">
@@ -550,11 +552,13 @@ function PhaseTab({ id, active, onClick, icon, label }: { id?: string; active: b
 // Article list component
 // ---------------------------------------------------------------------------
 
-function ArticleList({ articles, slug, lang, onArticleClick }: { articles: GuideArticle[]; slug: string; lang: "en" | "pt"; onArticleClick?: (slug: string) => void }): JSX.Element {
+function ArticleList({ articles, slug, lang, onArticleClick, searchResults }: { articles: GuideArticle[]; slug: string; lang: "en" | "pt"; onArticleClick?: (slug: string) => void; searchResults?: SearchResult[] }): JSX.Element {
+  const snippets = new Map(searchResults?.filter(r => r.snippet).map(r => [r.slug, r.snippet] as const));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
       {articles.map((a) => {
         const action = ACTION_REGISTRY[a.actionId as GuideActionId];
+        const snippet = snippets.get(a.slug);
         return (
           <Link
             key={a.slug}
@@ -573,6 +577,11 @@ function ArticleList({ articles, slug, lang, onArticleClick }: { articles: Guide
               <span style={{ display: "block", fontSize: 12, color: "var(--muted)", lineHeight: 1.3, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {a.summary[lang] || a.summary.en}
               </span>
+              {snippet && (
+                <span data-testid={`guide-search-snippet-${a.slug}`} style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", fontSize: 12, color: "var(--ink)", lineHeight: 1.4, marginTop: 3, overflowWrap: "anywhere" }}>
+                  <strong>{lang === "pt" ? "Trecho:" : "Matched section:"}</strong> {snippet[lang] || snippet.en}
+                </span>
+              )}
             </span>
             <span className="ms" aria-hidden="true" style={{ color: "var(--muted)", fontSize: 18 }}>chevron_right</span>
           </Link>
@@ -645,7 +654,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
   if (article) {
     const sources = catalog?.sources ?? {};
     const nextArticle = article.next ? articleBySlug(article.next) : undefined;
-    const relatedArticle = article.related ? articleBySlug(article.related) : undefined;
+    const relatedArticles = relatedArticleLinks(catalog, slug, articleSlug, !isPreview);
 
     return (
       <>
@@ -843,7 +852,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
           </div>
 
           {/* Next / Related */}
-          {(nextArticle || relatedArticle) && (
+          {(nextArticle || relatedArticles.length > 0) && (
             <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--border)" }}>
               {nextArticle && (
                 <Link
@@ -857,17 +866,21 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
                   </span>
                 </Link>
               )}
-              {relatedArticle && relatedArticle.slug !== nextArticle?.slug && (
-                <Link
-                  to={`/f/${slug}/guide/${relatedArticle.slug}`}
-                  style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", padding: "8px 0", minHeight: 44 }}
-                  data-testid="guide-related"
-                >
-                  <span className="ms" aria-hidden="true" style={{ color: "var(--muted)" }}>link</span>
-                  <span style={{ fontSize: 14, color: "var(--muted)" }}>
-                    {relatedArticle.title[lang] || relatedArticle.title.en}
-                  </span>
-                </Link>
+              {relatedArticles.length > 0 && (
+                <section aria-label={lang === "pt" ? "Perguntas relacionadas" : "Related questions"}>
+                  <h2 style={{ fontSize: 13, color: "var(--muted)", marginTop: 10 }}>{lang === "pt" ? "Perguntas relacionadas" : "Related questions"}</h2>
+                  {relatedArticles.map((relatedArticle, index) => (
+                    <Link
+                      key={relatedArticle.slug}
+                      to={`/f/${slug}/guide/${relatedArticle.slug}`}
+                      style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", padding: "8px 0", minHeight: 44 }}
+                      data-testid={index === 0 ? "guide-related" : `guide-related-${relatedArticle.slug}`}
+                    >
+                      <span className="ms" aria-hidden="true" style={{ color: "var(--muted)" }}>link</span>
+                      <span style={{ fontSize: 14, color: "var(--muted)" }}>{relatedArticle.title[lang] || relatedArticle.title.en}</span>
+                    </Link>
+                  ))}
+                </section>
               )}
             </div>
           )}
