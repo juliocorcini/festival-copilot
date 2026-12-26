@@ -10,8 +10,8 @@
  * and two modes (Essential / Complete).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useParams, useNavigate, useLocation, useNavigationType } from "react-router-dom";
 import { useT } from "../../i18n";
 import { useLanguage } from "../../app/settings";
 import { useGuide } from "../../data/useGuide";
@@ -35,6 +35,18 @@ const HEADER_HEIGHT = 56;
 const CHAPTER_BAR_HEIGHT = 48;
 const STICKY_OFFSET = HEADER_HEIGHT + CHAPTER_BAR_HEIGHT;
 const ESSENTIAL_PREVIEW_COUNT = 5;
+interface ReturnSnapshot { chapterId: string; scrollY: number; expandedIds: string[] }
+const snapshotKey = (slug: string, locationKey: string) => `fp.journey.return:${slug}:${locationKey}`;
+function readReturnSnapshot(slug: string, locationKey: string): ReturnSnapshot | null {
+  try {
+    const raw = sessionStorage.getItem(snapshotKey(slug, locationKey));
+    const value = raw ? JSON.parse(raw) : null;
+    if (!value || !Number.isFinite(value.scrollY) || value.scrollY < 0 ||
+        !JOURNEY_CHAPTERS.some(c => c.id === value.chapterId) || !Array.isArray(value.expandedIds)) return null;
+    return { chapterId: value.chapterId, scrollY: value.scrollY,
+      expandedIds: value.expandedIds.filter((id: unknown) => JOURNEY_CHAPTERS.some(c => c.id === id)) };
+  } catch { return null; }
+}
 
 // ---------------------------------------------------------------------------
 // Main component
@@ -43,6 +55,9 @@ const ESSENTIAL_PREVIEW_COUNT = 5;
 export function JourneyScreen(): JSX.Element {
   const { slug, chapter: chapterParam } = useParams<{ slug: string; chapter?: string }>();
   const editionSlug = slug ?? "";
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const [returnSnapshot] = useState(() => navigationType === "POP" ? readReturnSnapshot(editionSlug, location.key) : null);
   const t = useT();
   const { language } = useLanguage();
   const lang = (language === "pt" ? "pt" : "en") as "en" | "pt";
@@ -61,7 +76,10 @@ export function JourneyScreen(): JSX.Element {
   // UI state
   const [showPersona, setShowPersona] = useState(!personaDone);
   const [showIndex, setShowIndex] = useState(false);
-  const [activeChapter, setActiveChapter] = useState<string>(chapterParam ?? "prep");
+  const [activeChapter, setActiveChapter] = useState<string>(returnSnapshot?.chapterId ?? chapterParam ?? "prep");
+  const [expandedChapters, setExpandedChapters] = useState<Set<string>>(() => new Set(returnSnapshot?.expandedIds ?? []));
+  const restored = useRef(false);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout>>();
   const scrollRef = useRef<HTMLDivElement>(null);
   const chapterRefs = useRef<Map<string, HTMLElement>>(new Map());
 
@@ -129,10 +147,23 @@ export function JourneyScreen(): JSX.Element {
 
   // Jump to chapter from URL param
   useEffect(() => {
-    if (chapterParam && chapterRefs.current.has(chapterParam)) {
+    if (!returnSnapshot && chapterParam && chapterRefs.current.has(chapterParam)) {
       requestAnimationFrame(() => scrollToChapter(chapterParam));
     }
-  }, [chapterParam, scrollToChapter, articles.length]);
+  }, [chapterParam, scrollToChapter, articles.length, returnSnapshot]);
+
+  // Restore only the history entry that actually opened an article. The
+  // chapter layout (including expanded sections) is restored before painting.
+  useLayoutEffect(() => {
+    if (restored.current || !returnSnapshot || !articles.length || !scrollRef.current) return;
+    const container = scrollRef.current;
+    restored.current = true;
+    container.scrollTop = returnSnapshot.scrollY;
+    const frame = requestAnimationFrame(() => {
+      container.scrollTop = returnSnapshot.scrollY;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [returnSnapshot, articles.length]);
 
   // IntersectionObserver for active chapter tracking
   useEffect(() => {
@@ -162,23 +193,25 @@ export function JourneyScreen(): JSX.Element {
     return () => observer.disconnect();
   }, [articles.length]);
 
-  // Save position on scroll (debounced)
-  useEffect(() => {
-    const container = scrollRef.current;
-    if (!container) return;
-    let timeout: ReturnType<typeof setTimeout>;
-    const onScroll = () => {
-      clearTimeout(timeout);
-      timeout = setTimeout(() => {
-        setPosition({ chapterId: activeChapter, scrollY: container.scrollTop });
-      }, 500);
-    };
-    container.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      clearTimeout(timeout);
-      container.removeEventListener("scroll", onScroll);
-    };
-  }, [activeChapter, setPosition]);
+  // React's scroll handler exists even if loading initially hides the container.
+  const handleScroll = () => {
+    if (scrollTimer.current) clearTimeout(scrollTimer.current);
+    scrollTimer.current = setTimeout(() => {
+      if (scrollRef.current) setPosition({ chapterId: activeChapter, scrollY: scrollRef.current.scrollTop });
+    }, 300);
+  };
+  useEffect(() => () => { if (scrollTimer.current) clearTimeout(scrollTimer.current); }, []);
+
+  const captureArticleReturn = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const anchor = (event.target as Element | null)?.closest("a[href]");
+    if (!anchor || !anchor.getAttribute("href")?.startsWith(`/f/${editionSlug}/guide/`)) return;
+    if (!scrollRef.current) return;
+    const snapshot = { chapterId: activeChapter, scrollY: scrollRef.current.scrollTop, expandedIds: Array.from(expandedChapters) };
+    if (scrollTimer.current) clearTimeout(scrollTimer.current);
+    try { sessionStorage.setItem(snapshotKey(editionSlug, location.key), JSON.stringify(snapshot)); } catch { /* Resume remains available */ }
+    setPosition({ chapterId: snapshot.chapterId, scrollY: snapshot.scrollY });
+  };
 
   // Resume from saved position
   const handleResume = useCallback(() => {
@@ -273,7 +306,7 @@ export function JourneyScreen(): JSX.Element {
       />
 
       {/* Scroll container */}
-      <div ref={scrollRef} className="journey-scroll" id="main">
+      <div ref={scrollRef} className="journey-scroll" id="main" onScroll={handleScroll} onClickCapture={captureArticleReturn}>
         {/* Mode toggle */}
         <div className="journey-mode-bar">
           <div className="journey-mode-toggle" role="radiogroup" aria-label={t("journey.title")}>
@@ -336,6 +369,9 @@ export function JourneyScreen(): JSX.Element {
               collapseReason={collapseReason}
               previewCount={ESSENTIAL_PREVIEW_COUNT}
               setRef={(el) => setChapterRef(ch.id, el)}
+              expanded={expandedChapters.has(ch.id)}
+              onExpand={() => setExpandedChapters(old => new Set([...old, ch.id]))}
+              onCollapse={() => setExpandedChapters(old => { const next = new Set(old); next.delete(ch.id); return next; })}
             />
           );
         })}
@@ -399,7 +435,7 @@ function JourneyHeader({
 // ---------------------------------------------------------------------------
 
 function ChapterSection({
-  chapter, articles, slug, lang, t, mode, collapseReason, previewCount, setRef,
+  chapter, articles, slug, lang, t, mode, collapseReason, previewCount, setRef, expanded, onExpand, onCollapse,
 }: {
   chapter: JourneyChapter;
   articles: GuideArticle[];
@@ -410,8 +446,8 @@ function ChapterSection({
   collapseReason: string | null;
   previewCount: number;
   setRef: (el: HTMLElement | null) => void;
+  expanded: boolean; onExpand: () => void; onCollapse: () => void;
 }): JSX.Element {
-  const [expanded, setExpanded] = useState(false);
   const isCollapsed = !!collapseReason && !expanded;
   const isEmpty = articles.length === 0;
 
@@ -461,7 +497,7 @@ function ChapterSection({
             </p>
             <button
               className="btn journey-expand-btn"
-              onClick={() => setExpanded(true)}
+              onClick={onExpand}
             >
               <span className="ms" style={{ fontSize: 18 }}>expand_more</span>
               {t("journey.expandCollapsed", { count: articles.length })}
@@ -486,7 +522,7 @@ function ChapterSection({
             {hasMore && (
               <button
                 className="btn journey-see-all-btn"
-                onClick={() => setExpanded(true)}
+                onClick={onExpand}
               >
                 {t("journey.seeAll", { count: articles.length })}
                 <span className="ms" style={{ fontSize: 18 }}>expand_more</span>
@@ -497,7 +533,7 @@ function ChapterSection({
             {expanded && collapseReason && (
               <button
                 className="btn btn-ghost journey-collapse-btn"
-                onClick={() => setExpanded(false)}
+                onClick={onCollapse}
               >
                 <span className="ms" style={{ fontSize: 18 }}>expand_less</span>
                 {t("journey.collapseSection")}
