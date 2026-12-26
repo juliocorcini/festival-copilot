@@ -64,3 +64,8 @@ FestPilot/web/public/maps/*.png
 # UX polish screenshots + tooling (analysis only, never committed)
 .ux-shots/
 FestPilot/scripts/ux-*.mjs
+
+# QA automation scripts (temporary, not part of the codebase)
+FestPilot/perf-qa.mjs
+FestPilot/privacy-scroll-squad-e2e.mjs
+FestPilot/ttl-stepper-fix.mjs
