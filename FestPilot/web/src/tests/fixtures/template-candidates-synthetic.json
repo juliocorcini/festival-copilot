@@ -1,0 +1,167 @@
+{
+  "_meta": {
+    "purpose": "Synthetic template candidates for 3 portable guide archetypes. Data is FICTIONAL — not a real festival edition.",
+    "source_edition": "tomorrowland-brasil-2027 (structure reference only)",
+    "generated": "2026-12-24",
+    "warning": "ALL DATA IN 'syntheticData' FIELDS IS EXPLICITLY FICTIONAL. Do not publish."
+  },
+  "candidates": [
+    {
+      "archetype": "COMPARE",
+      "reference_slug": "comfort",
+      "reference_visual": "ComfortCompare",
+      "portability_tier": "T1_FULLY_REUSABLE",
+      "why_best_model": "Cleanest separation — visual is a pure data-driven comparison grid. Zero locale/edition data hardcoded. Same component renders any tier comparison (tickets, accommodation, transport) by swapping the data array.",
+      "template": {
+        "slug": "{{edition}}-comfort",
+        "categoryId": "tickets",
+        "title": { "en": "{{title_en}}", "pt": "{{title_pt}}" },
+        "summary": { "en": "{{summary_en}}", "pt": "{{summary_pt}}" },
+        "keywords": "{{keywords}}",
+        "actionId": "choice",
+        "blocks": [
+          {
+            "heading": { "en": "{{heading_en}}", "pt": "{{heading_pt}}" },
+            "text": { "en": "{{text_en}}", "pt": "{{text_pt}}" }
+          }
+        ],
+        "callout": {
+          "title": { "en": "", "pt": "" },
+          "text": { "en": "{{callout_en}}", "pt": "{{callout_pt}}" }
+        },
+        "visualData": {
+          "_comment": "This is the data that the visual component would receive as props instead of hardcoding",
+          "tiers": [
+            {
+              "name": { "en": "{{tier_name}}", "pt": "{{tier_name_pt}}" },
+              "features": [
+                { "en": "{{feature}}", "pt": "{{feature_pt}}", "kind": "pro|neutral|warn" }
+              ],
+              "color": "var(--accent)"
+            }
+          ]
+        }
+      },
+      "syntheticData": {
+        "_disclaimer": "FICTIONAL DATA — Fyre Festival does not exist as described",
+        "edition": "fyre-island-2099",
+        "title_en": "Pick your comfort level",
+        "title_pt": "Escolha seu nível de conforto",
+        "tiers": [
+          { "name": "Basic", "features": ["Shared tent area", "Communal bathrooms", "Self-catering"] },
+          { "name": "Comfort", "features": ["Pre-pitched tent", "Hot showers nearby", "Breakfast included"] },
+          { "name": "VIP", "features": ["Private glamping pod", "En-suite bathroom", "Full board + lounge"] }
+        ]
+      }
+    },
+    {
+      "archetype": "CHECKLIST",
+      "reference_slug": "packing",
+      "reference_visual": "PackingChecklist",
+      "portability_tier": "T1_FULLY_REUSABLE",
+      "why_best_model": "Fully generic tappable checklist with localStorage persistence. Groups and items are data-driven. Same component works for packing, gate rules, pre-departure checks, or any tappable list. Zero locale coupling.",
+      "template": {
+        "slug": "{{edition}}-packing",
+        "categoryId": "weather-packing",
+        "title": { "en": "{{title_en}}", "pt": "{{title_pt}}" },
+        "summary": { "en": "{{summary_en}}", "pt": "{{summary_pt}}" },
+        "keywords": "{{keywords}}",
+        "actionId": "check",
+        "blocks": [],
+        "callout": {
+          "title": { "en": "", "pt": "" },
+          "text": { "en": "{{callout_en}}", "pt": "{{callout_pt}}" }
+        },
+        "visualData": {
+          "groups": [
+            {
+              "id": "{{group_id}}",
+              "label": { "en": "{{group_en}}", "pt": "{{group_pt}}" },
+              "items": [
+                { "id": "{{item_id}}", "label": { "en": "{{item_en}}", "pt": "{{item_pt}}" } }
+              ]
+            }
+          ],
+          "storageKey": "fp.checklist.{{edition}}.packing"
+        }
+      },
+      "syntheticData": {
+        "_disclaimer": "FICTIONAL DATA — Aurora Borealis Festival does not exist",
+        "edition": "aurora-norway-2099",
+        "title_en": "What to pack",
+        "title_pt": "O que levar na mala",
+        "groups": [
+          {
+            "id": "warmth",
+            "label": "Warmth layers",
+            "items": ["Thermal base layer", "Down jacket", "Wool beanie", "Insulated gloves", "Neck gaiter"]
+          },
+          {
+            "id": "tech",
+            "label": "Tech & power",
+            "items": ["Power bank 20000mAh", "USB-C cable", "Offline maps downloaded", "Headlamp with red mode"]
+          },
+          {
+            "id": "essentials",
+            "label": "Essentials",
+            "items": ["Passport + visa", "Festival wristband", "Reusable water bottle", "Ear protection"]
+          }
+        ]
+      }
+    },
+    {
+      "archetype": "DATA_TABLE",
+      "reference_slug": "temperatures",
+      "reference_visual": "TemperatureTable",
+      "portability_tier": "T3_DATA_SWAP",
+      "why_best_model": "Best example of the data-extraction pattern — the visual is a reusable interactive table renderer, but currently has 11 years × 3 days of Itu temperature data hardcoded in the .tsx. Extracting to JSON makes it instantly portable for any venue's historical weather.",
+      "template": {
+        "slug": "{{edition}}-temperatures",
+        "categoryId": "weather-packing",
+        "title": { "en": "{{title_en}}", "pt": "{{title_pt}}" },
+        "summary": { "en": "{{summary_en}}", "pt": "{{summary_pt}}" },
+        "keywords": "{{keywords}}",
+        "actionId": "weather",
+        "blocks": [],
+        "callout": null,
+        "pageContent": { "en": ["{{content_lines}}"], "pt": ["{{content_lines_pt}}"] },
+        "visualData": {
+          "venue": "{{venue_name}}",
+          "disclaimer": {
+            "en": "Estimates for {{city}} on the {{year}} calendar dates, not readings at {{venue}} or a forecast.",
+            "pt": "Estimativas para {{city}} nas datas do calendário de {{year}}. Não são leituras no {{venue}} nem previsão do tempo."
+          },
+          "days": ["{{day1}}", "{{day2}}", "{{day3}}"],
+          "years": [
+            {
+              "year": 2016,
+              "temps": [
+                { "high": 25, "low": 12 },
+                { "high": 24, "low": 11 },
+                { "high": 26, "low": 13 }
+              ]
+            }
+          ],
+          "highlights": [
+            { "en": "Below {{threshold}}°C in {{count}} of {{total}} years", "pt": "Abaixo de {{threshold}}°C em {{count}} de {{total}} anos" }
+          ]
+        }
+      },
+      "syntheticData": {
+        "_disclaimer": "FICTIONAL DATA — Sahara Beats Festival does not exist",
+        "edition": "sahara-morocco-2099",
+        "venue": "Erg Chebbi Dunes",
+        "city": "Merzouga",
+        "title_en": "How hot does it get?",
+        "title_pt": "Quão quente fica?",
+        "days": ["May 15", "May 16", "May 17"],
+        "years": [
+          { "year": 2016, "temps": [{"high": 38, "low": 22}, {"high": 40, "low": 24}, {"high": 37, "low": 21}] },
+          { "year": 2017, "temps": [{"high": 36, "low": 20}, {"high": 39, "low": 23}, {"high": 41, "low": 25}] },
+          { "year": 2018, "temps": [{"high": 42, "low": 26}, {"high": 38, "low": 22}, {"high": 35, "low": 19}] }
+        ],
+        "highlights": ["Above 40°C in 2 of 3 years — hydration is critical"]
+      }
+    }
+  ]
+}

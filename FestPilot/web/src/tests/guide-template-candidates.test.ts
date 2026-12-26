@@ -13,9 +13,12 @@
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
 import { VISUAL_SLUGS } from "../routes/guide/visuals/index";
 
-const CANDIDATES_PATH = "/tmp/festpilot-qa-editor/guide-templates/template-candidates-synthetic.json";
+const here = dirname(fileURLToPath(import.meta.url));
+const CANDIDATES_PATH = join(here, "fixtures", "template-candidates-synthetic.json");
 
 interface TemplateCandidate {
   archetype: string;
@@ -47,13 +50,7 @@ interface CandidatesFile {
   candidates: TemplateCandidate[];
 }
 
-let candidatesFile: CandidatesFile;
-
-try {
-  candidatesFile = JSON.parse(readFileSync(CANDIDATES_PATH, "utf-8"));
-} catch {
-  candidatesFile = { _meta: { purpose: "", source_edition: "", generated: "", warning: "" }, candidates: [] };
-}
+const candidatesFile: CandidatesFile = JSON.parse(readFileSync(CANDIDATES_PATH, "utf-8"));
 
 describe("Template Candidates Structural Parity", () => {
   it("file exists and has 3 candidates", () => {
