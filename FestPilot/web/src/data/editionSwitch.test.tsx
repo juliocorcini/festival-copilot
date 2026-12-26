@@ -5,13 +5,16 @@
  * consistency when switching between editions.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, renderHook, act } from "@testing-library/react";
 import {
   COMPANION_KEY,
   EMPTY_COMPANION,
   loadCompanionStore,
   saveCompanionStore,
   switchEdition,
+  selectFestival,
+  isEditionConfigured,
+  useEditionProgress,
   setMusicState,
   setChoices,
   progressOf,
@@ -184,5 +187,48 @@ describe("[FP02-SWITCH] onboarding-gated access after switch", () => {
 
     expect(progressOf(store, TML_ID).music).toBe("completed");
     expect(progressOf(store, RIR_ID).music).toBe("notStarted");
+  });
+});
+
+describe("explicit festival selection transaction", () => {
+  it("switches BR → BE unconfigured → BR configured, preserving choices, favorites and slug", () => {
+    saveStore({ ...EMPTY_STORE, onboarding: TML_ONBOARDING, favorites: { [TML_ID]: ["br-fav"], [RIR_ID]: ["be-fav"] } });
+    saveCompanionStore(switchEdition(EMPTY_COMPANION, TML_ID));
+    const before = selectFestival(RIR_ID, "belgium");
+    expect(before?.configured).toBe(false);
+    expect(loadCompanionStore().activeEditionKey).toBe(RIR_ID);
+    expect(loadStore().onboarding).toEqual({ festivalId: RIR_ID, weekendIds: [], dayKeys: [], completed: false });
+    expect(localStorage.getItem("fp.festival.slug")).toBe("belgium");
+    expect(isEditionConfigured(loadCompanionStore(), RIR_ID)).toBe(false);
+    saveStore({ ...loadStore(), onboarding: RIR_ONBOARDING });
+    const back = selectFestival(TML_ID, "brasil");
+    expect(back?.configured).toBe(true);
+    expect(loadStore().onboarding).toEqual(TML_ONBOARDING);
+    expect(loadStore().favorites).toEqual({ [TML_ID]: ["br-fav"], [RIR_ID]: ["be-fav"] });
+    const again = selectFestival(RIR_ID, "belgium");
+    expect(again?.configured).toBe(true);
+    expect(loadStore().onboarding).toEqual(RIR_ONBOARDING);
+  });
+  it("does not treat an empty companion record as configured", () => {
+    const store = switchEdition(EMPTY_COMPANION, RIR_ID);
+    expect(isEditionConfigured(store, RIR_ID)).toBe(false);
+  });
+  it("does not restore choices belonging to another edition", () => {
+    const store = setChoices(switchEdition(EMPTY_COMPANION, RIR_ID), RIR_ID, TML_ONBOARDING);
+    saveCompanionStore(store);
+    const selection = selectFestival(RIR_ID, "belgium");
+    expect(selection?.choices).toEqual({ festivalId: RIR_ID, weekendIds: [], dayKeys: [], completed: false });
+  });
+});
+
+describe("journey progress reactivity", () => {
+  it("refreshes only-position changes without recreating mutators or leaking editions", () => {
+    const { result } = renderHook(() => useEditionProgress("guide:br"));
+    const setPosition = result.current.setPosition;
+    act(() => setPosition({ chapterId: "dreamville", scrollY: 250 }));
+    expect(result.current.progress.journeyPosition).toEqual({ chapterId: "dreamville", scrollY: 250 });
+    expect(result.current.setPosition).toBe(setPosition);
+    const other = renderHook(() => useEditionProgress("guide:be"));
+    expect(other.result.current.progress.journeyPosition).toBeUndefined();
   });
 });

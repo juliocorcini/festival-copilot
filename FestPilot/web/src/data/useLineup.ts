@@ -9,17 +9,16 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import {
   ensureLineup,
-  ensureLineupLegacy,
   getLineupSnapshot,
-  getLineupSnapshotLegacy,
   reloadLineup,
-  reloadLineupLegacy,
   subscribeLineup,
-  subscribeLineupLegacy,
+  resolvePersistedFestivalId,
   type LineupCacheQuery,
   type LineupStatus,
 } from "./lineupCache";
 import type { LineupDto } from "./types";
+import { useActiveEdition } from "./companionStore";
+import { useOnboarding } from "./localStore";
 
 export type { LineupStatus };
 
@@ -59,25 +58,17 @@ export function useLineup(festivalId: string | null | undefined, query: { weeken
   return { status: snapshot.status, lineup: snapshot.lineup, error: snapshot.error, reload };
 }
 
+/** Subscribe to both persisted selection stores, then resolve the current edition synchronously. */
+export function useResolvedFestivalId(): string | null {
+  useActiveEdition();
+  useOnboarding();
+  return resolvePersistedFestivalId();
+}
+
 /**
- * Legacy hook: auto-resolves the first festival from the API (V1 behavior).
+ * Legacy hook: resolves the explicitly selected edition and reacts to same-session switches.
  * @deprecated Use `useLineup(festivalId)` with an explicit edition key.
  */
 export function useLineupLegacy(query: { weekend?: string; day?: string } = {}): LineupState {
-  const weekend = query.weekend;
-  const day = query.day;
-
-  const subscribe = useCallback(
-    (cb: () => void) => subscribeLineupLegacy({ weekend, day }, cb),
-    [weekend, day],
-  );
-  const snapshot = useSyncExternalStore(subscribe, () => getLineupSnapshotLegacy({ weekend, day }));
-
-  useEffect(() => {
-    ensureLineupLegacy({ weekend, day });
-  }, [weekend, day]);
-
-  const reload = useCallback(() => reloadLineupLegacy({ weekend, day }), [weekend, day]);
-
-  return { status: snapshot.status, lineup: snapshot.lineup, error: snapshot.error, reload };
+  return useLineup(useResolvedFestivalId(), query);
 }

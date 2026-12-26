@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { OnboardingState } from "./localStore";
-import { loadStore as loadV1Store, type StoreShape } from "./localStore";
+import { loadStore as loadV1Store, saveStore as saveV1Store, setOnboarding, type StoreShape } from "./localStore";
 import type { EditionKey } from "../domain/edition";
 import type { JourneyPersona } from "../domain/journeyPersona";
 
@@ -198,6 +198,51 @@ export function switchEdition(store: CompanionStore, newKey: EditionKey): Compan
     next = setEditionProgress(next, newKey, { ...EMPTY_PROGRESS });
   }
   return next;
+}
+
+/** A visited edition is not necessarily configured (e.g. an abandoned music onboarding). */
+export function isEditionConfigured(store: CompanionStore, festivalId: string): boolean {
+  const progress = store.byEdition[festivalId];
+  if (!progress) return false;
+  if (progress.choices?.festivalId === festivalId) return progress.choices.completed;
+  // Existing older deployments did not always mirror choices into companion.
+  return progress.music === "completed" || (progress.intentSeen && !!progress.lastIntent && progress.lastIntent !== "music");
+}
+
+/**
+ * One explicit festival selection updates both edition-aware and legacy state.
+ * Never replace per-edition favorites/plans: only the onboarding pointer and
+ * per-edition choices change. If persistent writes fail, restore the old state.
+ */
+export function selectFestival(festivalId: string, slug: string): { choices: OnboardingState; configured: boolean } | null {
+  if (!festivalId || !slug) return null;
+  const before = loadCompanionStore();
+  const v1 = loadV1Store();
+  const outgoing = v1.onboarding;
+  const withOutgoing = outgoing ? setChoices(before, outgoing.festivalId, outgoing) : before;
+  const configured = isEditionConfigured(withOutgoing, festivalId);
+  const savedChoices = withOutgoing.byEdition[festivalId]?.choices;
+  const choices: OnboardingState = savedChoices?.festivalId === festivalId
+    ? { ...savedChoices, completed: configured }
+    : { festivalId, weekendIds: [], dayKeys: [], completed: configured };
+  const next = setChoices(switchEdition(withOutgoing, festivalId), festivalId, choices);
+  let oldSlug: string | null;
+  try { oldSlug = localStorage.getItem("fp.festival.slug"); } catch { return null; }
+  if (!saveCompanionStore(next)) return null;
+  try {
+    saveV1Store(setOnboarding(v1, choices));
+    localStorage.setItem("fp.festival.slug", slug);
+    const check = loadV1Store().onboarding;
+    if (!check || check.festivalId !== festivalId || check.completed !== configured || loadCompanionStore().activeEditionKey !== festivalId) {
+      throw new Error("Festival selection did not persist");
+    }
+    return { choices, configured };
+  } catch {
+    saveCompanionStore(before);
+    saveV1Store(v1);
+    try { if (oldSlug === null) localStorage.removeItem("fp.festival.slug"); else localStorage.setItem("fp.festival.slug", oldSlug); } catch { /* blocked storage */ }
+    return null;
+  }
 }
 
 /**
@@ -408,9 +453,10 @@ export function useEditionProgress(key: EditionKey | null): {
   const [state, update] = useCompanionStore();
   const progress = key ? progressOf(state, key) : { ...EMPTY_PROGRESS };
 
-  return useMemo(
+  // Keep mutators stable across progress updates. The progress object itself must
+  // be fresh even when only scroll position, choices or persona changes.
+  const actions = useMemo(
     () => ({
-      progress,
       setIntent: (intent: EntryIntent) => key && update((s) => setIntent(s, key, intent)),
       setMusic: (music: MusicState) => key && update((s) => setMusicState(s, key, music)),
       setTravel: (travel: TravelState) => key && update((s) => setTravelState(s, key, travel)),
@@ -423,10 +469,9 @@ export function useEditionProgress(key: EditionKey | null): {
       setPosition: (position: JourneyPosition) => key && update((s) => setJourneyPosition(s, key, position)),
       setPersonaDone: (done: boolean) => key && update((s) => setJourneyPersonaDone(s, key, done)),
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key, progress.music, progress.travel, progress.intentSeen, progress.savedArticleSlugs.length,
-     progress.journeyMode, progress.journeyPersonaDone],
+    [key, update],
   );
+  return { progress, ...actions };
 }
 
 // ---------------------------------------------------------------------------

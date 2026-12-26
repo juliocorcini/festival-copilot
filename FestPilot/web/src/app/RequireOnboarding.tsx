@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useOnboarding, loadStore } from "../data/localStore";
 import { useActiveEdition } from "../data/companionStore";
 import { resolvePersistedFestivalId } from "../data/lineupCache";
+import { onboardingPath } from "./onboardingRedirect";
 
 /**
  * Gate the main app behind onboarding (Step 03 multi-path).
@@ -28,7 +29,8 @@ export function RequireOnboarding(): JSX.Element {
   // Check both React state AND localStorage directly. The localStorage check covers the
   // same-tick navigation edge where saveOnboarding + navigate run in the same event handler
   // and React's batched state update hasn't flushed to RequireOnboarding's hook yet.
-  if (onboarding?.completed || loadStore().onboarding?.completed) {
+  const persisted = loadStore().onboarding;
+  if (festivalId && ((onboarding?.festivalId === festivalId && onboarding.completed) || (persisted?.festivalId === festivalId && persisted.completed))) {
     return <Outlet />;
   }
 
@@ -42,5 +44,5 @@ export function RequireOnboarding(): JSX.Element {
   }
 
   // State 2: festival selected but not completed → intent picker.
-  return <Navigate to={`/onboarding/start${suffix}`} replace />;
+  return <Navigate to={festivalId ? onboardingPath("start", festivalId, attempted) : `/onboarding/start${suffix}`} replace />;
 }

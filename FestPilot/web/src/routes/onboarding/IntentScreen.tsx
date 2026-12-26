@@ -9,52 +9,49 @@
  * This screen reads the companion store for the active edition and records the
  * chosen intent. No progress bar — just a clean choice.
  */
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useT } from "../../i18n";
 import {
   useEditionProgress,
-  useActiveEdition,
   type EntryIntent,
 } from "../../data/companionStore";
 import { useOnboarding, loadStore } from "../../data/localStore";
-import { resolvePersistedFestivalId } from "../../data/lineupCache";
-import { safeNext, withAutoJoin } from "../../app/onboardingRedirect";
-import { useLineupLegacy as useLineup } from "../../data/useLineup";
+import { onboardingPath, safeNext, withAutoJoin } from "../../app/onboardingRedirect";
+import { useLineup, useResolvedFestivalId } from "../../data/useLineup";
 
 export function IntentScreen(): JSX.Element {
   const t = useT();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { save: saveOnboarding, onboarding } = useOnboarding();
-  const festivalId = resolvePersistedFestivalId();
-  const { activeEditionKey } = useActiveEdition();
-  const editionKey = activeEditionKey ?? festivalId;
+  const { save: saveOnboarding } = useOnboarding();
+  const festivalId = useResolvedFestivalId();
 
   // Resolve festival slug: prefer lineup (accurate), fall back to persisted slug from onboarding.
-  const { lineup } = useLineup();
+  const { lineup } = useLineup(festivalId);
   const persistedSlug = (() => { try { return localStorage.getItem("fp.festival.slug") ?? ""; } catch { return ""; } })();
   const festivalSlug = lineup?.festival.slug || persistedSlug;
-  const { setIntent } = useEditionProgress(editionKey);
+  const { setIntent, setChoices } = useEditionProgress(festivalId);
 
   // If no festival selected, go back to festival selection.
-  if (!festivalId && !editionKey) {
-    navigate("/onboarding", { replace: true });
-    return <></>;
+  if (!festivalId) return <Navigate to="/onboarding" replace />;
+  if (searchParams.get("edition") && searchParams.get("edition") !== festivalId) {
+    return <Navigate to={onboardingPath("start", festivalId, searchParams.get("next"))} replace />;
   }
 
   // Resolve a genuine deep link captured before onboarding (e.g. /j/:token).
   // safeNext rejects stale root "/" — only real deep links propagate.
   const rawNext = searchParams.get("next");
   const deepLink = safeNext(rawNext);
-  const nextSuffix = deepLink ? `?next=${encodeURIComponent(rawNext!)}` : "";
 
   const markCompleted = (): void => {
     // Read from localStorage directly to avoid stale React state (React 18 batching
     // may not have flushed the hook state from the previous screen's save yet).
-    const current = onboarding ?? loadStore().onboarding;
-    if (current) {
-      saveOnboarding({ ...current, completed: true });
-    }
+    const current = loadStore().onboarding;
+    const next = current?.festivalId === festivalId
+      ? { ...current, completed: true }
+      : { festivalId, weekendIds: [], dayKeys: [], completed: true };
+    saveOnboarding(next);
+    setChoices(next);
   };
 
   const choose = (intent: EntryIntent): void => {
@@ -63,7 +60,7 @@ export function IntentScreen(): JSX.Element {
     switch (intent) {
       case "music":
         // Preserve ?next= through the music flow so the deep link is restored at finish.
-        navigate(`/onboarding/music${nextSuffix}`, { replace: true });
+        navigate(onboardingPath("music", festivalId, rawNext), { replace: true });
         break;
 
       case "trip":

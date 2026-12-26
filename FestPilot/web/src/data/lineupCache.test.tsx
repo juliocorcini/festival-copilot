@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, cleanup, act } from "@testing-library/react";
 import type { LineupDto } from "./types";
 
 const F1_ID = "f1";
@@ -358,5 +358,19 @@ describe("shared lineup cache (R3)", () => {
     fireEvent.click(screen.getByText("reload-sr2"));
     await waitFor(() => expect(getLineup).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId("sr2")).toHaveTextContent("ready:Tomorrowland");
+  });
+});
+
+describe("legacy lineup subscribers react to selected festival", () => {
+  it("loads target edition without remounting, then restores original cache", async () => {
+    const { selectFestival } = await import("./companionStore");
+    selectFestival(F1_ID, "tml");
+    render(<LegacyConsumer label="reactive" />);
+    await waitFor(() => expect(screen.getByTestId("reactive")).toHaveTextContent("ready:Tomorrowland"));
+    act(() => { selectFestival(F2_ID, "rir"); });
+    await waitFor(() => expect(screen.getByTestId("reactive")).toHaveTextContent("ready:Rock in Rio"));
+    act(() => { selectFestival(F1_ID, "tml"); });
+    await waitFor(() => expect(screen.getByTestId("reactive")).toHaveTextContent("ready:Tomorrowland"));
+    expect(getLineup.mock.calls.map(c => c[0])).toEqual([F1_ID, F2_ID]);
   });
 });

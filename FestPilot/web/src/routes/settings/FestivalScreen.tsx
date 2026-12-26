@@ -10,8 +10,10 @@
  *    specific weekends and days. Applies on tap (no Save button).
  */
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { onboardingPath } from "../../app/onboardingRedirect";
 import { StackHeader } from "../../app/StackHeader";
-import { useLineup } from "../../data/useLineup";
+import { useLineup, useResolvedFestivalId } from "../../data/useLineup";
 import { useOnboarding } from "../../data/localStore";
 import { daysForWeekends, weekendDates, type DayInfo } from "../../lib/festival";
 import { useT } from "../../i18n";
@@ -19,23 +21,18 @@ import { ErrorState, LoadingState } from "../../ui/states";
 import { api } from "../../data/api";
 import type { FestivalDto } from "../../data/types";
 import {
-  useActiveEdition,
-  loadCompanionStore,
-  saveCompanionStore,
-  switchEdition,
+  selectFestival,
 } from "../../data/companionStore";
-import { resolvePersistedFestivalId } from "../../data/lineupCache";
-import { loadStore } from "../../data/localStore";
 
 type WeekendChoice = string | "both";
 
 export function FestivalScreen(): JSX.Element {
   const t = useT();
   const { onboarding, save } = useOnboarding();
-  const { switchTo } = useActiveEdition();
+  const navigate = useNavigate();
 
   // Discover the persisted festival ID for the lineup hook.
-  const currentFestivalId = resolvePersistedFestivalId();
+  const currentFestivalId = useResolvedFestivalId();
   const { status, lineup, error, reload } = useLineup(currentFestivalId);
 
   // Fetch all festivals for the edition selector.
@@ -76,65 +73,18 @@ export function FestivalScreen(): JSX.Element {
   );
   const activeDayKeys = selectedDays ?? new Set(days.map((d) => d.key));
 
-  // ---- Edition switch handler ----
-  const handleEditionSwitch = async (targetFestival: FestivalDto): Promise<void> => {
+  // Same transition as the global edition picker; no stale fetch or choice reset.
+  const handleEditionSwitch = (targetFestival: FestivalDto): void => {
     if (targetFestival.id === currentFestivalId) return;
-
-    // Fetch the target festival's lineup to get its weekends/days.
-    let targetLineup;
-    try {
-      targetLineup = await api.getLineup(targetFestival.id);
-    } catch {
+    const selection = selectFestival(targetFestival.id, targetFestival.slug);
+    if (!selection) return;
+    if (!selection.configured) {
+      navigate(onboardingPath("start", targetFestival.id), { replace: true });
       return;
     }
-
-    // 1. Save companion store. If the save fails (quota), abort — no half-switch.
-    const store = loadCompanionStore();
-    const nextStore = switchEdition(store, targetFestival.id);
-    const companionSaved = saveCompanionStore(nextStore);
-    if (!companionSaved) return;
-
-    // Keep persisted slug in sync for immediate guide navigation.
-    if (targetFestival.slug) {
-      try { localStorage.setItem("fp.festival.slug", targetFestival.slug); } catch { /* storage disabled */ }
-    }
-
-    // 2. Save V1 onboarding to point to the new festival.
-    const targetWeekendIds = targetLineup.weekends.map((w) => w.id);
-    const targetDayKeys = targetLineup.performances
-      .map((p) => p.day)
-      .filter((d, i, a) => d && a.indexOf(d) === i) as string[];
-
-    save({
-      festivalId: targetFestival.id,
-      weekendIds: targetWeekendIds,
-      dayKeys: targetDayKeys.length > 0 ? targetDayKeys : ["FRIDAY"],
-      completed: onboarding?.completed ?? true,
-      ...(onboarding?.seenActKeys ? { seenActKeys: [] } : {}),
-    });
-
-    // 3. Verify V1 actually persisted — saveStore silently catches quota errors.
-    //    If V1 didn't persist, rollback companion and restore V1 React state.
-    const v1Check = loadStore();
-    if (v1Check.onboarding?.festivalId !== targetFestival.id) {
-      saveCompanionStore(store);
-      if (onboarding) save(onboarding);
-      return;
-    }
-
-    // 4. Both stores persisted — update React state and reload lineup.
-    switchTo(targetFestival.id);
-
-    // IDB offline data for the previous edition is NOT deleted: the read path
-    // validates catalog.edition === slug, so stale data is never served. If the
-    // user switches back, old data can still be served. Superseded on re-prepare.
-
-    // Reset local UI state for the new festival's weekends/days.
+    const targetWeekendIds = selection.choices.weekendIds;
     setChoice(targetWeekendIds.length === 1 ? targetWeekendIds[0]! : "both");
-    setSelectedDays(null);
-
-    // Force lineup reload for the new festival.
-    reload();
+    setSelectedDays(selection.choices.dayKeys.length > 0 ? new Set(selection.choices.dayKeys) : null);
   };
 
   if (status === "loading" && festLoading) {
