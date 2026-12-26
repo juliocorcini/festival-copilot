@@ -9,6 +9,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { useGroupLive, type LoadStatus } from "./groups";
 import type { GroupEventDto } from "./types";
+import { useVisibilityInterval } from "./useVisibilityInterval";
+import { useTabLeader } from "./useTabLeader";
 
 export interface GroupEventsState {
   events: GroupEventDto[];
@@ -63,12 +65,9 @@ export function useGroupEvents(groupId: string | undefined): GroupEventsState {
     };
   }, [groupId, reload]);
 
-  // Slow tick keeps the per-event countdown current.
-  useEffect(() => {
-    if (!groupId) return;
-    const id = setInterval(reload, EVENTS_TICK_MS);
-    return () => clearInterval(id);
-  }, [groupId, reload]);
+  // Slow tick — only when visible + leader.
+  const isLeader = useTabLeader();
+  useVisibilityInterval(reload, EVENTS_TICK_MS, !!groupId && isLeader);
 
   useGroupLive(groupId, reload);
 

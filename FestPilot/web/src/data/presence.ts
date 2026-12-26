@@ -13,6 +13,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { useGroupLive, type LoadStatus } from "./groups";
 import type { GroupPresenceDto } from "./types";
+import { useVisibilityInterval } from "./useVisibilityInterval";
+import { useTabLeader } from "./useTabLeader";
 
 export interface GroupPresenceState {
   presence: GroupPresenceDto | null;
@@ -67,12 +69,9 @@ export function useGroupPresence(groupId: string | undefined): GroupPresenceStat
     };
   }, [groupId, reload]);
 
-  // Slow tick keeps the live countdown + freshness current.
-  useEffect(() => {
-    if (!groupId) return;
-    const id = setInterval(reload, ROSTER_TICK_MS);
-    return () => clearInterval(id);
-  }, [groupId, reload]);
+  // Slow tick — only ticks when tab is visible AND this tab is the leader.
+  const isLeader = useTabLeader();
+  useVisibilityInterval(reload, ROSTER_TICK_MS, !!groupId && isLeader);
 
   useGroupLive(groupId, reload);
 

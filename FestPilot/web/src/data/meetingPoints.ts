@@ -8,6 +8,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { useGroupLive, type LoadStatus } from "./groups";
 import type { MeetingPointDto } from "./types";
+import { useVisibilityInterval } from "./useVisibilityInterval";
+import { useTabLeader } from "./useTabLeader";
 
 export interface MeetingPointsState {
   points: MeetingPointDto[];
@@ -62,12 +64,9 @@ export function useMeetingPoints(groupId: string | undefined): MeetingPointsStat
     };
   }, [groupId, reload]);
 
-  // Slow tick keeps the expiry countdown + tallies current.
-  useEffect(() => {
-    if (!groupId) return;
-    const id = setInterval(reload, POINTS_TICK_MS);
-    return () => clearInterval(id);
-  }, [groupId, reload]);
+  // Slow tick — only when visible + leader.
+  const isLeader = useTabLeader();
+  useVisibilityInterval(reload, POINTS_TICK_MS, !!groupId && isLeader);
 
   useGroupLive(groupId, reload);
 
@@ -129,14 +128,14 @@ export function useMeetingPoint(groupId: string | undefined, mpId: string | unde
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
-    const id = setInterval(reload, POINTS_TICK_MS);
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
-      clearInterval(id);
     };
   }, [groupId, mpId, reload]);
 
+  const mpLeader = useTabLeader();
+  useVisibilityInterval(reload, POINTS_TICK_MS, !!groupId && !!mpId && mpLeader);
   useGroupLive(groupId, reload);
 
   return { point, status, reload };
@@ -193,13 +192,15 @@ export function useSafety(groupId: string | undefined): SafetyState {
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
-    const id = setInterval(reload, SAFETY_TICK_MS);
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
-      clearInterval(id);
     };
   }, [groupId, reload]);
+
+  // Safety is urgent but still benefits from visibility-aware dedup.
+  const safetyLeader = useTabLeader();
+  useVisibilityInterval(reload, SAFETY_TICK_MS, !!groupId && safetyLeader);
 
   useGroupLive(groupId, reload);
 

@@ -19,7 +19,6 @@ import {
   validateTemplatePayload,
   TEMPLATE_TYPES,
   TEMPLATE_REGISTRY,
-  type TemplateType,
 } from "../domain/guideTemplates";
 
 // ═══════════════════════════════════════════════════════════════
@@ -393,7 +392,7 @@ describe("type-payload correspondence", () => {
       expect(validateTemplatePayload(type, json).ok, `${type} should validate for itself`).toBe(true);
       // Should fail for at least one other type
       const otherType = editorReady.find((t) => t !== type)!;
-      const crossResult = validateTemplatePayload(otherType, json);
+      void validateTemplatePayload(otherType, json);
       // Not all cross-type combinations fail (e.g. similar structures), but most should
       // We just check the own-type passes as the essential contract
     }
