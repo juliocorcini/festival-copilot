@@ -952,6 +952,11 @@ const EN = {
   "guide.phase.explorar": "Explore",
   "guide.allPhases": "All",
   "guide.alsoInGuide": "Also in this guide",
+  "guide.hero.start": "Start your journey",
+  "guide.hero.continue": "Continue your journey",
+  "guide.hero.descriptionBr": "Answers, tips and checklists for every step — from packing to the main stage.",
+  "guide.hero.descriptionGeneric": "Your complete festival guide — browse all questions below.",
+  "guide.faq.scroll": "{count} questions — scroll to explore",
 
   // Trip section shell (Step 03 — full features in Step 06)
   "trip.title": "Plan my trip",
@@ -2252,6 +2257,11 @@ const PT: Partial<Record<MessageKey, string>> = {
   "guide.phase.explorar": "Explorar",
   "guide.allPhases": "Tudo",
   "guide.alsoInGuide": "Também neste guia",
+  "guide.hero.start": "Inicie sua jornada",
+  "guide.hero.continue": "Continue sua jornada",
+  "guide.hero.descriptionBr": "Respostas, dicas e checklists para cada etapa — da mala ao palco principal.",
+  "guide.hero.descriptionGeneric": "Seu guia completo do festival — explore todas as perguntas abaixo.",
+  "guide.faq.scroll": "{count} perguntas — role para explorar",
 
   // Trip section shell (Step 03)
   "trip.title": "Planejar minha viagem",

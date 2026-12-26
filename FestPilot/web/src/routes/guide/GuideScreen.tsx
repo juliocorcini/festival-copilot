@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { StackHeader } from "../../app/StackHeader";
-import { useT } from "../../i18n";
+import { useT, type TranslateFn } from "../../i18n";
 import { useLanguage } from "../../app/settings";
 import { useGuide } from "../../data/useGuide";
 import { useOnboarding } from "../../data/localStore";
@@ -26,7 +26,7 @@ import type { TemplateType } from "../../domain/guideTemplates";
 import { useEditionProgress } from "../../data/companionStore";
 import { useGuideFocusRestore } from "./useGuideFocusRestore";
 import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
-import { contextualAssetForSlug } from "../../domain/journeyAssets";
+import { contextualAssetForSlug, BRAZIL_GUIDE_EDITION, JOURNEY_ASSET_BASE } from "../../domain/journeyAssets";
 import {
   VISUAL_SLUGS, isLegacyVisualEdition, TemperatureTable, BrazilSchematicMap, MetroDiagram,
   PhraseCards, PackingChecklist, PlugDiagram, OfflineChecklist,
@@ -196,8 +196,12 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const hasContent = articles.length > 0;
   const isSearching = searchArticles !== null;
 
-  // B5: Scroll active tab into view when phase changes
+  // Scroll active tab into view only on user tap (not on mount).
+  // Skip scroll when activePhase is "all" (the default) to avoid
+  // layout shift on first render.
+  const userChangedPhase = useRef(false);
   useEffect(() => {
+    if (!userChangedPhase.current) return;
     const el = document.getElementById(`tab-${activePhase}`);
     if (el) el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   }, [activePhase]);
@@ -250,28 +254,14 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
           </button>
         )}
 
-        {/* Journey Mode entry point */}
+        {/* Hero banner — compact CTA with illustration (BR only) */}
         {hasContent && (
-          <Link
-            to={`/f/${slug}/journey`}
-            className="glass accent"
-            style={{
-              display: "flex", alignItems: "center", gap: 10, padding: "12px 16px",
-              marginBottom: 14, textDecoration: "none", cursor: "pointer",
-            }}
-            data-testid="guide-journey-banner"
-          >
-            <span className="ms" aria-hidden="true" style={{ color: "var(--accent)", fontSize: 22 }}>auto_stories</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 14, color: "var(--ink)" }}>
-                {t("journey.title")}
-              </div>
-              <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
-                {lang === "pt" ? "Sua jornada personalizada em 8 capítulos" : "Your personalized journey in 8 chapters"}
-              </div>
-            </div>
-            <span className="ms" aria-hidden="true" style={{ color: "var(--accent)", fontSize: 20 }}>chevron_right</span>
-          </Link>
+          <GuideHeroBanner
+            slug={slug}
+            hasProgress={savedSlugs.length > 0}
+            articleCount={articles.length}
+            t={t}
+          />
         )}
 
         {/* Search — always visible, global (independent of phase) */}
@@ -323,7 +313,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
             <PhaseTab
               id="tab-all"
               active={activePhase === "all"}
-              onClick={() => setActivePhase("all")}
+              onClick={() => { userChangedPhase.current = true; setActivePhase("all"); }}
               icon="apps"
               label={t("guide.allPhases")}
             />
@@ -332,7 +322,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                 key={phase.id}
                 id={`tab-${phase.id}`}
                 active={activePhase === phase.id}
-                onClick={() => setActivePhase(phase.id)}
+                onClick={() => { userChangedPhase.current = true; setActivePhase(phase.id); }}
                 icon={phase.icon}
                 label={t(phase.labelKey as Parameters<typeof t>[0])}
               />
@@ -410,7 +400,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                         <button
                           className="btn btn-ghost btn-sm"
                           style={{ marginTop: 4, fontSize: 12 }}
-                          onClick={() => setActivePhase(phase.id)}
+                          onClick={() => { userChangedPhase.current = true; setActivePhase(phase.id); }}
                         >
                           {lang === "pt" ? `Ver todos (${phaseArts.length})` : `See all (${phaseArts.length})`} →
                         </button>
@@ -451,6 +441,87 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
         </div>{/* tabpanel */}
       </div>
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Hero banner — compact illustrated CTA at the top of the guide index.
+// Image only for BR edition (from approved journey assets), neutral fallback.
+// ---------------------------------------------------------------------------
+
+const HERO_IMAGE = "ch-festival-stage.webp";
+
+function GuideHeroBanner({ slug, hasProgress, articleCount, t }: {
+  slug: string; hasProgress: boolean; articleCount: number;
+  t: TranslateFn;
+}): JSX.Element {
+  const isBrazil = slug === BRAZIL_GUIDE_EDITION;
+  const ctaLabel = hasProgress ? t("guide.hero.continue") : t("guide.hero.start");
+  const description = isBrazil
+    ? t("guide.hero.descriptionBr")
+    : t("guide.hero.descriptionGeneric");
+
+  return (
+    <div
+      style={{ marginBottom: 14, borderRadius: 16, overflow: "hidden", background: "var(--glass)", border: "1px solid var(--border)" }}
+      data-testid="guide-hero-banner"
+    >
+      {/* Illustration — BR edition only */}
+      {isBrazil && (
+        <div style={{ position: "relative", maxHeight: 110, overflow: "hidden" }}>
+          <img
+            src={`${JOURNEY_ASSET_BASE}/${HERO_IMAGE}`}
+            alt=""
+            loading="eager"
+            width={640}
+            height={213}
+            style={{ width: "100%", height: 110, objectFit: "cover", display: "block", opacity: 0.85 }}
+          />
+          <div style={{
+            position: "absolute", inset: 0,
+            background: "linear-gradient(to bottom, transparent 40%, var(--bg) 100%)",
+          }} />
+        </div>
+      )}
+
+      <div style={{ padding: "12px 16px 14px" }}>
+        <p style={{ fontSize: 13, lineHeight: 1.5, color: "var(--muted)", margin: "0 0 10px" }}>
+          {description}
+        </p>
+
+        <Link
+          to={`/f/${slug}/journey`}
+          style={{
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+            padding: "10px 20px", borderRadius: 12,
+            background: "var(--accent)", color: "var(--bg)",
+            fontWeight: 700, fontSize: 14, textDecoration: "none",
+            minHeight: 44,
+          }}
+          data-testid="guide-hero-cta"
+        >
+          <span className="ms" aria-hidden="true" style={{ fontSize: 20 }}>
+            {hasProgress ? "play_arrow" : "auto_stories"}
+          </span>
+          {ctaLabel}
+        </Link>
+
+        {/* FAQ indication */}
+        {articleCount > 0 && (
+          <p
+            style={{
+              fontSize: 12, color: "var(--muted)", textAlign: "center",
+              margin: "10px 0 0", display: "flex", alignItems: "center",
+              justifyContent: "center", gap: 4,
+            }}
+            data-testid="guide-faq-hint"
+          >
+            <span className="ms" aria-hidden="true" style={{ fontSize: 14 }}>expand_more</span>
+            {t("guide.faq.scroll", { count: articleCount })}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 
