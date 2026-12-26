@@ -358,6 +358,69 @@ export async function rollbackManifest(): Promise<OfflineManifest | null> {
   return previous;
 }
 
+/** Default expiry for superseded/failed manifests: 24 hours. */
+const MANIFEST_EXPIRY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Delete manifest rows and all associated cache entries for a given manifest ID.
+ * Runs in a single readwrite transaction across all stores.
+ */
+async function deleteManifestData(db: IDBDatabase, manifestId: string): Promise<void> {
+  const storeNames = [
+    STORE_MANIFESTS, STORE_LINEUP, STORE_MAP,
+    STORE_TRANSLATIONS, STORE_GUIDE_INDEX, STORE_GUIDE_ARTICLE, STORE_SHELL_REFS,
+  ];
+  const tx = db.transaction(storeNames, "readwrite");
+
+  tx.objectStore(STORE_MANIFESTS).delete(manifestId);
+
+  for (const storeName of storeNames.slice(1)) {
+    const store = tx.objectStore(storeName);
+    const req = store.openCursor();
+    await new Promise<void>((resolve, reject) => {
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(); return; }
+        const key = cursor.key;
+        const isMatch = Array.isArray(key) ? key[0] === manifestId : false;
+        if (isMatch) cursor.delete();
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  await txComplete(tx);
+}
+
+/**
+ * Purge superseded and failed manifests older than `maxAgeMs` (default 24h).
+ * Does NOT touch active or staging manifests. Safe to call on app start.
+ */
+export async function purgeExpiredManifests(maxAgeMs: number = MANIFEST_EXPIRY_MS): Promise<number> {
+  const db = await openOfflineDB();
+  const cutoff = Date.now() - maxAgeMs;
+  let purgedCount = 0;
+
+  const manifests = await new Promise<OfflineManifest[]>((resolve, reject) => {
+    const tx = db.transaction(STORE_MANIFESTS, "readonly");
+    const req = tx.objectStore(STORE_MANIFESTS).getAll();
+    req.onsuccess = () => resolve(req.result as OfflineManifest[]);
+    req.onerror = () => reject(req.error);
+  });
+
+  const toDelete = manifests.filter(
+    (m) => (m.status === "superseded" || m.status === "failed") && m.createdAt < cutoff,
+  );
+
+  for (const m of toDelete) {
+    await deleteManifestData(db, m.id);
+    purgedCount++;
+  }
+
+  return purgedCount;
+}
+
 /**
  * Wipe all offline IDB data and optionally signal the service worker (coordinator).
  * Does not clear fp.store.v1 or admin token in localStorage.

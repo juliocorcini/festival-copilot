@@ -110,6 +110,38 @@ export async function checkStaleRevision(
   }
 }
 
+const SW_PRIME_TIMEOUT_MS = 10_000;
+
+/**
+ * Ask SW to prime the shell cache and wait for acknowledgment.
+ * Returns true if SW confirms, false on timeout/abort.
+ */
+function waitForSwPrime(manifestId: string, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (!navigator.serviceWorker?.controller) { resolve(false); return; }
+
+    const cleanup = () => {
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+      clearTimeout(timer);
+    };
+    const onMessage = (evt: MessageEvent) => {
+      if (evt.data?.type === "PRIME_COMPLETE" && evt.data?.manifestId === manifestId) {
+        cleanup();
+        resolve(true);
+      }
+    };
+    const timer = setTimeout(() => { cleanup(); resolve(false); }, SW_PRIME_TIMEOUT_MS);
+
+    signal.addEventListener("abort", () => { cleanup(); resolve(false); }, { once: true });
+
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    navigator.serviceWorker.controller.postMessage({
+      type: "PRIME_OFFLINE_STAGED",
+      manifestId,
+    });
+  });
+}
+
 export function useOfflinePrepare(): [PrepareState, PrepareActions] {
   const [state, setState] = useState<PrepareState>(INITIAL_STATE);
   const abortRef = useRef<AbortController | null>(null);
@@ -235,12 +267,10 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
 
       // 5. Signal SW to prime shell cache (if available)
       if (navigator.serviceWorker?.controller) {
-        navigator.serviceWorker.controller.postMessage({
-          type: "PRIME_OFFLINE_STAGED",
-          manifestId: manifest.id,
-        });
-        // Wait briefly for SW to acknowledge (best-effort)
-        await new Promise((r) => setTimeout(r, 2000));
+        const swReady = await waitForSwPrime(manifest.id, signal);
+        if (!swReady && !signal.aborted) {
+          console.warn("[offline-prepare] SW prime timed out — activating without shell confirmation");
+        }
       }
 
       if (signal.aborted) return;

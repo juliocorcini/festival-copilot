@@ -18,6 +18,7 @@ import {
   getActiveManifest,
   rollbackManifest,
   clearAllOfflineData,
+  purgeExpiredManifests,
 } from "./offlineStore";
 import type { SnapshotPayload, CreateManifestInput } from "./types";
 
@@ -320,5 +321,53 @@ describe("[FP08-OFFLINE] Prepare offline — failure and rollback", () => {
     expect(activated.guideRevision).toBe(3);
     // If server has revision 5, the coordinator detects staleness
     // (checkStaleRevision in useOfflinePrepare compares via HEAD request)
+  });
+});
+
+describe("[FP08-OFFLINE] Manifest expiry/purge", () => {
+
+  it("purges superseded manifests older than maxAge", async () => {
+    const m1 = await createManifest(makeInput());
+    await saveSnapshotAtomic(m1.id, makePayload());
+    await activateManifest(m1.id);
+
+    const m2 = await createManifest(makeInput({ guideRevision: 6 }));
+    await saveSnapshotAtomic(m2.id, makePayload());
+    await activateManifest(m2.id);
+
+    // m1 is now superseded. With maxAge=0, it should be purged immediately.
+    const count = await purgeExpiredManifests(0);
+    expect(count).toBe(1);
+
+    // Active manifest (m2) should remain
+    const active = await getActiveManifest();
+    expect(active).toBeTruthy();
+    expect(active!.id).toBe(m2.id);
+  });
+
+  it("does NOT purge active or staging manifests", async () => {
+    const m1 = await createManifest(makeInput());
+    await saveSnapshotAtomic(m1.id, makePayload());
+    await activateManifest(m1.id);
+
+    // Create a staging manifest (not activated)
+    await createManifest(makeInput({ guideRevision: 7 }));
+
+    const count = await purgeExpiredManifests(0);
+    expect(count).toBe(0);
+  });
+
+  it("purge with default maxAge (24h) keeps recent superseded", async () => {
+    const m1 = await createManifest(makeInput());
+    await saveSnapshotAtomic(m1.id, makePayload());
+    await activateManifest(m1.id);
+
+    const m2 = await createManifest(makeInput({ guideRevision: 6 }));
+    await saveSnapshotAtomic(m2.id, makePayload());
+    await activateManifest(m2.id);
+
+    // m1 is superseded but just created (< 24h). Default purge keeps it.
+    const count = await purgeExpiredManifests();
+    expect(count).toBe(0);
   });
 });

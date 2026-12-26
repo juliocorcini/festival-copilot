@@ -159,11 +159,33 @@ self.addEventListener("message", function (event) {
     event.waitUntil(keepPhotos(event.data.urls));
     return;
   }
+  if (event.data.type === "PRIME_OFFLINE_STAGED" && event.data.manifestId) {
+    event.waitUntil(primeOfflineShell(event.data.manifestId, event.source));
+    return;
+  }
   if (event.data.type === "CLEAR_OFFLINE_CACHES") {
     event.waitUntil(clearFestpilotCaches());
     return;
   }
 });
+
+/**
+ * Prime the shell cache for an offline snapshot.
+ * Re-fetches all SHELL urls into the shell cache, then replies PRIME_COMPLETE.
+ */
+async function primeOfflineShell(manifestId, source) {
+  try {
+    var cache = await caches.open(SHELL_CACHE);
+    await cache.addAll(SHELL);
+    if (source && typeof source.postMessage === "function") {
+      source.postMessage({ type: "PRIME_COMPLETE", manifestId: manifestId });
+    }
+  } catch (err) {
+    if (source && typeof source.postMessage === "function") {
+      source.postMessage({ type: "PRIME_FAILED", manifestId: manifestId, error: String(err) });
+    }
+  }
+}
 
 async function clearFestpilotCaches() {
   var keys = await caches.keys();

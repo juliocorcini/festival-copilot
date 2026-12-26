@@ -10,7 +10,7 @@
  */
 import { useEffect, useState } from "react";
 import { useT } from "../i18n";
-import { getActiveManifest } from "./offlineStore";
+import { getActiveManifest, purgeExpiredManifests } from "./offlineStore";
 import { useOfflinePrepare, type PrepareOptions } from "./useOfflinePrepare";
 import type { OfflineManifest } from "./types";
 
@@ -59,7 +59,7 @@ export function PrepareOfflineSection({
   const [activeManifest, setActiveManifest] = useState<OfflineManifest | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Load active manifest on mount
+  // Load active manifest on mount + purge expired manifests (24h)
   useEffect(() => {
     getActiveManifest()
       .then((m) => {
@@ -67,6 +67,7 @@ export function PrepareOfflineSection({
         setLoading(false);
       })
       .catch(() => setLoading(false));
+    purgeExpiredManifests().catch(() => {});
   }, [state.manifest]);
 
   const handlePrepare = async (): Promise<void> => {
