@@ -1,207 +1,150 @@
-/**
- * Local bilingual guide search engine (Step 05 — LEIA).
- *
- * Runs entirely in the client. Indexes article titles, summaries, keywords,
- * body text and aliases in both EN and PT. Normalizes Unicode, diacritics,
- * case, spaces and hyphens. Ordering: exact title > phrase/alias > term
- * coverage in title+keywords > body. Stable tiebreak by slug.
- *
- * No external AI service. Cross-language: search in PT, display in chosen lang.
- */
-
 import type { GuideArticle } from "./guide";
 
-// ---------------------------------------------------------------------------
-// Normalization
-// ---------------------------------------------------------------------------
+type BilingualText = { en: string; pt: string };
 
-/** Strip diacritics, lowercase, collapse whitespace/hyphens. */
+/** Normalize diacritics, punctuation, case, spaces and hyphens. */
 export function normalize(text: string): string {
-  return text
-    .normalize("NFD")
+  return text.normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/[-_]+/g, " ")
+    .replace(/[\p{P}\p{S}]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
+function tokenize(text: string): string[] { return normalize(text).split(" ").filter(Boolean); }
 
-/** Split normalized text into unique tokens. */
-function tokenize(text: string): string[] {
-  return normalize(text).split(" ").filter(Boolean);
+interface SearchSection {
+  text: BilingualText;
+  tokens: string[];
 }
-
-// ---------------------------------------------------------------------------
-// Index
-// ---------------------------------------------------------------------------
-
 interface IndexEntry {
   slug: string;
-  titleTokensEn: string[];
-  titleTokensPt: string[];
-  titleNormEn: string;
-  titleNormPt: string;
+  slugTokens: string[];
+  titleNorm: BilingualText;
+  titleTokens: string[];
   keywordTokens: string[];
+  aliases: string[];
   aliasTokens: string[];
-  summaryTokensEn: string[];
-  summaryTokensPt: string[];
-  bodyTokensEn: string[];
-  bodyTokensPt: string[];
+  summaryTokens: string[];
+  sections: SearchSection[];
 }
+export interface SearchIndex { entries: IndexEntry[] }
+export interface SearchResult { slug: string; score: number; snippet?: BilingualText }
 
-export interface SearchIndex {
-  entries: IndexEntry[];
-}
+function pairTokens(text: BilingualText): string[] { return [...tokenize(text.en), ...tokenize(text.pt)]; }
+function section(text: BilingualText): SearchSection { return { text, tokens: pairTokens(text) }; }
 
-/** Build a search index from a list of articles. Call once after fetch. */
+/**
+ * Index only supplied public-catalog material. Public API filters articles and
+ * fragments by approval/validity; admin preview remains explicitly separate.
+ * The page transcript belongs to the approved article. Do not index JS-only
+ * visuals or arbitrary template payloads (they are not canonical editorial text).
+ */
 export function buildSearchIndex(articles: GuideArticle[]): SearchIndex {
-  const entries: IndexEntry[] = articles.map((a) => {
-    const bodyEn = a.blocks.map((b) => [b.heading?.en ?? "", b.text.en].join(" ")).join(" ");
-    const bodyPt = a.blocks.map((b) => [b.heading?.pt ?? "", b.text.pt].join(" ")).join(" ");
-    const calloutEn = a.callout ? `${a.callout.title.en} ${a.callout.text.en}` : "";
-    const calloutPt = a.callout ? `${a.callout.title.pt} ${a.callout.text.pt}` : "";
-
+  return { entries: articles.map(a => {
+    const sections = a.blocks.map(b => section({
+      en: [b.heading?.en, b.text.en].filter(Boolean).join(" — "),
+      pt: [b.heading?.pt, b.text.pt].filter(Boolean).join(" — "),
+    }));
+    if (a.callout) sections.push(section({
+      en: `${a.callout.title.en} — ${a.callout.text.en}`,
+      pt: `${a.callout.title.pt} — ${a.callout.text.pt}`,
+    }));
+    if (a.pageContent) {
+      // Keep bilingual page text together: PDF line counts/translation wrapping
+      // may differ, so never assume the same line number translates a phrase.
+      sections.push(section({
+        en: a.pageContent.en.join("\n"),
+        pt: a.pageContent.pt.join("\n"),
+      }));
+    }
     return {
-      slug: a.slug,
-      titleNormEn: normalize(a.title.en),
-      titleNormPt: normalize(a.title.pt),
-      titleTokensEn: tokenize(a.title.en),
-      titleTokensPt: tokenize(a.title.pt),
+      slug: a.slug, slugTokens: tokenize(a.slug),
+      titleNorm: { en: normalize(a.title.en), pt: normalize(a.title.pt) },
+      titleTokens: pairTokens(a.title),
       keywordTokens: tokenize(a.keywords),
-      aliasTokens: (a.aliases ?? []).flatMap((alias) => tokenize(alias)),
-      summaryTokensEn: tokenize(a.summary.en),
-      summaryTokensPt: tokenize(a.summary.pt),
-      bodyTokensEn: tokenize(`${bodyEn} ${calloutEn}`),
-      bodyTokensPt: tokenize(`${bodyPt} ${calloutPt}`),
+      aliases: (a.aliases ?? []).map(normalize).filter(Boolean),
+      aliasTokens: (a.aliases ?? []).flatMap(tokenize),
+      summaryTokens: pairTokens(a.summary),
+      sections,
     };
-  });
-  return { entries };
+  }) };
 }
 
-// ---------------------------------------------------------------------------
-// Search
-// ---------------------------------------------------------------------------
-
-export interface SearchResult {
-  slug: string;
-  score: number;
-}
-
-// Minimum token length for substring matching. Shorter tokens require exact match.
-const MIN_PARTIAL_LEN = 3;
-
-// Common stopwords excluded from scoring (both EN and PT).
 const STOPWORDS = new Set([
   "a", "an", "the", "is", "it", "in", "on", "at", "to", "of", "or", "and", "for", "do", "i",
   "o", "e", "de", "da", "do", "em", "no", "na", "um", "uma", "que", "se", "eu", "pro", "por",
   "com", "my", "can", "how", "what", "where", "when", "which",
 ]);
-
-/**
- * Match a query token against an entry token. Short tokens (< MIN_PARTIAL_LEN)
- * require an exact match. Substring containment requires both tokens to be at
- * least MIN_PARTIAL_LEN and the shorter side to be at least 4 chars (avoids
- * "theorem" matching "the" or "quantum" matching "an").
- */
 function tokenMatch(queryToken: string, entryToken: string): boolean {
   if (queryToken === entryToken) return true;
-  if (queryToken.length < MIN_PARTIAL_LEN || entryToken.length < MIN_PARTIAL_LEN) return false;
-  const shorter = Math.min(queryToken.length, entryToken.length);
-  if (shorter < 4) return false;
+  if (Math.min(queryToken.length, entryToken.length) < 4) return false;
   return entryToken.includes(queryToken) || queryToken.includes(entryToken);
 }
-
-/** Check if any entry token matches the query token. */
-function anyMatch(queryToken: string, entryTokens: string[]): boolean {
-  return entryTokens.some((t) => tokenMatch(queryToken, t));
+function anyMatch(q: string, tokens: string[]): boolean { return tokens.some(t => tokenMatch(q,t)); }
+function matches(queries: string[], tokens: string[]): number { return queries.filter(q => anyMatch(q,tokens)).length; }
+function phraseContains(haystack: string, needle: string): boolean {
+  return (` ${haystack} `).includes(` ${needle} `);
 }
 
-/** Search the index. Returns sorted results (highest score first, slug tiebreak). */
+function excerpt(text: string, queries: string[]): string {
+  const parts = text.split(/\n+|(?<=[.!?])\s+/).map(p => p.trim()).filter(Boolean);
+  const best = parts.reduce((a,b) => matches(queries, tokenize(b)) > matches(queries, tokenize(a)) ? b : a, parts[0] ?? "");
+  if (best.length <= 180) return best;
+  const words = best.split(/\s+/);
+  const firstMatch = words.findIndex(w => queries.some(q => anyMatch(q, tokenize(w))));
+  const start = Math.max(0, firstMatch - 5);
+  const candidate = words.slice(start).join(" ");
+  const cut = candidate.length > 175 ? candidate.slice(0,175).replace(/\s+\S*$/, "") + "…" : candidate;
+  return `${start > 0 ? "…" : ""}${cut}`;
+}
+
 export function searchGuide(index: SearchIndex, query: string): SearchResult[] {
   const normQuery = normalize(query);
-  if (!normQuery) return [];
-
-  // Filter out stopwords from query tokens for scoring (but keep for phrase matching).
-  const allTokens = normQuery.split(" ").filter(Boolean);
-  const queryTokens = allTokens.filter((t) => !STOPWORDS.has(t) && t.length >= 2);
-  if (queryTokens.length === 0) return [];
-
+  const queries = [...new Set(tokenize(normQuery).filter(t => t.length >= 2 && !STOPWORDS.has(t)))];
+  if (!queries.length) return [];
   const results: SearchResult[] = [];
-
   for (const entry of index.entries) {
-    let score = 0;
-
-    // 1. Exact title match (highest priority)
-    if (entry.titleNormEn === normQuery || entry.titleNormPt === normQuery) {
-      score += 1000;
+    const body = entry.sections.flatMap(s => s.tokens);
+    let coverage = 0, substantive = 0, score = 0;
+    for (const q of queries) {
+      const title = anyMatch(q,entry.titleTokens);
+      const keywords = anyMatch(q,entry.keywordTokens);
+      const summary = anyMatch(q,entry.summaryTokens);
+      const inBody = anyMatch(q,body);
+      const alias = anyMatch(q,entry.aliasTokens);
+      const slug = anyMatch(q,entry.slugTokens);
+      if (title || keywords || summary || inBody) substantive++;
+      if (title || keywords || summary || inBody || alias || slug) coverage++;
+      // Maximum field weight per term. Repetition or generic aliases cannot
+      // multiply a score merely by appearing in several places.
+      score += Math.max(title ? 60 : 0, keywords ? 45 : 0, summary ? 25 : 0, inBody ? 18 : 0, alias ? 28 : 0, slug ? 30 : 0);
     }
-
-    // 2. Title contains the full query as a substring (only for multi-word queries)
-    if (normQuery.length >= MIN_PARTIAL_LEN) {
-      if (entry.titleNormEn.includes(normQuery) || entry.titleNormPt.includes(normQuery)) {
-        score += 500;
-      }
-    }
-
-    // 3. Alias/slug match
-    let metadataMatched = false;
+    if (!coverage) continue;
+    // Keep partial textual results as fallback, but suppress metadata-only
+    // partials for multi-term questions (e.g. one generic alias "metro").
+    if (queries.length > 1 && substantive === 0 && coverage < queries.length) continue;
+    score += Math.round(100 * coverage / queries.length);
+    if (coverage === queries.length && queries.length > 1) score += 900;
+    if (Object.values(entry.titleNorm).includes(normQuery)) score += 1000;
+    else if (Object.values(entry.titleNorm).some(t => phraseContains(t,normQuery))) score += 450;
     const slugNorm = normalize(entry.slug);
-    if (queryTokens.some((qt) => tokenMatch(qt, slugNorm))) {
-      score += 400;
-      metadataMatched = true;
+    if (slugNorm === normQuery) score += 400;
+    if (entry.aliases.includes(normQuery)) score += 350;
+    else if (queries.length > 1 && entry.aliases.some(a => matches(queries,tokenize(a)) === queries.length)) score += 180;
+
+    // Snippet only when a published section answers more query terms than
+    // the visible summary. Never invent an anchor or infer an answer.
+    const best = entry.sections.reduce<SearchSection | undefined>((a,b) => !a || matches(queries,b.tokens) > matches(queries,a.tokens) ? b : a, undefined);
+    const summaryCoverage = matches(queries,entry.summaryTokens);
+    const sectionCoverage = best ? matches(queries,best.tokens) : 0;
+    let snippet: BilingualText | undefined;
+    if (best && sectionCoverage > summaryCoverage && sectionCoverage > 0) {
+      const en = excerpt(best.text.en,queries), pt = excerpt(best.text.pt,queries);
+      if (en && pt) snippet = { en,pt };
     }
-    for (const aliasToken of entry.aliasTokens) {
-      if (queryTokens.some((qt) => tokenMatch(qt, aliasToken))) {
-        score += 300;
-        metadataMatched = true;
-        break;
-      }
-    }
-
-    // 4. Per-token scoring (only non-stopword tokens)
-    let matchedCount = 0;
-    for (const qt of queryTokens) {
-      let tokenScore = 0;
-
-      // Title tokens (highest weight)
-      if (anyMatch(qt, entry.titleTokensEn) || anyMatch(qt, entry.titleTokensPt)) {
-        tokenScore += 50;
-      }
-
-      // Keyword tokens
-      if (anyMatch(qt, entry.keywordTokens)) {
-        tokenScore += 40;
-      }
-
-      // Summary tokens
-      if (anyMatch(qt, entry.summaryTokensEn) || anyMatch(qt, entry.summaryTokensPt)) {
-        tokenScore += 20;
-      }
-
-      // Body tokens
-      if (anyMatch(qt, entry.bodyTokensEn) || anyMatch(qt, entry.bodyTokensPt)) {
-        tokenScore += 10;
-      }
-
-      if (tokenScore > 0) {
-        matchedCount++;
-        score += tokenScore;
-      }
-    }
-
-    // 5. Coverage bonus: all significant query tokens matched
-    if (matchedCount === queryTokens.length && queryTokens.length > 1) {
-      score += 100;
-    }
-
-    // Only include if at least one meaningful token matched (content or metadata).
-    if (score > 0 && (matchedCount > 0 || metadataMatched)) {
-      results.push({ slug: entry.slug, score });
-    }
+    results.push({ slug: entry.slug, score, ...(snippet ? { snippet } : {}) });
   }
-
-  // Sort by score desc, then by slug asc (stable tiebreak)
-  results.sort((a, b) => b.score - a.score || a.slug.localeCompare(b.slug));
-
+  results.sort((a,b) => b.score-a.score || a.slug.localeCompare(b.slug));
   return results;
 }

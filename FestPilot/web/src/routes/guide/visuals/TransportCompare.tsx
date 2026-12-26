@@ -1,7 +1,7 @@
 /**
  * Transport comparison for the "car" article.
  *
- * Compare shuttle, van/sítio, and rental car options.
+ * Compare official festival shuttle separately from private travel-partner excursions, van/sítio and rental cars.
  * Data from approved car article + candidate JSON (s050-s052).
  * Visual reference: PDF page 35.
  */
@@ -21,18 +21,32 @@ interface TransportOption {
 const OPTIONS: TransportOption[] = [
   {
     icon: "directions_bus",
-    nameEn: "Official Shuttle",
-    namePt: "Shuttle Oficial",
-    descEn: "Juca na Balada, Fritur — 2027 travel partners",
-    descPt: "Juca na Balada, Fritur — parceiros de viagem 2027",
+    nameEn: "Official festival bus (shuttle)",
+    namePt: "Ônibus oficial do festival (shuttle)",
+    descEn: "Book the festival’s official transport separately, or verify inclusion in your ticket package.",
+    descPt: "Reserve o transporte oficial do festival separadamente ou confirme se o pacote já inclui.",
     color: "#2db6a6",
     julioChoice: true,
     pros: [
       { en: "No parking needed", pt: "Sem estacionamento" },
-      { en: "Match schedule to group", pt: "Adapte horários ao grupo" },
+      { en: "Check confirmed pickup and return in the voucher", pt: "Confira embarque e retorno confirmados no voucher" },
     ],
     cons: [
       { en: "Fixed departure times", pt: "Horários fixos" },
+    ],
+  },
+  {
+    icon: "directions_bus",
+    nameEn: "Private travel-partner excursion",
+    namePt: "Excursão privada de parceiro de viagem",
+    descEn: "Private operators, such as Juca na Balada or Fritur, are distinct from the festival’s official shuttle; verify the current offer.",
+    descPt: "Operadores privados, como Juca na Balada ou Fritur, não são o shuttle oficial do festival; confira a oferta atual.",
+    color: "#2db6a6",
+    pros: [
+      { en: "Compare package and departure options", pt: "Compare pacotes e opções de embarque" },
+    ],
+    cons: [
+      { en: "⚠ Verify operator, times, exact stops, baggage, ticket inclusions and refund terms", pt: "⚠ Confirme operadora, horários, pontos exatos, bagagem, ingresso incluído e regras de reembolso" },
     ],
   },
   {
@@ -43,7 +57,7 @@ const OPTIONS: TransportOption[] = [
     descPt: "Propriedade rural com transporte compartilhado",
     color: "var(--accent)",
     pros: [
-      { en: "Meals + lodging together", pt: "Refeições + hospedagem juntos" },
+      { en: "Lodging or meals only if stated in the package", pt: "Refeições ou hospedagem somente se constarem no pacote" },
       { en: "Good for groups with luggage", pt: "Bom para grupos com malas" },
     ],
     cons: [
@@ -54,8 +68,8 @@ const OPTIONS: TransportOption[] = [
     icon: "directions_car",
     nameEn: "Rental Car",
     namePt: "Carro Alugado",
-    descEn: "Freedom to explore the region",
-    descPt: "Liberdade para explorar a região",
+    descEn: "Freedom to explore the region; check city licence-plate driving restrictions with the rental company",
+    descPt: "Liberdade para explorar a região; confira com a locadora as restrições de rodízio da capital",
     color: "var(--muted)",
     pros: [
       { en: "Leave when you want", pt: "Saia quando quiser" },

@@ -23,30 +23,30 @@ const AREAS: Area[] = [
     namePt: "Perto de Itu",
     icon: "holiday_village",
     color: "#2db6a6",
-    descEn: "Shortest ride to the festival. Hotels and sítios.",
-    descPt: "Menor trajeto até o festival. Hotéis e sítios.",
-    tipEn: "⚠ Check the last ride back — it can sell out.",
-    tipPt: "⚠ Confira a última condução de volta — esgota rápido.",
+    descEn: "Potentially closer to Parque Maeda; compare the actual hotel address and route.",
+    descPt: "Pode ficar mais perto do Parque Maeda; compare o endereço real do hotel e o trajeto.",
+    tipEn: "⚠ Check that your return ride is booked on every festival day.",
+    tipPt: "⚠ Confirme a reserva da volta em cada dia de festival.",
   },
   {
-    nameEn: "Jundiaí / Campinas",
-    namePt: "Jundiaí / Campinas",
+    nameEn: "Indaiatuba / Sorocaba / Campinas",
+    namePt: "Indaiatuba / Sorocaba / Campinas",
     icon: "apartment",
     color: "var(--accent)",
-    descEn: "More hotel options and restaurants. Longer ride.",
-    descPt: "Mais opções de hotel e restaurantes. Trajeto mais longo.",
-    tipEn: "⚠ Compare shuttle vs driving. Add toll + fuel cost.",
-    tipPt: "⚠ Compare shuttle vs carro. Some pedágio + gasolina.",
+    descEn: "Separate inland cities; compare hotel availability and actual road distance to Itu.",
+    descPt: "Cidades diferentes no interior; compare hospedagem e distância rodoviária real até Itu.",
+    tipEn: "⚠ Proximity alone does not guarantee a shuttle. Confirm return transport, or allow tolls and fuel if driving.",
+    tipPt: "⚠ Proximidade não garante shuttle. Confirme a volta; de carro, calcule pedágio e combustível.",
   },
   {
     nameEn: "São Paulo",
     namePt: "São Paulo",
     icon: "location_city",
     color: "var(--muted)",
-    descEn: "Big city base. Add long drives to and from the festival.",
-    descPt: "Base na capital. Inclua viagens longas de ida e volta.",
-    tipEn: "Best if you're extending your trip. See the SP guide.",
-    tipPt: "Ideal se vai estender a viagem. Veja o guia de SP.",
+    descEn: "City base for sightseeing and city services; allow for longer travel to and from Parque Maeda.",
+    descPt: "Base na capital para passeios e serviços; considere deslocamentos mais longos até o Parque Maeda.",
+    tipEn: "Compare the hotel, nearest station, and confirmed shuttle return stop. Berrini is an area of São Paulo, not another city.",
+    tipPt: "Compare o hotel, estação próxima e desembarque confirmado na volta. Berrini é uma região da capital, não outra cidade.",
   },
 ];
 
@@ -102,8 +102,8 @@ export function AreaCompare({ lang }: Props): JSX.Element {
         <p style={{ fontSize: 12, color: "var(--ink)", margin: 0, lineHeight: 1.5 }}>
           <span className="ms" style={{ fontSize: 14, color: "var(--accent)", verticalAlign: "middle", marginRight: 4 }}>route</span>
           {lang === "pt"
-            ? "Comece pelo ponto de desembarque. Some o custo até o hotel antes de decidir."
-            : "Start with the drop-off point. Price the last ride to the hotel before you decide."}
+            ? "Escolha primeiro o ponto de desembarque da VOLTA. Confirme ida e volta todos os dias, último horário e local exato no voucher; some o custo até o hotel antes de reservar."
+            : "Start with the confirmed RETURN drop-off. Confirm both directions every day, last departure and exact voucher location; price the remaining ride to your hotel before booking."}
         </p>
       </div>
     </div>

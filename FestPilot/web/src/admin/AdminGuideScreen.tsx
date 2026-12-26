@@ -21,6 +21,7 @@ import { useSearchParams } from "react-router-dom";
 import { adminGet, adminSend } from "./adminApi";
 import { AdminHeader, AdminLoading } from "./AdminUi";
 import { AdminGuideTemplateEditor } from "./AdminGuideTemplateEditor";
+import { GuideDraftBatchEditor } from "./GuideDraftBatchEditor";
 import { AdminGuideEvidenceEditor } from "./AdminGuideEvidenceEditor";
 import { TEMPLATE_TYPES, TEMPLATE_REGISTRY, type TemplateType } from "../domain/guideTemplates";
 import { defaultPayload } from "./TemplateFieldEditors";
@@ -52,6 +53,7 @@ interface GuideArticle {
   summaryKind: string;
   status: string;
   keywords: string | null;
+  aliases?: string[];
   action: string;
   blocks: GuideBlock[];
   callout?: { kind: string; title: { en: string; pt: string }; text: { en: string; pt: string } };
@@ -120,6 +122,7 @@ export function AdminGuideScreen(): JSX.Element {
   const [filterValidity, setFilterValidity] = useState<"all" | "expired" | "permanent" | "seasonal">("all");
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showDraftBatch, setShowDraftBatch] = useState(false);
 
   // Load available editions on mount
   useEffect(() => {
@@ -285,6 +288,7 @@ export function AdminGuideScreen(): JSX.Element {
                 + New article
               </button>
             )}
+            {catalog?.edition===edition&&<button className="btn btn-ghost btn-sm" disabled={busy||loading} onClick={()=>setShowDraftBatch(true)}>Import reviewed drafts</button>}
             <button className="btn btn-ghost btn-sm" onClick={() => void loadCatalog()}>↻ Refresh</button>
           </div>
         }
@@ -431,6 +435,7 @@ export function AdminGuideScreen(): JSX.Element {
             </div>
           )}
 
+          {showDraftBatch&&catalog?.edition===edition&&<GuideDraftBatchEditor edition={edition} catalog={catalog} onClose={()=>{setShowDraftBatch(false);void loadCatalog();}}/>}
           {showCreateDialog && (
             <CreateArticleDialog
               editionSlug={edition}
@@ -778,7 +783,7 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
     calloutTitleEn:a.callout?.title.en??"", calloutTitlePt:a.callout?.title.pt??"",
     calloutTextEn:a.callout?.text.en??"", calloutTextPt:a.callout?.text.pt??"",
     pageContentEn:a.pageContent?.en.join("\n")??"", pageContentPt:a.pageContent?.pt.join("\n")??"",
-    relatedSlug:a.related??"",nextSlug:a.next??"",
+    relatedSlug:a.related??"",nextSlug:a.next??"", keywords:a.keywords??"", aliasesText:(a.aliases??[]).join("\n"),
   };
   const [content,setContent]=useState(initial);
   const [articleSources,setArticleSources]=useState([...a.sourceIds]);
@@ -789,7 +794,8 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
   const path="/guides/"+encodeURIComponent(editionSlug)+"/articles/"+encodeURIComponent(a.slug);
   const disabled=busy||saving||locked;
   const validSources=(ids:string[])=>ids.every(id=>id in sources)&&new Set(ids).size===ids.length;
-  const validContent=!!content.titleEn.trim()&&!!content.titlePt.trim()&&!!content.summaryEn.trim()&&!!content.summaryPt.trim()&&
+  const aliases=content.aliasesText.split("\n").map(x=>x.trim()).filter(Boolean);
+  const validContent=content.keywords.length<=4000&&aliases.length<=50&&aliases.every(x=>x.length<=300)&&new Set(aliases).size===aliases.length&&!!content.titleEn.trim()&&!!content.titlePt.trim()&&!!content.summaryEn.trim()&&!!content.summaryPt.trim()&&
     pair(content.calloutTitleEn,content.calloutTitlePt)&&pair(content.calloutTextEn,content.calloutTextPt)&&
     pair(content.pageContentEn,content.pageContentPt)&&validSources(articleSources)&&
     (a.summaryKind!=="official"||articleSources.length>0);
@@ -808,6 +814,7 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
         calloutTextEn:fresh.callout?.text.en??"",calloutTextPt:fresh.callout?.text.pt??"",
         pageContentEn:JSON.stringify(fresh.pageContent?.en??[]),pageContentPt:JSON.stringify(fresh.pageContent?.pt??[]),
         relatedSlug:fresh.related,nextSlug:fresh.next,sourceIdsJson:JSON.stringify(fresh.sourceIds),
+        keywords:fresh.keywords??"",aliasesJson:JSON.stringify(fresh.aliases??[]),
       });
     }
     if(url.endsWith("/rollback"))return fresh.blocks.some(b=>url===path+"/fragments/"+b.id+"/rollback"&&b.status==="retired");
@@ -858,13 +865,14 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
     const patch:Record<string,unknown>={};
     for(const k of Object.keys(content) as (keyof typeof content)[]) {
       if(content[k]===initial[k]) continue;
+      if(k==="aliasesText"){patch.aliasesJson=JSON.stringify(aliases);continue;}
       patch[k]=k.startsWith("pageContent")?JSON.stringify(content[k].split("\n").map(x=>x.trim()).filter(Boolean)):
         k==="relatedSlug"||k==="nextSlug"?content[k]||null:content[k];
     }
     if(sourcesChanged)patch.sourceIdsJson=JSON.stringify(articleSources);
     // Existing API treats metadata-only patches as non-content. Include the unchanged
     // summary to explicitly stage source/link corrections for review as well.
-    if(sourcesChanged||"relatedSlug" in patch||"nextSlug" in patch) patch.summaryEn=content.summaryEn;
+    if(sourcesChanged||"relatedSlug" in patch||"nextSlug" in patch||"keywords" in patch||"aliasesJson" in patch) patch.summaryEn=content.summaryEn;
     void mutate("PUT",path,patch,"Saved for review. Approve separately after checking both languages.");
   };
   const add=()=>void mutate("POST",path+"/fragments",{
@@ -898,6 +906,12 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
         <label key={k} style={{display:"block",fontSize:12}}>{k.replace(/([A-Z])/g," $1")}
           <textarea style={fieldStyle} value={content[k]} disabled={disabled} onChange={e=>setContent({...content,[k]:e.target.value})}/>
         </label>)}
+      <label style={{display:"block",fontSize:12}}>Keywords
+        <textarea style={fieldStyle} value={content.keywords} disabled={disabled} onChange={e=>setContent({...content,keywords:e.target.value})}/>
+      </label>
+      <label style={{display:"block",fontSize:12}}>Aliases (one per line)
+        <textarea style={fieldStyle} value={content.aliasesText} disabled={disabled} onChange={e=>setContent({...content,aliasesText:e.target.value})}/>
+      </label>
       <EditorialSources label="Article sources" ids={articleSources} sources={sources} disabled={disabled} onChange={setArticleSources}/>
       {(["relatedSlug","nextSlug"] as const).map(k=><label key={k} style={{display:"block",fontSize:12}}>
         {k==="relatedSlug"?"Related article":"Next article"} <select value={content[k]} disabled={disabled}
@@ -908,7 +922,7 @@ export function EditorialContentEditor({article:a,editionSlug,sources,articleOpt
         </select>
       </label>)}
       <button className="btn btn-sm" disabled={disabled||!changed||!validContent} onClick={saveContent}>Save text for review</button>
-      {!validContent&&<p role="alert">Provide both languages, non-empty titles and summaries, and valid sources for official content.</p>}
+      {!validContent&&<p role="alert">Provide both languages, non-empty titles and summaries, unique aliases and valid sources for official content.</p>}
       <hr/>
       <h4>Edit existing fragments</h4>
       {a.blocks.map(b=><div key={b.id??b.sortOrder} style={{marginTop:8}}>
