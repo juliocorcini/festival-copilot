@@ -8,20 +8,14 @@
  * P3: highlight, phrase, info, planner, weather — stub (structure check only)
  */
 
-// ═══════════════════════════════════════════════════════════════
-// Template Types
-// ═══════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════
+// Template Types — single source of truth in shared/
+// ═══════════════════════════════════════════════════════════════════
 
-export type TemplateType =
-  | "compare" | "steps" | "checklist"
-  | "cards" | "tips" | "schedule" | "table"
-  | "highlight" | "phrase" | "info" | "planner"
-  | "weather" | "custom";
-
-export const TEMPLATE_TYPES: readonly TemplateType[] = [
-  "compare", "steps", "checklist", "cards", "tips", "schedule",
-  "table", "highlight", "phrase", "info", "planner", "weather", "custom",
-] as const;
+export type { TemplateType } from "../../../shared/guideTemplateConstants";
+export { TEMPLATE_TYPES } from "../../../shared/guideTemplateConstants";
+import type { TemplateType } from "../../../shared/guideTemplateConstants";
+import { TEMPLATE_TYPES } from "../../../shared/guideTemplateConstants";
 
 export interface BilingualText { en: string; pt: string }
 
