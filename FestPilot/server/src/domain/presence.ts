@@ -60,11 +60,35 @@ export function metersBetween(a: LatLng, b: LatLng): number {
  *   - otherwise / no stages with coords          → "none"
  * The "second" stage for a between reading is the next-nearest within ~1.5x the nearest distance.
  */
+/** Optional per-festival overrides for the presence radius thresholds. */
+export interface PresenceRadii {
+  atRadiusM?: number;
+  nearRadiusM?: number;
+  betweenMaxM?: number;
+  farNearM?: number;
+}
+
+/** Default radii — used when no per-festival overrides are provided. */
+export const DEFAULT_RADII: Readonly<Required<PresenceRadii>> = {
+  atRadiusM: AT_RADIUS_M,
+  nearRadiusM: NEAR_RADIUS_M,
+  betweenMaxM: BETWEEN_MAX_M,
+  farNearM: FAR_NEAR_M,
+} as const;
+
 export function coarsenPresence(
   point: LatLng,
   stages: readonly StageCoord[],
-  accuracyMeters?: number | null
+  accuracyMeters?: number | null,
+  radiiOverrides?: PresenceRadii | null,
 ): CoarsePresence {
+  const r = {
+    at: radiiOverrides?.atRadiusM ?? AT_RADIUS_M,
+    near: radiiOverrides?.nearRadiusM ?? NEAR_RADIUS_M,
+    between: radiiOverrides?.betweenMaxM ?? BETWEEN_MAX_M,
+    farNear: radiiOverrides?.farNearM ?? FAR_NEAR_M,
+  };
+
   if (stages.length === 0) {
     return { stageId: null, betweenStageId: null, coarseLabel: "none", confidence: "low", meters: null };
   }
@@ -76,7 +100,7 @@ export function coarsenPresence(
   const second = ranked[1];
   const meters = Math.round(nearest.m);
 
-  if (nearest.m <= AT_RADIUS_M) {
+  if (nearest.m <= r.at) {
     const poor = typeof accuracyMeters === "number" && accuracyMeters > POOR_ACCURACY_M;
     return {
       stageId: nearest.s.stageId,
@@ -90,7 +114,7 @@ export function coarsenPresence(
   // Genuine ambiguity between two comparable stages beats a single "near" reading: if the
   // next-nearest stage is within ~1.5x the nearest distance (and we're not "at" either), it's
   // honest to say "between A and B" rather than implying you're clearly at one of them.
-  if (second && nearest.m <= BETWEEN_MAX_M && second.m <= nearest.m * 1.5) {
+  if (second && nearest.m <= r.between && second.m <= nearest.m * 1.5) {
     return {
       stageId: nearest.s.stageId,
       betweenStageId: second.s.stageId,
@@ -100,11 +124,11 @@ export function coarsenPresence(
     };
   }
 
-  if (nearest.m <= NEAR_RADIUS_M) {
+  if (nearest.m <= r.near) {
     return { stageId: nearest.s.stageId, betweenStageId: null, coarseLabel: "near", confidence: "medium", meters };
   }
 
-  if (nearest.m <= FAR_NEAR_M) {
+  if (nearest.m <= r.farNear) {
     return { stageId: nearest.s.stageId, betweenStageId: null, coarseLabel: "near", confidence: "low", meters };
   }
 
