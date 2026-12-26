@@ -473,6 +473,112 @@ export async function replaceEvidence(
   return evidence.length;
 }
 
+/**
+ * Insert a single evidence record into an edition. INSERT-only — never updates
+ * or overwrites existing records.
+ *
+ * Idempotency: replaying the same id + identical canonical payload returns
+ * { ok: true, replay: true } without modifying the database. If the id exists
+ * but the payload differs, returns { ok: false, reason: "conflict" }.
+ */
+export async function insertEvidence(
+  db: D1Database,
+  editionSlug: string,
+  evidence: Omit<GuideEvidence, "editionSlug">,
+): Promise<
+  | { ok: true; evidence: GuideEvidence; replay?: boolean }
+  | { ok: false; reason: "edition_not_found" | "conflict" | "invalid_input" }
+> {
+  const ev = evidence;
+  if (!ev.id || typeof ev.id !== "string" || !/^s\d{3,5}$/.test(ev.id)) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  if (!ev.url || typeof ev.url !== "string" || ev.url.length > 2048) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  try {
+    const parsed = new URL(ev.url);
+    if (parsed.protocol !== "https:") return { ok: false, reason: "invalid_input" };
+    if (!parsed.hostname || parsed.hostname.length < 3) return { ok: false, reason: "invalid_input" };
+    if (parsed.username || parsed.password) return { ok: false, reason: "invalid_input" };
+  } catch {
+    return { ok: false, reason: "invalid_input" };
+  }
+  if (ev.titleEn !== null && (typeof ev.titleEn !== "string" || ev.titleEn.length > 500)) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  if (ev.titlePt !== null && (typeof ev.titlePt !== "string" || ev.titlePt.length > 500)) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  if (ev.publisher !== null && (typeof ev.publisher !== "string" || ev.publisher.length > 200)) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  const validDate = (v: string | null) =>
+    v === null || (typeof v === "string" && Number.isFinite(Date.parse(v)) && new Date(v).toISOString() === v);
+  if (!validDate(ev.checkedAtUtc) || !validDate(ev.validUntil)) {
+    return { ok: false, reason: "invalid_input" };
+  }
+  // A single transactional batch: either the new evidence and edition cache
+  // revision both commit, or neither does. The unique composite key serializes
+  // concurrent attempts; DO NOTHING preserves existing records for exact replay
+  // comparison. A no-op (missing edition or duplicate ID) never bumps revision.
+  const [insert, bump] = await db.batch([
+    db.prepare(
+      `INSERT INTO guide_evidence (id, edition_slug, url, title_en, title_pt, publisher, checked_at_utc, valid_until)
+       SELECT ?, slug, ?, ?, ?, ?, ?, ? FROM guide_edition WHERE slug=?
+       ON CONFLICT(id, edition_slug) DO NOTHING`,
+    ).bind(ev.id, ev.url, ev.titleEn ?? null, ev.titlePt ?? null, ev.publisher ?? null, ev.checkedAtUtc ?? null, ev.validUntil ?? null, editionSlug),
+    db.prepare(
+      "UPDATE guide_edition SET revision=revision+1, updated_at_utc=? WHERE slug=? AND changes()=1",
+    ).bind(new Date().toISOString(), editionSlug),
+  ]);
+  if (insert.meta.changes === 1 && bump.meta.changes === 1) {
+    return { ok: true, evidence: { ...ev, editionSlug } };
+  }
+  if (insert.meta.changes !== 0 || bump.meta.changes !== 0) {
+    throw new Error("evidence insert/revision metadata mismatch; reload before retry");
+  }
+  const existing = await db.prepare(
+    "SELECT * FROM guide_evidence WHERE id = ? AND edition_slug = ?",
+  ).bind(ev.id, editionSlug).first<EvidenceRow>();
+  if (existing && isCanonicalMatch(ev, existing)) {
+    return {
+      ok: true,
+      replay: true,
+      evidence: {
+        id: existing.id,
+        editionSlug: existing.edition_slug,
+        url: existing.url,
+        titleEn: existing.title_en,
+        titlePt: existing.title_pt,
+        publisher: existing.publisher,
+        checkedAtUtc: existing.checked_at_utc,
+        validUntil: existing.valid_until,
+      },
+    };
+  }
+  if (!existing && !(await getGuideEdition(db, editionSlug))) {
+    return { ok: false, reason: "edition_not_found" };
+  }
+  return { ok: false, reason: "conflict" };
+}
+
+/** Compare incoming evidence payload against an existing DB row (canonical match). */
+function isCanonicalMatch(
+  incoming: Omit<GuideEvidence, "editionSlug">,
+  row: EvidenceRow,
+): boolean {
+  const norm = (v: string | null | undefined): string | null => v ?? null;
+  return (
+    incoming.url === row.url &&
+    norm(incoming.titleEn) === norm(row.title_en) &&
+    norm(incoming.titlePt) === norm(row.title_pt) &&
+    norm(incoming.publisher) === norm(row.publisher) &&
+    norm(incoming.checkedAtUtc) === norm(row.checked_at_utc) &&
+    norm(incoming.validUntil) === norm(row.valid_until)
+  );
+}
+
 export async function listEvidence(db: D1Database, editionSlug: string): Promise<GuideEvidence[]> {
   const { results } = await db
     .prepare("SELECT * FROM guide_evidence WHERE edition_slug = ? ORDER BY id")
