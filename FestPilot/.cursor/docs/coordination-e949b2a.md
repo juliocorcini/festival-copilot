@@ -1,8 +1,9 @@
-# Build Coordination — HEAD e949b2a
+# Build Coordination — HEAD 4e14a36 (was e949b2a)
 
 **Date:** 2026-12-26
-**SHA:** `e949b2a`
-**Code frozen:** YES — no changes except regression fixes until all gates pass.
+**SHA:** `4e14a36` (previous frozen: `e949b2a`)
+**Code unfrozen for 2 blockers:** `458bdda` (ETag namespace + SW MapScreen) + `4e14a36` (docs)
+**Re-freeze after:** Rebuild needed. Docker restart picks up new code via volume mount.
 
 ## Build Artifacts
 
