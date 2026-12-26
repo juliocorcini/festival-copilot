@@ -29,9 +29,12 @@ export interface UseMapTransformResult {
   retry: () => void;
 }
 
-export function useMapTransform(): UseMapTransformResult {
+export function useMapTransform(festivalIdOverride?: string): UseMapTransformResult {
   const { activeEditionKey } = useActiveEdition();
-  const festivalId = activeEditionKey && isApiEdition(activeEditionKey) ? activeEditionKey : undefined;
+  const editionFestivalId = activeEditionKey && isApiEdition(activeEditionKey) ? activeEditionKey : undefined;
+  // P0-02: accept an explicit override so callers that already know the festival ID
+  // (e.g. from the lineup legacy resolver) can bypass the activeEditionKey dependency.
+  const festivalId = festivalIdOverride ?? editionFestivalId;
 
   const [config, setConfig] = useState<MapConfig | null>(null);
   const [loading, setLoading] = useState(false);
