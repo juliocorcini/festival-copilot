@@ -127,12 +127,13 @@ await p.waitForTimeout(4000);
 await snap(p, "editor-loaded");
 
 const body = await p.textContent("body").catch(() => "");
+const bodyLower = body.toLowerCase();
 ok("E1.1: editor loads without crash", body.length > 100);
-ok("E1.2: MAP EDITOR title", body.includes("MAP EDITOR") || body.includes("Map Editor"));
-ok("E1.3: BASE RASTER section", body.includes("BASE RASTER") || body.includes("NIGHT BASE URL"));
-ok("E1.4: GEOREFERENCE section", body.includes("GEOREFERENCE"));
-ok("E1.5: STAGES section", body.includes("STAGES"));
-ok("E1.6: toolbar visible (Pan + Add control point)", body.includes("Pan") && body.includes("control point"));
+ok("E1.2: MAP EDITOR title", bodyLower.includes("map editor"));
+ok("E1.3: BASE RASTER section", bodyLower.includes("base raster") || bodyLower.includes("night base"));
+ok("E1.4: GEOREFERENCE section", bodyLower.includes("georeference"));
+ok("E1.5: STAGES section", bodyLower.includes("stages"));
+ok("E1.6: toolbar visible (Pan + Add control point)", bodyLower.includes("pan") && bodyLower.includes("control point"));
 
 // ═══════════════════════════════════════════════════════
 // E2: GCPs displayed with correct values
@@ -170,10 +171,12 @@ ok("E2.7: affine status visible", body.includes("affine") && (body.includes("px"
 // ═══════════════════════════════════════════════════════
 console.log("\n── E3: Add control point ──");
 
-// Count initial GCP rows
-const initialGcpRows = await p.locator('input[type="number"]').count();
-const initialGcpCount = Math.floor(initialGcpRows / 4);
-ok("E3.1: initial GCP count = 3", initialGcpCount === 3, `${initialGcpCount} GCPs`);
+// Count GCP rows by looking at rows near the GEOREFERENCE section
+// 18 total number inputs = 3 GCPs × 4 (x,y,lng,lat) + canvas(w,h) + bbox(4) = 18
+// So GCP count = (totalInputs - 6) / 4
+const initialGcpInputs = await p.locator('input[type="number"]').count();
+const initialGcpCount = Math.round((initialGcpInputs - 6) / 4);
+ok("E3.1: initial GCP count = 3", initialGcpCount === 3, `${initialGcpCount} GCPs (${initialGcpInputs} inputs)`);
 
 // Click "Add control point" toolbar button
 const addCPBtn = p.locator('button:has-text("Add control point")').first();
@@ -261,34 +264,15 @@ if (fitBtnExists > 0) {
 console.log("\n── E5: Delete GCP row ──");
 const beforeDeleteRows = await p.locator('input[type="number"]').count();
 
-// Find trash buttons - they are the icon buttons next to GCP rows
-const trashBtns = await p.locator('button').filter({ has: p.locator('svg') }).all();
-// Look for buttons that visually look like delete (near the GCP section)
-// The screenshot showed trash buttons to the right of each GCP row
-const gcpTrashBtns = p.locator('[aria-label*="elete"], [aria-label*="emove"], button:has(svg):near(input[type="number"])');
-const trashCount = await gcpTrashBtns.count();
-
-// Alternative: scroll to find trash icons in the GEOREFERENCE section
-// From the screenshot, there are trash icon buttons at the right side of each CP row
-// Let's find them by position - look for small buttons near number inputs
+// Delete buttons use Material Symbols: <button title="Remove"><span class="ms">delete</span></button>
 let deletedOne = false;
-if (trashCount > 0) {
-  await gcpTrashBtns.last().click();
+const removeBtns = p.locator('button[title="Remove"]');
+const removeCount = await removeBtns.count();
+
+if (removeCount > 0) {
+  await removeBtns.last().click();
   await p.waitForTimeout(500);
   deletedOne = true;
-} else {
-  // Try clicking the last delete button icon visible in the GCP table area
-  // From screenshot: trash buttons at ~x=997, y=383/423/463
-  const allBtns = await p.locator("button").all();
-  for (const btn of allBtns) {
-    const box = await btn.boundingBox().catch(() => null);
-    if (box && box.x > 950 && box.width < 60 && box.y > 350 && box.y < 550) {
-      await btn.click();
-      await p.waitForTimeout(500);
-      deletedOne = true;
-      break;
-    }
-  }
 }
 
 const afterDeleteRows = await p.locator('input[type="number"]').count();
@@ -306,10 +290,10 @@ ok("E6.2: Freedom visible", bodyStages.includes("Freedom"));
 // Atmosphere comes from lineup but isn't placed on map (not in mock stages)
 ok("E6.3: stages counter (2/3 or similar)", bodyStages.includes("PLACED") || bodyStages.includes("placed"));
 
-// Check for stage locator buttons (crosshair icons from screenshot)
-const stageLocatorBtns = p.locator("button").filter({ has: p.locator("svg") });
-const stageLocators = await stageLocatorBtns.all();
-ok("E6.4: stage buttons present", stageLocators.length > 0, `${stageLocators.length} svg buttons`);
+// Check for stage action buttons (locate pin icons using Material Symbols)
+const stageLocateBtns = p.locator('button:has(span.ms)');
+const stageLocateCount = await stageLocateBtns.count();
+ok("E6.4: stage/action buttons present (Material Symbols)", stageLocateCount > 0, `${stageLocateCount} ms-icon buttons`);
 
 // Check spoiler toggle exists
 ok("E6.5: spoiler toggle visible", bodyStages.includes("Spoiler") || bodyStages.includes("spoiler") || bodyStages.includes("SPOILER"));
@@ -390,7 +374,7 @@ ok("E9.1: no horizontal overflow at 375px", !hasOverflow);
 
 // Check editor still functions at mobile
 const mobileBody = await p.textContent("body").catch(() => "");
-ok("E9.2: editor still renders at 375px", mobileBody.includes("MAP EDITOR") || mobileBody.includes("STAGES"));
+ok("E9.2: editor still renders at 375px", mobileBody.toLowerCase().includes("map editor") || mobileBody.toLowerCase().includes("stages"));
 
 // Tablet
 await p.setViewportSize({ width: 768, height: 1024 });

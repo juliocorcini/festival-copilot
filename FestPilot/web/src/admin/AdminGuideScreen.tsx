@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { adminGet, adminSend } from "./adminApi";
 import { AdminHeader, AdminLoading } from "./AdminUi";
+import { AdminGuideTemplateEditor } from "./AdminGuideTemplateEditor";
 
 // --- Types matching the server PublicGuideCatalog shape (with drafts included) ---
 
@@ -55,6 +56,8 @@ interface GuideArticle {
   next: string | null;
   revision: number;
   validUntil: string | null;
+  templateType?: string | null;
+  templatePayload?: string | null;
 }
 
 interface GuideCategory {
@@ -458,8 +461,10 @@ export function AdminGuideScreen(): JSX.Element {
                 sources={catalog!.sources}
                 catMap={catMap}
                 busy={busy}
+                editionSlug={edition}
                 onAction={requestAction}
                 onSetValidUntil={doSetValidUntil}
+                onReload={loadCatalog}
               />
             )}
           </div>
@@ -475,16 +480,20 @@ function ArticleDetail({
   sources,
   catMap,
   busy,
+  editionSlug,
   onAction,
   onSetValidUntil,
+  onReload,
 }: {
   article: GuideArticle;
   lang: Lang;
   sources: Record<string, GuideSource>;
   catMap: Map<string, GuideCategory>;
   busy: boolean;
+  editionSlug: string;
   onAction: (slug: string, action: string, revision: number, label: string) => void;
   onSetValidUntil: (slug: string, revision: number, validUntil: string | null) => Promise<void>;
+  onReload: () => void;
 }): JSX.Element {
   const [validInput, setValidInput] = useState(a.validUntil?.substring(0, 10) ?? "");
   const cat = catMap.get(a.category);
@@ -632,6 +641,16 @@ function ArticleDetail({
           </div>
         )
       )}
+
+      {/* Template editor */}
+      <AdminGuideTemplateEditor
+        editionSlug={editionSlug}
+        articleSlug={a.slug}
+        revision={a.revision}
+        currentType={a.templateType ?? null}
+        currentPayload={a.templatePayload ?? null}
+        onSaved={onReload}
+      />
 
       {/* Valid until editor */}
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12, marginTop: 12, fontSize: 13 }}>
