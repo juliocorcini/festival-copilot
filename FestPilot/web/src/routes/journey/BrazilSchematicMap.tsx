@@ -2,11 +2,10 @@
  * BrazilSchematicMap — editorial SVG map of southeastern Brazil.
  *
  * Shows the festival region context: São Paulo, Campinas, Itu,
- * and airports (GRU, CGH, VCP). Parque Maeda shown when edition
- * confirms the venue.
+ * and airports (GRU, CGH, VCP). Parque Maeda shown as venue marker.
  *
- * Design: editorial creme/green/teal style, NOT a real route map.
- * Coordinates derived from Natural Earth / IBGE approximate positions.
+ * Coordinates from DECEA AIP Brasil (airports) and IBGE/Natural Earth (cities).
+ * Projection formula verified against MAP-AUDIT-HANDOFF.md.
  * Lines between points are SCHEMATIC (not real roads/routes).
  *
  * Disclaimer: "Mapa ilustrativo — distâncias e rotas são aproximadas"
@@ -15,77 +14,72 @@
 // No external dependencies — pure SVG rendering from static data.
 
 // ---------------------------------------------------------------------------
-// Geographic data — approximate WGS84 positions, projected to SVG viewport
+// Projection formula (from MAP-AUDIT-HANDOFF.md)
+// svgX = 360.9 + 54.65 × (lon + 46.633)
+// svgY = 204.1 - 54.91 × (23.551 + lat)
+// All lat/lon are SIGNED decimals (south and west are NEGATIVE)
 // ---------------------------------------------------------------------------
 
 interface MapPoint {
   id: string;
-  labelPt: string;
-  labelEn: string;
-  /** Approximate latitude (south is negative). */
-  lat: number;
-  /** Approximate longitude (west is negative). */
-  lon: number;
-  icon: "airport" | "city" | "venue" | "camp";
-  /** Whether to always show or only on zoom. */
-  priority: "high" | "low";
+  label: string;
+  x: number;
+  y: number;
+  r: number;
+  main: boolean;
+  labelX: number;
+  labelY: number;
+  textAnchor: "start" | "middle" | "end";
+  type: "city" | "airport" | "venue";
 }
 
-const POINTS: MapPoint[] = [
-  // Cities
-  { id: "sp", labelPt: "São Paulo", labelEn: "São Paulo", lat: -23.5505, lon: -46.6333, icon: "city", priority: "high" },
-  { id: "campinas", labelPt: "Campinas", labelEn: "Campinas", lat: -22.9099, lon: -47.0626, icon: "city", priority: "high" },
-  { id: "itu", labelPt: "Itu", labelEn: "Itu", lat: -23.2640, lon: -47.2990, icon: "city", priority: "low" },
+/**
+ * Pre-computed SVG coordinates from verified lat/lon.
+ * Source: MAP-AUDIT-HANDOFF.md § 3c & § 3f
+ */
+const SP_POINTS: MapPoint[] = [
+  // Cities (from existing verified map)
+  { id: "sp", label: "São Paulo", x: 360.9, y: 204.1, r: 3, main: false,
+    labelX: 355, labelY: 215, textAnchor: "end", type: "city" },
+  { id: "campinas", label: "Campinas", x: 337.6, y: 168.9, r: 2.5, main: false,
+    labelX: 337, labelY: 162, textAnchor: "middle", type: "city" },
+  { id: "itu", label: "Itu", x: 324.5, y: 188.5, r: 2.5, main: true,
+    labelX: 318, labelY: 185, textAnchor: "end", type: "city" },
+  { id: "maeda", label: "P. Maeda", x: 321.8, y: 192.7, r: 3.5, main: true,
+    labelX: 310, labelY: 198, textAnchor: "end", type: "venue" },
 
-  // Airports
-  { id: "gru", labelPt: "GRU (Guarulhos)", labelEn: "GRU (Guarulhos)", lat: -23.4356, lon: -46.4731, icon: "airport", priority: "high" },
-  { id: "cgh", labelPt: "CGH (Congonhas)", labelEn: "CGH (Congonhas)", lat: -23.6261, lon: -46.6564, icon: "airport", priority: "low" },
-  { id: "vcp", labelPt: "VCP (Viracopos)", labelEn: "VCP (Viracopos)", lat: -23.0074, lon: -47.1345, icon: "airport", priority: "low" },
-
-  // Venue (confirmed by edition data)
-  { id: "maeda", labelPt: "Parque Maeda", labelEn: "Parque Maeda", lat: -23.2064, lon: -47.3861, icon: "venue", priority: "high" },
+  // Airports — DECEA AIP Brasil coordinates, projected
+  { id: "gru", label: "GRU ✈", x: 369.6, y: 197.8, r: 2.5, main: false,
+    labelX: 395, labelY: 195, textAnchor: "end", type: "airport" },
+  { id: "cgh", label: "CGH ✈", x: 359.7, y: 208.3, r: 2, main: false,
+    labelX: 395, labelY: 212, textAnchor: "end", type: "airport" },
+  { id: "vcp", label: "VCP ✈", x: 333.5, y: 174.3, r: 2.5, main: false,
+    labelX: 290, labelY: 172, textAnchor: "start", type: "airport" },
 ];
 
-// Schematic connections (NOT real routes — illustrative only)
-const CONNECTIONS: [string, string][] = [
-  ["gru", "sp"],
-  ["cgh", "sp"],
-  ["sp", "campinas"],
-  ["vcp", "campinas"],
-  ["campinas", "itu"],
-  ["itu", "maeda"],
+/** Schematic connections — NOT real routes, illustrative only. */
+const CONNECTIONS: Array<{ from: string; to: string; label?: string }> = [
+  { from: "gru", to: "sp" },
+  { from: "cgh", to: "sp" },
+  { from: "sp", to: "itu" },
+  { from: "vcp", to: "campinas" },
+  { from: "campinas", to: "itu" },
+  { from: "itu", to: "maeda" },
 ];
 
-// ---------------------------------------------------------------------------
-// Projection: simple linear mapping from lat/lon to SVG coords
-// Viewport covers southeastern SP state region
-// ---------------------------------------------------------------------------
+const pointById = new Map(SP_POINTS.map((p) => [p.id, p]));
 
-const BOUNDS = {
-  minLat: -23.75,
-  maxLat: -22.80,
-  minLon: -47.55,
-  maxLon: -46.35,
+// Colors
+const COLORS = {
+  paper: "#f5ead6",
+  ink: "#23180e",
+  secondary: "#4e4a42",
+  teal: "#5f8a8b",
+  venue: "#f5a623",
+  airport: "#5f8a8b",
+  city: "#3d3828",
+  water: "#b8d4e3",
 };
-
-const SVG_W = 400;
-const SVG_H = 320;
-const PAD = 40;
-
-function project(lat: number, lon: number): { x: number; y: number } {
-  const xRatio = (lon - BOUNDS.minLon) / (BOUNDS.maxLon - BOUNDS.minLon);
-  const yRatio = (lat - BOUNDS.minLat) / (BOUNDS.maxLat - BOUNDS.minLat);
-  return {
-    x: PAD + xRatio * (SVG_W - 2 * PAD),
-    y: PAD + (1 - yRatio) * (SVG_H - 2 * PAD), // flip Y (lat increases north)
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Point-by-id lookup
-// ---------------------------------------------------------------------------
-
-const pointById = new Map(POINTS.map((p) => [p.id, p]));
 
 // ---------------------------------------------------------------------------
 // Component
@@ -96,110 +90,87 @@ interface Props {
 }
 
 export function BrazilSchematicMap({ lang }: Props): JSX.Element {
+  const viewBox = "275 140 130 95";
 
   return (
     <figure
       className="journey-map-figure"
       role="img"
       aria-label={lang === "pt"
-        ? "Mapa esquemático da região sudeste de São Paulo com aeroportos e local do festival"
-        : "Schematic map of southeastern São Paulo with airports and festival venue"
+        ? "Mapa esquemático da região de São Paulo com aeroportos e local do festival"
+        : "Schematic map of São Paulo region with airports and festival venue"
       }
     >
       <svg
-        viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+        viewBox={viewBox}
         className="journey-map-svg"
         xmlns="http://www.w3.org/2000/svg"
       >
         {/* Background — editorial cream */}
-        <rect x="0" y="0" width={SVG_W} height={SVG_H} rx="12" fill="#f5f0e6" />
-
-        {/* Subtle region shape hint */}
-        <rect x="0" y="0" width={SVG_W} height={SVG_H} rx="12" fill="url(#terrainGrad)" />
-
-        <defs>
-          <linearGradient id="terrainGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#e8e2d4" stopOpacity="0.3" />
-            <stop offset="100%" stopColor="#d4e8d8" stopOpacity="0.3" />
-          </linearGradient>
-        </defs>
+        <rect x="275" y="140" width="130" height="95" fill={COLORS.paper} />
 
         {/* Schematic connections — dashed teal lines */}
-        {CONNECTIONS.map(([fromId, toId]) => {
-          const from = pointById.get(fromId);
-          const to = pointById.get(toId);
-          if (!from || !to) return null;
-          const p1 = project(from.lat, from.lon);
-          const p2 = project(to.lat, to.lon);
+        {CONNECTIONS.map(({ from: fromId, to: toId }) => {
+          const p1 = pointById.get(fromId);
+          const p2 = pointById.get(toId);
+          if (!p1 || !p2) return null;
           return (
             <line
               key={`${fromId}-${toId}`}
               x1={p1.x} y1={p1.y}
               x2={p2.x} y2={p2.y}
-              stroke="#5f8a8b"
-              strokeWidth="1.5"
-              strokeDasharray="6 4"
+              stroke={COLORS.teal}
+              strokeWidth="0.8"
+              strokeDasharray="3 2"
               strokeLinecap="round"
-              opacity="0.6"
+              opacity="0.5"
             />
           );
         })}
 
         {/* Points */}
-        {POINTS.map((pt) => {
-          const { x, y } = project(pt.lat, pt.lon);
-          const label = lang === "pt" ? pt.labelPt : pt.labelEn;
-          const r = pt.icon === "venue" ? 8 : pt.icon === "airport" ? 6 : 5;
-          const fill = pt.icon === "venue"
-            ? "#f5a623"
-            : pt.icon === "airport"
-              ? "#5f8a8b"
-              : "#3d3828";
+        {SP_POINTS.map((pt) => {
+          const fill = pt.type === "venue"
+            ? COLORS.venue
+            : pt.type === "airport"
+              ? COLORS.airport
+              : COLORS.city;
 
           return (
             <g key={pt.id}>
-              {/* Dot */}
-              <circle cx={x} cy={y} r={r} fill={fill} opacity="0.9" />
-              {pt.icon === "venue" && (
-                <circle cx={x} cy={y} r={r + 3} fill="none" stroke="#f5a623" strokeWidth="1.5" opacity="0.4" />
+              <circle cx={pt.x} cy={pt.y} r={pt.r} fill={fill} opacity="0.9" />
+              {pt.type === "venue" && (
+                <circle cx={pt.x} cy={pt.y} r={pt.r + 2} fill="none"
+                  stroke={COLORS.venue} strokeWidth="0.8" opacity="0.4" />
               )}
-              {pt.icon === "airport" && (
-                <text x={x} y={y + 1} textAnchor="middle" dominantBaseline="central"
-                  fontSize="8" fill="white" fontWeight="bold">✈</text>
-              )}
-              {/* Label */}
               <text
-                x={x + (pt.id === "cgh" || pt.id === "sp" ? -10 : 10)}
-                y={y + (pt.id === "maeda" || pt.id === "vcp" ? -12 : 14)}
-                textAnchor={pt.id === "cgh" || pt.id === "sp" ? "end" : "start"}
-                fontSize={pt.priority === "high" ? "11" : "9.5"}
+                x={pt.labelX}
+                y={pt.labelY}
+                textAnchor={pt.textAnchor}
+                fontSize={pt.main ? "7" : "6"}
                 fontFamily="'Albert Sans', sans-serif"
-                fontWeight={pt.priority === "high" ? "600" : "400"}
-                fill="#3d3828"
+                fontWeight={pt.main ? "600" : "400"}
+                fill={COLORS.ink}
               >
-                {label}
+                {pt.label}
               </text>
             </g>
           );
         })}
 
-        {/* North arrow */}
-        <g transform={`translate(${SVG_W - 30}, 25)`}>
-          <line x1="0" y1="12" x2="0" y2="0" stroke="#3d3828" strokeWidth="1.2" markerEnd="url(#arrow)" />
-          <text x="0" y="22" textAnchor="middle" fontSize="9" fill="#3d3828" fontWeight="600">N</text>
-          <defs>
-            <marker id="arrow" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
-              <polygon points="0,6 3,0 6,6" fill="#3d3828" />
-            </marker>
-          </defs>
+        {/* North indicator */}
+        <g transform="translate(395, 148)">
+          <line x1="0" y1="8" x2="0" y2="0" stroke={COLORS.ink} strokeWidth="0.6" />
+          <polygon points="-2,2 0,-1 2,2" fill={COLORS.ink} />
+          <text x="0" y="14" textAnchor="middle" fontSize="5" fill={COLORS.ink} fontWeight="600">N</text>
         </g>
 
-        {/* Scale reference */}
-        <g transform={`translate(20, ${SVG_H - 20})`}>
-          <line x1="0" y1="0" x2="50" y2="0" stroke="#3d3828" strokeWidth="1" />
-          <line x1="0" y1="-3" x2="0" y2="3" stroke="#3d3828" strokeWidth="1" />
-          <line x1="50" y1="-3" x2="50" y2="3" stroke="#3d3828" strokeWidth="1" />
-          <text x="25" y="12" textAnchor="middle" fontSize="8" fill="#9c9080">~50 km</text>
+        {/* Scale bar — ~27px ≈ 50km at this projection scale */}
+        <g transform="translate(280, 228)">
+          <line x1="0" y1="0" x2="27.3" y2="0" stroke={COLORS.secondary} strokeWidth="0.6" />
+          <line x1="0" y1="-2" x2="0" y2="2" stroke={COLORS.secondary} strokeWidth="0.6" />
+          <line x1="27.3" y1="-2" x2="27.3" y2="2" stroke={COLORS.secondary} strokeWidth="0.6" />
+          <text x="13.6" y="7" textAnchor="middle" fontSize="4.5" fill={COLORS.secondary}>~50 km</text>
         </g>
       </svg>
 

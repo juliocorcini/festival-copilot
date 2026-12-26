@@ -37,8 +37,8 @@ describe("journeyChapters", () => {
     }
   });
 
-  it("chapterById finds documents (first chapter)", () => {
-    expect(chapterById("documents")?.order).toBe(1);
+  it("chapterById finds prep (first chapter)", () => {
+    expect(chapterById("prep")?.order).toBe(1);
   });
 
   it("chapterById returns undefined for nonexistent", () => {
@@ -49,8 +49,8 @@ describe("journeyChapters", () => {
     expect(chapterForSlug("help")?.id).toBe("festival");
   });
 
-  it("chapterForSlug finds visa in documents", () => {
-    expect(chapterForSlug("visa")?.id).toBe("documents");
+  it("chapterForSlug finds visa in prep", () => {
+    expect(chapterForSlug("visa")?.id).toBe("prep");
   });
 
   it("chapterForSlug returns undefined for unknown slug", () => {
@@ -61,8 +61,8 @@ describe("journeyChapters", () => {
     expect(chapterForCategory("dreamville")?.id).toBe("dreamville");
   });
 
-  it("chapterForCategory maps airport to transport", () => {
-    expect(chapterForCategory("from-the-airport")?.id).toBe("transport");
+  it("chapterForCategory maps airport to travel", () => {
+    expect(chapterForCategory("from-the-airport")?.id).toBe("travel");
   });
 
   it("asset manifest matches chapter count", () => {
@@ -97,20 +97,28 @@ describe("journeyChapters", () => {
 
   it("all 52 published slugs from handoff are assigned", () => {
     // From JORNADA-NARRATIVE-HANDOFF.md
+    // From JORNADA-52-TO-8-CHAPTERS.md (consolidated order)
     const published = [
-      "visa", "passes", "last-entry", "personalize", "social",
-      "weather", "temperatures", "packing", "esim", "cards", "atm", "plugs", "offline",
+      // CH-1 prep (13)
+      "visa", "passes", "last-entry", "personalize", "esim", "cards", "atm", "plugs", "weather", "temperatures", "packing", "offline", "social",
+      // CH-2 travel (10)
       "location", "airport", "gru-paulista", "luz-transfer", "cgh-rail", "vcp", "metro-app", "luz-safety", "shuttle", "car",
-      "stay", "hotel-area", "tent-package", "camp-arrival", "pitch",
-      "gathering", "comfort", "rest",
-      "allowed", "tabs", "pearls", "meals", "meetup", "help",
+      // CH-3 saopaulo (5)
       "sao-paulo", "food", "dining", "phrases", "shopping",
-      "preparty", "clubs", "laroc", "day-one", "day-two", "beach", "floripa", "northeast", "rio",
+      // CH-4 stay (5)
+      "stay", "hotel-area", "tent-package", "camp-arrival", "pitch",
+      // CH-5 dreamville (4)
+      "gathering", "camp-morning", "comfort", "rest",
+      // CH-6 festival (9) — includes preparty/day-one/day-two
+      "allowed", "tabs", "pearls", "meals", "meetup", "help", "preparty", "day-one", "day-two",
+      // CH-7 exit (0) — departure-checklist candidate, not published
+      // CH-8 explore (6)
+      "clubs", "laroc", "beach", "floripa", "northeast", "rio",
     ];
     for (const slug of published) {
-      expect(ASSIGNED_SLUGS.has(slug)).toBe(true);
+      expect(ASSIGNED_SLUGS.has(slug), `missing: ${slug}`).toBe(true);
     }
-    expect(published.length).toBe(51);
+    expect(published.length).toBe(52);
   });
 
   it("SAFETY_SLUGS are all assigned to chapters", () => {

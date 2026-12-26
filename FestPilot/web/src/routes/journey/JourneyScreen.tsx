@@ -61,7 +61,7 @@ export function JourneyScreen(): JSX.Element {
   // UI state
   const [showPersona, setShowPersona] = useState(!personaDone);
   const [showIndex, setShowIndex] = useState(false);
-  const [activeChapter, setActiveChapter] = useState<string>(chapterParam ?? "documents");
+  const [activeChapter, setActiveChapter] = useState<string>(chapterParam ?? "prep");
   const scrollRef = useRef<HTMLDivElement>(null);
   const chapterRefs = useRef<Map<string, HTMLElement>>(new Map());
 

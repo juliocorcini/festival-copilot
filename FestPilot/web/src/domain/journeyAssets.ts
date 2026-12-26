@@ -133,35 +133,49 @@ export const CONTEXTUAL_ASSETS: Record<string, ContextualAsset> = {
     informative: true,
   },
 
-  // ── Chapter 7: São Paulo ──────────────────────────────────────
+  // ── Chapter 3: São Paulo (now CH-3, before stay) ──────────────
   "sao-paulo": {
     file: "sp-culture.webp",
-    altPt: "São Paulo — cultura e arte urbana",
-    altEn: "São Paulo — urban culture and art",
+    altPt: "São Paulo — Pinacoteca e Parque da Luz",
+    altEn: "São Paulo — Pinacoteca and Luz Park",
     informative: true,
   },
   "food": {
     file: "sp-food.webp",
-    altPt: "Gastronomia paulistana",
-    altEn: "São Paulo gastronomy",
+    altPt: "Mercadão de São Paulo — gastronomia",
+    altEn: "São Paulo Municipal Market — gastronomy",
     informative: true,
   },
   // "dining" omitted — consecutive with food, same asset would repeat
   "shopping": {
-    file: "sp-culture.webp",
-    altPt: "",
-    altEn: "",
-    informative: false,
+    file: "sp-faria-lima.webp",
+    altPt: "Faria Lima — região comercial moderna de São Paulo",
+    altEn: "Faria Lima — São Paulo modern commercial district",
+    informative: true,
   },
 
-  // ── Chapter 8: Beyond ─────────────────────────────────────────
+  // ── Chapter 6: Festival (now includes preparty/day-one/day-two) ──
   "preparty": {
     file: "sp-nightlife.webp",
     altPt: "Vida noturna em São Paulo",
     altEn: "São Paulo nightlife",
     informative: true,
   },
-  // "clubs" omitted — consecutive with preparty, same asset would repeat
+  // "day-one"/"day-two" — no contextual image, they use guide content
+
+  // ── Chapter 8: Explore ─────────────────────────────────────────
+  "clubs": {
+    file: "sp-nightlife.webp",
+    altPt: "",
+    altEn: "",
+    informative: false,
+  },
+  "laroc": {
+    file: "valinhos-laroc.webp",
+    altPt: "Laroc Club em Valinhos",
+    altEn: "Laroc Club in Valinhos",
+    informative: true,
+  },
   "rio": {
     file: "rio-scenic.webp",
     altPt: "Rio de Janeiro — paisagem icônica",
