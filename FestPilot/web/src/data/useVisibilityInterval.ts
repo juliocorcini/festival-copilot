@@ -5,6 +5,9 @@
  * When the tab becomes visible again, the callback fires immediately
  * (catch-up) and the interval restarts.
  *
+ * On enable (enabled transitions to true while tab is visible), the callback
+ * fires immediately — data is not stale for the first interval window.
+ *
  * Drop-in replacement for the pattern:
  *   useEffect(() => { const id = setInterval(fn, ms); return () => clearInterval(id); }, [deps])
  */
@@ -46,7 +49,10 @@ export function useVisibilityInterval(
 
     document.addEventListener("visibilitychange", onVisibility);
 
+    // On enable while visible: fire callback immediately AND start interval.
+    // Previously only start() was called — first tick after 15–60s, stale data.
     if (document.visibilityState === "visible") {
+      callbackRef.current();
       start();
     }
 
