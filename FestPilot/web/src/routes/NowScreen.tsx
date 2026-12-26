@@ -33,6 +33,7 @@ import { useSquadNextUp } from "../data/squadPlan";
 import type { GroupDto } from "../data/types";
 import { SafetyBannerLive, SquadNextUpCard, WhereEveryoneCard, SquadAgendaCard } from "./squad/squadHomeCards";
 import { TripCard } from "../components/TripCard";
+import { SavedArticlesSection } from "../components/SavedArticlesSection";
 import { useActiveEdition } from "../data/companionStore";
 
 const ms = (iso: string | null): number => (iso ? Date.parse(iso) : NaN);
@@ -210,6 +211,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
           {topSlot}
           {guideSlug && <GuideEntryCard slug={guideSlug} />}
           {activeEditionKey && <TripCard editionKey={activeEditionKey} />}
+          {guideSlug && <SavedArticlesSection editionSlug={guideSlug} />}
           <NowEmpty
             favCount={favorites.count}
             hasTimetable={lineup.hasTimetable}
@@ -236,6 +238,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
         {topSlot}
         {guideSlug && <GuideEntryCard slug={guideSlug} />}
         {activeEditionKey && <TripCard editionKey={activeEditionKey} />}
+        {guideSlug && <SavedArticlesSection editionSlug={guideSlug} />}
         <NowHero
           vm={vm}
           tz={tz}
