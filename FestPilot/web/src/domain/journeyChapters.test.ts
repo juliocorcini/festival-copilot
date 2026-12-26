@@ -130,6 +130,13 @@ describe("journeyChapters", () => {
     expect(chapterForSlug("sp-pinacoteca-luz")?.id).toBe("saopaulo");
   });
 
+  it("places all seven wave-two FAQs explicitly in their intended journey chapters", () => {
+    for (const slug of ["ticket-checkout", "no1-ticket", "festival-mobile-signal", "itu-rain", "ticket-waiting-list", "festival-entry-id"]) {
+      expect(chapterForSlug(slug)?.id).toBe("prep");
+    }
+    expect(chapterForSlug("vcp-to-sao-paulo")?.id).toBe("travel");
+  });
+
   it("SAFETY_SLUGS are all assigned to chapters", () => {
     for (const s of SAFETY_SLUGS) {
       expect(ASSIGNED_SLUGS.has(s)).toBe(true);

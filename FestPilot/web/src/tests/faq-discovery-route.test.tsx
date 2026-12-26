@@ -5,7 +5,7 @@ import { GuideScreen } from "../routes/guide/GuideScreen";
 import type { GuideArticle, GuideCatalog } from "../domain/guide";
 import { buildSearchIndex, searchGuide } from "../domain/guideSearch";
 
-const edition="faq-fixture-edition";
+const edition="tomorrowland-brasil-2027";
 function a(slug:string, overrides:Partial<GuideArticle>={}):GuideArticle {
   return {slug,categoryId:"around-s-o-paulo",title:{en:slug,pt:slug},summary:{en:"",pt:""},keywords:"",related:null,next:null,actionId:"check",sourcePage:0,aliases:[],blocks:[],callout:null,pageContent:null,sourceIds:[],...overrides};
 }
@@ -42,7 +42,10 @@ describe("FAQ discovery route integration",()=>{
     expect(link.getAttribute("href")).toBe(`/f/${edition}/guide/sp-historic-centre-safety`);
     fireEvent.click(link);
     expect(screen.getByTestId("guide-article-detail")).toBeTruthy();
-    expect(screen.getByText("Confira o trajeto antes de caminhar, evite distração")).toBeTruthy();
+    expect(screen.getByTestId("reviewed-faq-blocks").getAttribute("data-layout")).toBe("checklist");
+    expect(screen.getAllByText("Confira o trajeto antes de caminhar, evite distração")).toHaveLength(1);
+    expect(screen.getByTestId("guide-save")).toBeTruthy();
+    expect(screen.getByTestId("guide-share")).toBeTruthy();
     expect(screen.getByTestId("guide-source-source01").getAttribute("href")).toBe("https://example.com/source");
   });
   it("opens direct child route without onboarding and shows reversible parent/child links",()=>{

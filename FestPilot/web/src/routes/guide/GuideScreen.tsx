@@ -24,6 +24,7 @@ import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../do
 import { relatedArticleLinks } from "../../domain/guideDiscovery";
 import type { SearchResult } from "../../domain/guideSearch";
 import { TemplateRenderer } from "./visuals/TemplateRenderer";
+import { ReviewedFaqBlocks, reviewedFaqLayout } from "./visuals/ReviewedFaqBlocks";
 import type { TemplateType } from "../../domain/guideTemplates";
 import { useEditionProgress } from "../../data/companionStore";
 import { useGuideFocusRestore } from "./useGuideFocusRestore";
@@ -653,6 +654,8 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
   // Real article from catalog
   if (article) {
     const sources = catalog?.sources ?? {};
+    // Existing authored templates always win; fallback visuals style the live body once.
+    const reviewedLayout = reviewedFaqLayout(slug, article);
     const nextArticle = article.next ? articleBySlug(article.next) : undefined;
     const relatedArticles = relatedArticleLinks(catalog, slug, articleSlug, !isPreview);
 
@@ -780,6 +783,8 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
           {article.blocks.length > 0 && (
             ((isLegacyVisualEdition(slug) && VISUAL_SLUGS.has(articleSlug)) || (article.templateType && article.templatePayload)) ? (
               <CollapsibleBlocks blocks={article.blocks} lang={lang} />
+            ) : reviewedLayout ? (
+              <ReviewedFaqBlocks blocks={article.blocks} lang={lang} layout={reviewedLayout} />
             ) : (
               article.blocks.map((block, i) => (
                 <div key={i} style={{ marginBottom: 16 }}>
