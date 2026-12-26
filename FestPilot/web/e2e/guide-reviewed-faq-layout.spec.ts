@@ -70,7 +70,14 @@ for(const lang of ["en","pt"] as const) for(const width of [320,390]){
     await map.scrollIntoViewIfNeeded();
     await expect(map.locator("svg")).toBeVisible();
     await expect(map.getByTestId("regional-land")).toHaveCount(1);
-    await expect(map.getByTestId("regional-urban-areas")).toHaveCount(1);
+    const terrain = map.getByTestId("regional-landcover");
+    await expect(terrain).toHaveAttribute("href",/^data:image\/png;base64,/);
+    const terrainSize = await terrain.evaluate(async el => {
+      const img = new Image(); img.src = el.getAttribute("href")!; await img.decode();
+      return [img.naturalWidth,img.naturalHeight];
+    });
+    expect(terrainSize).toEqual([320,320]);
+    await expect(map.getByTestId("regional-landcover-legend")).toContainText(lang==="pt"?"Cobertura do solo (2021)":"Land cover (2021)");
     const names=await map.locator("dd").allTextContents();
     if(lang==="pt") expect(names).toEqual(["Aeroporto Internacional de São Paulo–Guarulhos","Aeroporto de São Paulo–Congonhas","Aeroporto Internacional de Viracopos (Campinas)"]);
     else expect(names).toEqual(["São Paulo–Guarulhos International Airport","São Paulo–Congonhas Airport","Viracopos International Airport (Campinas)"]);
@@ -90,6 +97,10 @@ for(const lang of ["en","pt"] as const) for(const width of [320,390]){
     expect(layout.overlaps).toEqual([]);
     await map.locator("svg").screenshot({path:test.info().outputPath("regional-map.png")});
     await map.locator("figcaption").screenshot({path:test.info().outputPath("regional-map-legend.png")});
+    // The inline terrain remains decodable with browser networking disabled.
+    await context.setOffline(true);
+    expect(await terrain.evaluate(async el => {const img=new Image();img.src=el.getAttribute("href")!;await img.decode();return img.naturalWidth;})).toBe(320);
+    await context.setOffline(false);
     // Same unrelated slug in a different edition never receives the BR-specific asset or layout.
     await page.goto(`/f/${OTHER}/guide/ilhabela-ferry`);
     await expect(page.getByTestId("guide-article-detail")).toBeVisible();
