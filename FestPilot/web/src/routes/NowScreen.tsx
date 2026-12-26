@@ -205,7 +205,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
   if (!vm) {
     return (
       <>
-        <AppHeader eyebrow={<EditionSwitcher festivalName={festivalName} onSwitch={reload} />} title={t("now.title")} />
+        <AppHeader eyebrow={<EditionSwitcher festivalName={festivalName} />} title={t("now.title")} />
         <PullToRefresh onRefresh={reload} />
         <div className="screen">
           {topSlot}
@@ -232,7 +232,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
 
   return (
     <>
-      <AppHeader eyebrow={<EditionSwitcher festivalName={festivalName} suffix={daySuffix} onSwitch={reload} />} title={t("now.title")} />
+      <AppHeader eyebrow={<EditionSwitcher festivalName={festivalName} suffix={daySuffix} />} title={t("now.title")} />
       <PullToRefresh onRefresh={reload} />
       <div className="screen">
         {topSlot}

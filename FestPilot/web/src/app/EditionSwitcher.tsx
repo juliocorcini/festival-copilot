@@ -17,14 +17,13 @@ import { useNavigate } from "react-router-dom";
 import { useT } from "../i18n";
 import type { FestivalDto } from "../data/types";
 import { api } from "../data/api";
-import { resolvePersistedFestivalId } from "../data/lineupCache";
+import { useResolvedFestivalId } from "../data/useLineup";
+import { onboardingPath } from "./onboardingRedirect";
 import {
   loadCompanionStore,
-  saveCompanionStore,
-  switchEdition,
-  useActiveEdition,
+  selectFestival,
+  isEditionConfigured,
 } from "../data/companionStore";
-import { useOnboarding } from "../data/localStore";
 import { FitText } from "./FitText";
 
 interface EditionSwitcherProps {
@@ -32,20 +31,16 @@ interface EditionSwitcherProps {
   festivalName: string;
   /** Optional suffix after the name (e.g. " · Friday"). */
   suffix?: string;
-  /** Called after a successful same-session switch (re-fetch lineup etc). */
-  onSwitch?: () => void;
 }
 
 /**
  * Compact edition-switch trigger + bottom sheet.
  * When only one festival exists, renders as plain text (no chevron, no sheet).
  */
-export function EditionSwitcher({ festivalName, suffix, onSwitch }: EditionSwitcherProps): JSX.Element {
+export function EditionSwitcher({ festivalName, suffix }: EditionSwitcherProps): JSX.Element {
   const t = useT();
   const navigate = useNavigate();
-  const { switchTo } = useActiveEdition();
-  const { save: saveOnboarding } = useOnboarding();
-  const currentFestivalId = resolvePersistedFestivalId();
+  const currentFestivalId = useResolvedFestivalId();
 
   const [open, setOpen] = useState(false);
   const [festivals, setFestivals] = useState<FestivalDto[] | null>(null);
@@ -94,58 +89,17 @@ export function EditionSwitcher({ festivalName, suffix, onSwitch }: EditionSwitc
   const handleSwitch = useCallback(async (target: FestivalDto) => {
     if (target.id === currentFestivalId || switching) return;
 
-    // Check if the target edition is already configured (has companion data).
-    const store = loadCompanionStore();
-    const hasProgress = !!store.byEdition[target.id];
-
-    if (hasProgress) {
-      // Configured edition → direct switch.
-      setSwitching(true);
-      const nextStore = switchEdition(store, target.id);
-      const saved = saveCompanionStore(nextStore);
-      if (!saved) { setSwitching(false); return; }
-
-      // Sync V1 onboarding to point to the new festival.
-      const existing = store.byEdition[target.id];
-      if (existing?.choices) {
-        saveOnboarding(existing.choices);
-      } else {
-        saveOnboarding({
-          festivalId: target.id,
-          weekendIds: [],
-          dayKeys: [],
-          completed: true,
-        });
-      }
-
-      // Update slug for guide routes.
-      if (target.slug) {
-        try { localStorage.setItem("fp.festival.slug", target.slug); } catch { /* storage disabled */ }
-      }
-
-      switchTo(target.id);
-      setSwitching(false);
-      setOpen(false);
-      onSwitch?.();
-    } else {
-      // Unconfigured edition → navigate to onboarding with festival pre-selected.
-      setOpen(false);
-
-      // Save the target festival ID so onboarding picks it up.
-      saveOnboarding({
-        festivalId: target.id,
-        weekendIds: [],
-        dayKeys: [],
-        completed: false,
-      });
-
-      if (target.slug) {
-        try { localStorage.setItem("fp.festival.slug", target.slug); } catch { /* storage disabled */ }
-      }
-
-      navigate("/onboarding/start");
+    setSwitching(true);
+    const selection = selectFestival(target.id, target.slug);
+    setSwitching(false);
+    if (!selection) return;
+    setOpen(false);
+    if (!selection.configured) {
+      navigate(onboardingPath("start", target.id));
     }
-  }, [currentFestivalId, switching, switchTo, saveOnboarding, navigate, onSwitch]);
+    // Configured editions remain on the current screen. The reactive lineup hook
+    // switches cache keys and AppLayout resets edition-specific UI immediately.
+  }, [currentFestivalId, switching, navigate]);
 
   // If we don't know the festival count yet, render as plain text with a chevron
   // (the chevron signals interactivity; on first tap it fetches and shows the sheet).
@@ -195,7 +149,7 @@ export function EditionSwitcher({ festivalName, suffix, onSwitch }: EditionSwitc
                 {festivals.map((f) => {
                   const isCurrent = f.id === currentFestivalId;
                   const store = loadCompanionStore();
-                  const isConfigured = !!store.byEdition[f.id];
+                  const isConfigured = isEditionConfigured(store, f.id);
                   return (
                     <li key={f.id} role="option" aria-selected={isCurrent}>
                       <button

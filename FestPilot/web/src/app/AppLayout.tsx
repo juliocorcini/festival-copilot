@@ -15,7 +15,7 @@ import { useActiveEdition } from "../data/companionStore";
 export function AppLayout(): JSX.Element {
   // Load companion store (Step 02): triggers V1 → companion migration on first post-onboarding
   // mount. The active edition key is set here and available to any child component.
-  useActiveEdition();
+  const { activeEditionKey } = useActiveEdition();
 
   // Pin favorites' photos offline (IMG-5): mounted here so it spans every primary tab. Reuses the
   // domain `imageByActKey` map (actKey → photo) — no new lineup math.
@@ -43,8 +43,8 @@ export function AppLayout(): JSX.Element {
   // (ART-6). The sheet renders as a direct child of `.app`, overlaying the bottom nav (z-index 50).
   return (
     <div className="app">
-      <ArtistSheetProvider lineup={lineup}>
-        <main className="scr route-fade" id="main" tabIndex={-1} key={pathname}>
+      <ArtistSheetProvider key={activeEditionKey ?? "none"} lineup={lineup}>
+        <main className="scr route-fade" id="main" tabIndex={-1} key={`${activeEditionKey ?? "none"}:${pathname}`}>
           <ErrorBoundary>
             <Suspense fallback={<RouteFallback />}>
               <Outlet />

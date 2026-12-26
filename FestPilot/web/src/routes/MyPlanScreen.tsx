@@ -173,7 +173,7 @@ export function MyPlanScreen(): JSX.Element {
   if (status === "error" || !lineup) {
     return (
       <>
-        <AppHeader eyebrow={<EditionSwitcher festivalName={t("plan.yourDay")} onSwitch={reload} />} title={t("plan.title")} />
+        <AppHeader eyebrow={<EditionSwitcher festivalName={t("plan.yourDay")} />} title={t("plan.title")} />
         <ErrorState message={error ?? t("plan.loadError")} onRetry={reload} />
       </>
     );
@@ -372,7 +372,7 @@ export function MyPlanScreen(): JSX.Element {
   return (
     <>
       <AppHeader
-        eyebrow={<EditionSwitcher festivalName={lineup.festival.name} suffix={` · ${t("plan.title")}`} onSwitch={reload} />}
+        eyebrow={<EditionSwitcher festivalName={lineup.festival.name} suffix={` · ${t("plan.title")}`} />}
         title={title}
         right={
           hasPlan ? (

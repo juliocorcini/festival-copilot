@@ -9,13 +9,13 @@
  * filters, grid, swipe, undo, baseline, pular vs concluir (DEC-026/028/048).
  */
 import { useCallback, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import type { PerformanceDto } from "../../data/types";
-import { useFavorites, useOnboarding } from "../../data/localStore";
-import { useLineup } from "../../data/useLineup";
+import { loadStore, useFavorites, useOnboarding } from "../../data/localStore";
+import { useLineup, useResolvedFestivalId } from "../../data/useLineup";
 import { cardDragStyle, swipeRelease, type SwipeOutcome } from "../../domain/swipe";
 import { haptic } from "../../lib/haptics";
-import { safeNext, withAutoJoin } from "../../app/onboardingRedirect";
+import { onboardingPath, safeNext, withAutoJoin } from "../../app/onboardingRedirect";
 import { ArtistPhoto } from "../../ui/ArtistPhoto";
 import { PHOTO_WIDTH } from "../../lib/photo";
 import { usePhotoPrefetch } from "../../lib/usePhotoPrefetch";
@@ -27,37 +27,46 @@ import { daysForWeekends, weekendDates, type DayInfo } from "../../lib/festival"
 import { stageColor } from "../../lib/format";
 import { ErrorState, LoadingState } from "../../ui/states";
 import { useT } from "../../i18n";
-import { resolvePersistedFestivalId } from "../../data/lineupCache";
 import { useEditionProgress } from "../../data/companionStore";
 
 const TOTAL_STEPS = 3; // weekend, days, pick (no festival step here)
 
 export function MusicFlowScreen(): JSX.Element {
+  const festivalId = useResolvedFestivalId();
+  const [params] = useSearchParams();
+  if (!festivalId) return <Navigate to="/onboarding" replace />;
+  if (params.get("edition") && params.get("edition") !== festivalId) {
+    return <Navigate to={onboardingPath("music", festivalId, params.get("next"))} replace />;
+  }
+  return <EditionMusicFlow key={festivalId} festivalId={festivalId} />;
+}
+
+function EditionMusicFlow({ festivalId }: { festivalId: string }): JSX.Element {
   const t = useT();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { save: saveOnboarding } = useOnboarding();
 
-  const festivalId = resolvePersistedFestivalId();
   const { status, lineup, error, reload } = useLineup(festivalId);
   const favorites = useFavorites(festivalId ?? undefined);
-  const { setMusic } = useEditionProgress(festivalId);
+  const { setMusic, setChoices } = useEditionProgress(festivalId);
 
   // P2: "Discover more artists" mode — skip weekend/day steps, show only unfavorited acts.
   const isDiscover = searchParams.get("discover") === "1";
 
   const [step, setStep] = useState(isDiscover ? 3 : 1); // 1=weekend, 2=days, 3=pick
-  const [weekendChoice, setWeekendChoice] = useState<string | "both" | null>(null);
-  const [selectedDays, setSelectedDays] = useState<Set<string> | null>(null);
+  const [weekendChoice, setWeekendChoice] = useState<string | "both" | null>(() => {
+    const saved = loadStore().onboarding;
+    if (saved?.festivalId !== festivalId || !saved.weekendIds.length) return null;
+    return saved.weekendIds.length > 1 ? "both" : saved.weekendIds[0]!;
+  });
+  const [selectedDays, setSelectedDays] = useState<Set<string> | null>(() => {
+    const saved = loadStore().onboarding;
+    return saved?.festivalId === festivalId && saved.dayKeys.length ? new Set(saved.dayKeys) : null;
+  });
   const [swipeIndex, setSwipeIndex] = useState(0);
   const [swipeHistory, setSwipeHistory] = useState<{ index: number; favoritedActKey: string | null }[]>([]);
   const [pickMode, setPickMode] = useState<"swipe" | "grid">("swipe");
-
-  // If no festival, redirect to selection.
-  if (!festivalId) {
-    navigate("/onboarding", { replace: true });
-    return <></>;
-  }
 
   const weekends = lineup?.weekends ?? [];
   const effectiveWeekend = weekendChoice ?? weekends[0]?.id ?? null;
@@ -119,7 +128,6 @@ export function MusicFlowScreen(): JSX.Element {
   // safeNext rejects stale root "/" — only real deep links propagate.
   const rawNext = searchParams.get("next");
   const deepLink = safeNext(rawNext);
-  const nextSuffix = deepLink ? `?next=${encodeURIComponent(rawNext!)}` : "";
 
   const finish = (): void => {
     if (isDiscover) {
@@ -128,19 +136,21 @@ export function MusicFlowScreen(): JSX.Element {
       return;
     }
     const seenActKeys = uniqueActs(lineup.performances).map((a) => a.actKey);
-    saveOnboarding({
-      festivalId: lineup.festival.id,
+    const choices = {
+      festivalId,
       weekendIds,
       dayKeys: [...activeDayKeys],
       completed: true,
       seenActKeys,
-    });
+    };
+    saveOnboarding(choices);
+    setChoices(choices);
     setMusic("completed");
     // Resume the deep link if one exists; otherwise go to home (plan view).
     navigate(deepLink ? withAutoJoin(deepLink) : "/", { replace: true });
   };
 
-  const next = (): void => setStep((s) => Math.min(s + 1, TOTAL_STEPS));
+  const next = (): void => setStep((s) => Math.min(s + 1, weekends.length <= 1 ? TOTAL_STEPS - 1 : TOTAL_STEPS));
   const back = (): void => {
     if (isDiscover) {
       // P2: back from discover → return to lineup.
@@ -149,7 +159,7 @@ export function MusicFlowScreen(): JSX.Element {
     }
     if (step === 1) {
       // Back from weekend step → go back to intent screen, preserving any deep link.
-      navigate(`/onboarding/start${nextSuffix}`, { replace: true });
+      navigate(onboardingPath("start", festivalId, rawNext), { replace: true });
       return;
     }
     setStep((s) => Math.max(s - 1, 1));
@@ -213,8 +223,10 @@ export function MusicFlowScreen(): JSX.Element {
 
   // For single-weekend editions, skip the weekend step (LEIA: "dispensar escolha redundante").
   const skipWeekend = weekends.length <= 1;
-  const adjustedStep = skipWeekend ? step + 1 : step;
-  const adjustedTotal = skipWeekend ? TOTAL_STEPS - 1 : TOTAL_STEPS;
+  const adjustedTotal = isDiscover ? 1 : skipWeekend ? TOTAL_STEPS - 1 : TOTAL_STEPS;
+  const adjustedStep = isDiscover ? 1 : step;
+  const showDays = !isDiscover && step === (skipWeekend ? 1 : 2);
+  const showPick = isDiscover || step === (skipWeekend ? 2 : 3);
 
   return (
     <div className="ob">
@@ -224,15 +236,15 @@ export function MusicFlowScreen(): JSX.Element {
         </button>
         <div className="ob-dots">
           {Array.from({ length: adjustedTotal }, (_, i) => (
-            <span key={i} className={`sd${i + 1 === (skipWeekend ? step : step) ? " on" : ""}`} />
+            <span key={i} className={`sd${i + 1 === adjustedStep ? " on" : ""}`} />
           ))}
         </div>
         <button className="ob-skip" onClick={finish}>
-          {adjustedStep === TOTAL_STEPS ? t("ob.done") : t("ob.skip")}
+          {showPick ? t("ob.done") : t("ob.skip")}
         </button>
       </div>
 
-      {!skipWeekend && step === 1 && (
+      {!isDiscover && !skipWeekend && step === 1 && (
         <StepWeekend
           t={t}
           weekends={weekends}
@@ -241,10 +253,10 @@ export function MusicFlowScreen(): JSX.Element {
           onNext={next}
         />
       )}
-      {((skipWeekend && step === 1) || step === 2) && (
+      {showDays && (
         <StepDays t={t} days={days} isSelected={(k) => activeDayKeys.has(k)} onToggle={toggleDay} onNext={next} />
       )}
-      {((skipWeekend && step === 2) || step === 3) &&
+      {showPick &&
         (pickMode === "grid" ? (
           <StepGrid
             t={t}

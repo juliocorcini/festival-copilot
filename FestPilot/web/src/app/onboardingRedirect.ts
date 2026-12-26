@@ -10,6 +10,12 @@
  * stale "where were you going?" defaults, not real deep links. A genuine deep link has at
  * least one path segment after the leading slash (e.g. /j/TOKEN, /squad/join/xyz, /f/.../guide).
  */
+export function onboardingPath(step: "start" | "music", festivalId: string, next?: string | null): string {
+  const params = new URLSearchParams({ edition: festivalId });
+  if (safeNext(next ?? null)) params.set("next", next!);
+  return `/onboarding/${step}?${params}`;
+}
+
 export function safeNext(raw: string | null): string | null {
   if (!raw) return null;
   if (!raw.startsWith("/") || raw.startsWith("//")) return null;

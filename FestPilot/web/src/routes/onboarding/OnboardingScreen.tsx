@@ -16,21 +16,18 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { FestivalDto } from "../../data/types";
 import { api } from "../../data/api";
-import { useOnboarding } from "../../data/localStore";
 import {
-  loadCompanionStore,
-  saveCompanionStore,
-  switchEdition,
+  selectFestival,
   useActiveEdition,
 } from "../../data/companionStore";
 import { ErrorState, LoadingState } from "../../ui/states";
 import { useT } from "../../i18n";
+import { onboardingPath } from "../../app/onboardingRedirect";
 
 export function OnboardingScreen(): JSX.Element {
   const t = useT();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { save: saveOnboarding } = useOnboarding();
   const { activeEditionKey } = useActiveEdition();
 
   const [festivals, setFestivals] = useState<FestivalDto[]>([]);
@@ -65,30 +62,12 @@ export function OnboardingScreen(): JSX.Element {
   const proceed = (): void => {
     if (!selectedId) return;
 
-    // Save the festival selection in companion store + V1 onboarding (minimal — just festivalId).
-    const store = loadCompanionStore();
-    const nextStore = switchEdition(store, selectedId);
-    saveCompanionStore(nextStore);
-
-    // Persist the slug for immediate guide navigation (before lineup API loads).
     const selectedFestival = festivals.find((f) => f.id === selectedId);
-    if (selectedFestival?.slug) {
-      try { localStorage.setItem("fp.festival.slug", selectedFestival.slug); } catch { /* storage disabled */ }
-    }
-
-    // Set a minimal V1 onboarding so RequireOnboarding knows a festival was chosen.
-    // completed=false signals we still need the intent step.
-    saveOnboarding({
-      festivalId: selectedId,
-      weekendIds: [],
-      dayKeys: [],
-      completed: false,
-    });
-
-    // Carry forward any deep link (e.g. /j/:token).
+    if (!selectedFestival) return;
+    const selection = selectFestival(selectedFestival.id, selectedFestival.slug);
+    if (!selection) return;
     const nextParam = searchParams.get("next");
-    const suffix = nextParam ? `?next=${encodeURIComponent(nextParam)}` : "";
-    navigate(`/onboarding/start${suffix}`, { replace: true });
+    navigate(onboardingPath("start", selectedFestival.id, nextParam), { replace: true });
   };
 
   if (festivals.length === 0 && !discoveryError) return <div className="ob"><LoadingState /></div>;

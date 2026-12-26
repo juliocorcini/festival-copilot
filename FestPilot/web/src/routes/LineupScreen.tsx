@@ -25,6 +25,7 @@ import { toast } from "../lib/toast";
 import { usePinch } from "../lib/usePinch";
 import { useArtistSheet } from "../ui/useArtistSheet";
 import { EditionSwitcher } from "../app/EditionSwitcher";
+import { onboardingPath } from "../app/onboardingRedirect";
 
 // LU-2: grid density (2/3/4 columns) persists locally (DEC-041), self-contained to this screen.
 type Cols = 2 | 3 | 4;
@@ -257,7 +258,7 @@ export function LineupScreen(): JSX.Element {
       <PullToRefresh onRefresh={reload} />
       <header className="lu-top">
         <div className="shell-eyebrow">
-          <EditionSwitcher festivalName={lineup.festival.name} suffix={` ${t("lineup.view")}`} onSwitch={reload} />
+          <EditionSwitcher festivalName={lineup.festival.name} suffix={` ${t("lineup.view")}`} />
         </div>
       </header>
       {dataState === "lineup_only" && (
@@ -334,7 +335,7 @@ export function LineupScreen(): JSX.Element {
             fontSize: 13,
             maxWidth: "100%",
           }}
-          onClick={() => navigate("/onboarding/music?discover=1")}
+          onClick={() => navigate(`${onboardingPath("music", lineup.festival.id)}&discover=1`)}
           data-testid="discover-more-artists"
         >
           <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
