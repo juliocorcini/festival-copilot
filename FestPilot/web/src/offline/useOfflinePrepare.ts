@@ -249,11 +249,11 @@ function isAllowedRasterUrl(url: string): boolean {
   if (url.startsWith("/") && !url.startsWith("//")) return true;
   // Absolute URLs: only allow known hosts (HTTPS only)
   try {
-    const parsed = new URL(url, globalThis.location?.origin ?? "https://localhost");
+    const parsed = new URL(url, globalThis.location?.origin ?? "https://app.festpilot.com");
     if (parsed.protocol !== "https:") return false;
     const host = parsed.hostname.toLowerCase();
     if (ALLOWED_ASSET_HOSTS.has(host)) return true;
-    // Same origin (covers localhost in dev, festpilot.pages.dev in prod)
+    // Same origin (covers dev and festpilot.pages.dev in prod)
     if (typeof globalThis.location !== "undefined" && parsed.origin === globalThis.location.origin) return true;
     return false;
   } catch {
