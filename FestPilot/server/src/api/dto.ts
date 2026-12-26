@@ -292,6 +292,7 @@ export interface PrecisePresenceDto {
   accuracyMeters: number | null;
   /** Server-hard auto-off for the precise window (TTL). */
   expiresAtUtc: string;
+  fixExpiresAtUtc: string;
   updatedAtUtc: string;
   ageSeconds: number;
 }

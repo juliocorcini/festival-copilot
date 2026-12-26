@@ -284,3 +284,38 @@ describe("mapBaseUrl — real function import, no copy", () => {
     );
   });
 });
+
+describe("edition isolation and honest raster state", () => {
+  it("unmounts old map immediately when switching edition, even if next response is pending", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(beMapDto) }).mockImplementationOnce(() => new Promise(() => {})));
+    const { MapView } = await import("./MapView");
+    const { rerender } = render(<MemoryRouter><MapView festivalId={BE_FESTIVAL_ID} /></MemoryRouter>);
+    await screen.findByRole("button", { name: /^MAINSTAGE/ });
+    rerender(<MemoryRouter><MapView festivalId={BR_FESTIVAL_ID} /></MemoryRouter>);
+    expect(screen.queryByText("De Schorre")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^MAINSTAGE/ })).toBeNull();
+  });
+  it("rejects an API map for a different edition", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(beMapDto) }));
+    const { MapView } = await import("./MapView");
+    render(<MemoryRouter><MapView festivalId={BR_FESTIVAL_ID} /></MemoryRouter>);
+    await screen.findByTestId("map-error");
+    expect(screen.queryByText("De Schorre")).toBeNull();
+  });
+  it("does not pretend that an undecodable raster loaded successfully", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(beMapDto) }));
+    const { MapView } = await import("./MapView");
+    render(<MemoryRouter><MapView festivalId={BE_FESTIVAL_ID} /></MemoryRouter>);
+    const img = await screen.findByRole("img", { name: "De Schorre map" });
+    fireEvent.error(img);
+    expect(screen.getByTestId("map-error")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "De Schorre map" })).toBeNull();
+  });
+  it("shows an unavailable state when both raster URLs are empty", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({...beMapDto,baseDayUrl:"",baseNightUrl:""}) }));
+    const { MapView } = await import("./MapView");
+    render(<MemoryRouter><MapView festivalId={BE_FESTIVAL_ID} /></MemoryRouter>);
+    await screen.findByTestId("map-unavailable");
+    expect(screen.queryByRole("img", { name: "De Schorre map" })).toBeNull();
+  });
+});

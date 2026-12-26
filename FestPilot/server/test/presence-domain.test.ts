@@ -105,6 +105,7 @@ describe("precisePinOf (DEC-099 — the exact-pin privacy/safety gate)", () => {
     expect(pin!.lng).toBe(4.00571);
     expect(pin!.accuracyMeters).toBe(12);
     expect(pin!.expiresAtUtc).toBe("2026-07-18T21:00:00Z");
+    expect(pin!.fixExpiresAtUtc).toBe("2026-07-18T20:44:00Z");
     expect(pin!.ageSeconds).toBe(60);
   });
 

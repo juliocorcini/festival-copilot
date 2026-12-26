@@ -18,7 +18,7 @@ import { useDeviceLocation } from "./useDeviceLocation";
 import { poiMeta } from "./poiMeta";
 import { useMyGroups } from "../data/groups";
 import { useGroupPresence } from "../data/presence";
-import { useLineupLegacy as useLineup } from "../data/useLineup";
+import { useLineup } from "../data/useLineup";
 import { usePois } from "../data/usePois";
 import type { PoiDto, PoiType } from "../data/types";
 import { imageByActKey, toPlannableSets } from "../domain/lineup";
@@ -91,6 +91,12 @@ function useMeasuredInsets(top: HTMLElement | null, bottom: HTMLElement | null):
 }
 
 export function MapView({ festivalId }: Props): JSX.Element {
+  // A new edition owns a new map session, so previously loaded art, selection,
+  // pan/zoom and POIs cannot render even one frame on the new edition.
+  return <EditionMapView key={festivalId ?? "no-edition"} festivalId={festivalId} />;
+}
+
+function EditionMapView({ festivalId }: Props): JSX.Element {
   const navigate = useNavigate();
   const tr = useT();
   const [t, setT] = useState<MapTransform | null>(null);
@@ -101,7 +107,7 @@ export function MapView({ festivalId }: Props): JSX.Element {
   const [retryKey, setRetryKey] = useState(0);
   const [outsideDismissed, setOutsideDismissed] = useState(() => sessionStorage.getItem("map-outside-dismissed") === "1");
   const { mode, setMode, palette } = useAppearance();
-  const { lineup } = useLineup();
+  const { lineup } = useLineup(festivalId);
   const poiLabel = (type: PoiType): string => tr(POI_LABEL_KEY[type]);
   const modeLabel = (m: "auto" | "day" | "night"): string =>
     m === "auto" ? tr("appearance.auto") : m === "day" ? tr("appearance.day") : tr("appearance.night");
@@ -109,7 +115,7 @@ export function MapView({ festivalId }: Props): JSX.Element {
   // Real coarse presence (DEC-058): the active squad's roster — never invented friends. The map tab
   // isn't squad-scoped, so V1 follows the first squad (R9 adds a switcher); no squad ⇒ honest empty.
   const { groups } = useMyGroups();
-  const activeGroup = groups[0] ?? null;
+  const activeGroup = festivalId ? groups.find((g) => g.festivalId === festivalId) ?? null : null;
   const { presence } = useGroupPresence(activeGroup?.id);
   const roster = useMemo(() => sortRoster(presence?.members ?? []), [presence]);
   // Display-only device fix for the "you are here" dot + the out-of-venue decision (DEC-051).
@@ -146,6 +152,7 @@ export function MapView({ festivalId }: Props): JSX.Element {
       })
       .then((dto) => {
         if (!dto || ac.signal.aborted) return;
+        if (dto.festivalId !== festivalId || !dto.transform) throw new Error("invalid map edition");
         const mapT: MapTransform = dto.transform;
         setT(mapT);
         setBaseNightUrl(dto.baseNightUrl ?? "");
@@ -231,7 +238,7 @@ export function MapView({ festivalId }: Props): JSX.Element {
 
   // Amenities (DEC-065): toilets/water/food/medical/exits dropped through the same affine as stages.
   // Keyed by the festival ULID like the travel matrix, so onboarded festivals show their POIs too.
-  const pois = usePois(lineup?.festival.id);
+  const pois = usePois(festivalId);
   const poiTypesPresent = useMemo(() => {
     const seen = new Set<PoiType>();
     for (const p of pois) seen.add(p.type);
@@ -335,7 +342,8 @@ export function MapView({ festivalId }: Props): JSX.Element {
   // is a separate vector overlay so stage names/markers stay crisp and tappable at any zoom.
   // Base raster URL comes directly from the DTO (D1 canonical, MAP-STAGE-SOURCES §B.6).
   // Never derived from assetSlug — that slug ≠ the actual filename on Pages.
-  const base = palette === "day" ? baseDayUrl : baseNightUrl;
+  const base = palette === "day" ? (baseDayUrl || baseNightUrl) : (baseNightUrl || baseDayUrl);
+  if (!base) return <div className="map-msg" data-testid="map-unavailable"><strong>{tr("map.unavailable")}</strong><p>{tr("map.unavailableHint")}</p></div>;
   const openProgramme = openStage ? stageProgrammeAt(sets, openStage.name, nowMs) : null;
   const openAtStage = openStage ? setsAtStage(sets, openStage.name) : [];
 
@@ -363,6 +371,7 @@ export function MapView({ festivalId }: Props): JSX.Element {
           }}
         >
           <img
+            key={base}
             className={`base${baseNaturalW > 0 ? " is-loaded" : ""}`}
             src={base}
             width={cw}
@@ -370,7 +379,7 @@ export function MapView({ festivalId }: Props): JSX.Element {
             alt={`${t.venue} map`}
             draggable={false}
             onLoad={(e) => setBaseNaturalW(e.currentTarget.naturalWidth || 1)}
-            onError={() => setBaseNaturalW((w) => w || 1)}
+            onError={() => { setBaseNaturalW(0); setError(tr("map.baseUnavailable")); }}
           />
           <svg className="overlay" viewBox={`0 0 ${cw} ${ch}`} width={cw} height={ch}>
             {stagesWithIcons.map((s) => {

@@ -35,6 +35,10 @@ type ClickMode =
   | { kind: "stage-icon"; name: string };
 
 const newId = (): string => Math.random().toString(36).slice(2, 9);
+function isUsableAffine(a: Affine): boolean {
+  const determinant = a.a * a.e - a.b * a.d;
+  return Object.values(a).every(Number.isFinite) && Number.isFinite(determinant) && determinant !== 0;
+}
 
 /**
  * R11.1c map editor (DEC-064): georeference a base raster (>= 3 control points -> least-squares
@@ -43,6 +47,10 @@ const newId = (): string => Math.random().toString(36).slice(2, 9);
  */
 export function AdminMapEditorScreen(): JSX.Element {
   const { id: festivalId = "" } = useParams();
+  return <FestivalMapEditor key={festivalId} festivalId={festivalId} />;
+}
+
+function FestivalMapEditor({ festivalId }: { festivalId: string }): JSX.Element {
   const [festivalName, setFestivalName] = useState("");
   const [festivalSlug, setFestivalSlug] = useState("");
   const [venue, setVenue] = useState("");
@@ -154,8 +162,8 @@ export function AdminMapEditorScreen(): JSX.Element {
   const validControls = useMemo(
     () => controls.filter((c) =>
       Number.isFinite(c.x) && Number.isFinite(c.y) &&
-      c.lng !== null && c.lng !== 0 &&
-      c.lat !== null && c.lat !== 0 &&
+      c.lng !== null && Number.isFinite(c.lng) &&
+      c.lat !== null && Number.isFinite(c.lat) &&
       Math.abs(c.lng) <= 180 && Math.abs(c.lat) <= 90
     ),
     [controls]
@@ -165,6 +173,7 @@ export function AdminMapEditorScreen(): JSX.Element {
     const src = validControls.map((c) => ({ lng: c.lng!, lat: c.lat! }));
     const dst = validControls.map((c) => ({ x: c.x, y: c.y }));
     const a = fitAffine(src, dst);
+    if (!isUsableAffine(a)) return null;
     return { affine: a, residual: residual(a, src, dst) };
   }, [validControls]);
 
@@ -272,7 +281,8 @@ export function AdminMapEditorScreen(): JSX.Element {
   }
 
   async function onSave(): Promise<void> {
-    if (!canvas || !affine) {
+    if (loading || error || saving) return;
+    if (!canvas || !affine || !isUsableAffine(affine)) {
       setBanner({ tone: "warn", icon: "warning", message: "A base image + a fitted affine are required to save." });
       return;
     }
@@ -362,7 +372,7 @@ export function AdminMapEditorScreen(): JSX.Element {
         eyebrow={festivalName || "Map"}
         title="Map editor"
         action={
-          <button className="btn btn-primary" type="button" onClick={onSave} disabled={saving || !affine || !canvas}>
+          <button className="btn btn-primary" type="button" onClick={onSave} disabled={loading || !!error || saving || !affine || !canvas || !isUsableAffine(affine)}>
             <span className={`ms${saving ? " admin-state-spin" : ""}`}>save</span>
             {saving ? "Saving…" : "Save map"}
           </button>

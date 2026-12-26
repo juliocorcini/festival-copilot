@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { useGroupLive, type LoadStatus } from "./groups";
-import type { GroupPresenceDto } from "./types";
+import type { GroupPresenceDto, PrecisePresenceDto } from "./types";
 import { useVisibilityInterval } from "./useVisibilityInterval";
 import { useTabLeader } from "./useTabLeader";
 import { useFocusRefetch } from "./useFocusRefetch";
@@ -26,19 +26,34 @@ export interface GroupPresenceState {
 /** Slow refresh so countdowns + "Nm ago" freshness stay honest without hammering the API.
  * Bumped from 15s to 30s — 30s is still fresh for "5m ago" display (D1 mitigation). */
 const ROSTER_TICK_MS = 30_000;
+function exactPinExpiry(pin: PrecisePresenceDto): number {
+  // Older workers omit the fix expiry. Fall back to the shortest server freshness
+  // window (GPS, 15 min); a newer response restores the actual source-specific TTL.
+  const fixDeadline = pin.fixExpiresAtUtc === undefined
+    ? Date.parse(pin.updatedAtUtc) + 15 * 60_000
+    : Date.parse(pin.fixExpiresAtUtc);
+  return Math.min(Date.parse(pin.expiresAtUtc), fixDeadline) || 0;
+}
 
 export function useGroupPresence(groupId: string | undefined): GroupPresenceState {
-  const [presence, setPresence] = useState<GroupPresenceDto | null>(null);
+  const [snapshot, setSnapshot] = useState<{ groupId: string; data: GroupPresenceDto } | null>(null);
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [nonce, setNonce] = useState(0);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
+  const activeSnapshot = snapshot && snapshot.groupId === groupId ? snapshot.data : null;
   const hasData = useRef(false);
+  const activeGroup = useRef(groupId);
+  if (activeGroup.current !== groupId) {
+    activeGroup.current = groupId;
+    hasData.current = false;
+  }
 
   // Stale-guarded focus refetch (D1 mitigation: skip if fetched <10s ago).
   const { markFetched } = useFocusRefetch(reload, !!groupId);
 
   useEffect(() => {
-    if (!groupId) return;
+    if (!groupId) { setSnapshot(null); setStatus("ready"); return; }
+    setSnapshot((previous) => previous?.groupId === groupId ? previous : null);
     const controller = new AbortController();
     let alive = true;
     if (!hasData.current) setStatus("loading");
@@ -46,20 +61,47 @@ export function useGroupPresence(groupId: string | undefined): GroupPresenceStat
       .getGroupPresence(groupId, controller.signal)
       .then((data) => {
         if (!alive) return;
-        setPresence(data);
+        if (!data || data.groupId !== groupId) {
+          setSnapshot(null);
+          hasData.current = false;
+          setStatus("error");
+          return;
+        }
+        setSnapshot({ groupId, data: { ...data, precise: data.precise.filter((pin) => exactPinExpiry(pin) > Date.now()) } });
         hasData.current = true;
         setStatus("ready");
         markFetched();
       })
       .catch(() => {
         if (!alive || controller.signal.aborted) return;
-        if (!hasData.current) setStatus("error");
+        // A rejected/unauthorized refresh can mean a member left or was removed.
+        // Never retain a previous roster or exact coordinates after a failed read.
+        setSnapshot(null);
+        hasData.current = false;
+        setStatus("error");
       });
     return () => {
       alive = false;
       controller.abort();
     };
   }, [groupId, nonce]);
+
+  // A hidden/non-leader tab may not poll, so never retain an exact coordinate
+  // after its server-defined sharing window or coordinate freshness expires even if no refresh arrives.
+  useEffect(() => {
+    if (!activeSnapshot?.precise.length) return;
+    const prune = (): void => {
+      const now = Date.now();
+      setSnapshot((current) => {
+        if (!current || current.groupId !== groupId) return current;
+        const precise = current.data.precise.filter((pin) => exactPinExpiry(pin) > now);
+        return precise.length === current.data.precise.length ? current : { ...current, data: { ...current.data, precise } };
+      });
+    };
+    const expiry = Math.min(...activeSnapshot.precise.map((pin) => exactPinExpiry(pin)));
+    const timeout = setTimeout(prune, Math.max(0, expiry - Date.now()));
+    return () => clearTimeout(timeout);
+  }, [activeSnapshot, groupId]);
 
   // Slow tick — only ticks when tab is visible AND this tab is the scoped leader.
   const leaderScope = groupId ? `fp-leader-presence-${groupId}` : undefined;
@@ -68,7 +110,7 @@ export function useGroupPresence(groupId: string | undefined): GroupPresenceStat
 
   useGroupLive(groupId, reload);
 
-  return { presence, status, reload };
+  return { presence: activeSnapshot, status: !groupId ? "ready" : activeSnapshot ? status : status === "error" ? "error" : "loading", reload };
 }
 
 export type GeoPermission = "unknown" | "prompt" | "granted" | "denied";
