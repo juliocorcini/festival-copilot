@@ -517,61 +517,84 @@ function ScheduleEditor({ payload, onChange }: EditorProps): JSX.Element {
 
 // --- Table ---
 
-function TableEditor({ payload, onChange }: EditorProps): JSX.Element {
-  const headers = (payload.headers ?? [bi()]) as BiText[];
-  const rows = (payload.rows ?? [[bi()]]) as BiText[][];
+// --- Table (aligned with TablePayload: columns: TableColumn[], rows: Record[]) ---
 
-  const setHeaders = (h: BiText[]) => {
-    const newRows = rows.map((r) => {
-      while (r.length < h.length) r.push(bi());
-      return r.slice(0, h.length);
+interface TableCol { key: string; header: BiText; type: "text" | "number" | "boolean" | "icon"; align?: string }
+const COL_TYPE_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "text", label: "Text" },
+  { value: "number", label: "Number" },
+  { value: "boolean", label: "Boolean" },
+  { value: "icon", label: "Icon" },
+];
+
+function TableEditor({ payload, onChange }: EditorProps): JSX.Element {
+  const columns = (payload.columns ?? [{ key: "col1", header: bi("Column 1", "Coluna 1"), type: "text" }]) as TableCol[];
+  const rows = (payload.rows ?? [{}]) as Record<string, string | number | boolean>[];
+
+  const setColumns = (cols: TableCol[]) => {
+    const colKeys = new Set(cols.map((c) => c.key));
+    const cleanRows = rows.map((r) => {
+      const clean: Record<string, string | number | boolean> = {};
+      for (const key of colKeys) { clean[key] = r[key] ?? ""; }
+      return clean;
     });
-    onChange({ ...payload, headers: h, rows: newRows });
+    onChange({ ...payload, columns: cols, rows: cleanRows });
   };
 
   return (
     <>
-      <ItemList<BiText>
+      <ItemList<TableCol>
         label="Columns"
-        items={headers}
-        onChange={setHeaders}
+        items={columns}
+        onChange={setColumns}
         min={1}
         max={10}
-        createItem={() => bi("Column", "Coluna")}
-        itemLabel={(h, i) => `Col ${i + 1}: ${h.en || "..."}`}
-        renderItem={(h, _i, u) => (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
-            <input value={h.en} onChange={(e) => u(updateBi(h, "en", e.target.value))}
-              placeholder="Header EN" style={inputStyle} />
-            <input value={h.pt} onChange={(e) => u(updateBi(h, "pt", e.target.value))}
-              placeholder="Header PT" style={inputStyle} />
-          </div>
+        createItem={() => ({ key: `col${columns.length + 1}`, header: bi("Column", "Coluna"), type: "text" as const })}
+        itemLabel={(c, i) => `${c.header.en || `Col ${i + 1}`} (${c.key})`}
+        renderItem={(col, _i, u) => (
+          <>
+            <div style={{ display: "flex", gap: 8, marginBottom: 4 }}>
+              <TextField label="Key" value={col.key} onChange={(v) => u({ ...col, key: v.replace(/[^a-zA-Z0-9_]/g, "") })} placeholder="column_key" width="120px" />
+              <SelectField label="Type" value={col.type} onChange={(v) => u({ ...col, type: v as TableCol["type"] })} options={COL_TYPE_OPTIONS} />
+            </div>
+            <BilingualField label="Header" en={col.header.en} pt={col.header.pt}
+              onEn={(v) => u({ ...col, header: updateBi(col.header, "en", v) })}
+              onPt={(v) => u({ ...col, header: updateBi(col.header, "pt", v) })} />
+          </>
         )}
       />
-      <ItemList<BiText[]>
+      <ItemList<Record<string, string | number | boolean>>
         label="Rows"
         items={rows}
-        onChange={(r) => onChange({ ...payload, headers, rows: r })}
+        onChange={(r) => onChange({ ...payload, columns, rows: r })}
         min={1}
-        max={30}
-        createItem={() => headers.map(() => bi())}
+        max={50}
+        createItem={() => Object.fromEntries(columns.map((c) => [c.key, ""]))}
         itemLabel={(_r, i) => `Row ${i + 1}`}
         renderItem={(row, _ri, uRow) => (
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(${headers.length}, 1fr)`, gap: 4 }}>
-            {row.map((cell, ci) => (
-              <div key={ci}>
-                <div style={{ fontSize: S.fontXs, color: S.inkSub }}>{headers[ci]?.en || `Col ${ci + 1}`}</div>
-                <input value={cell.en} onChange={(e) => {
-                  const r = [...row]; r[ci] = updateBi(cell, "en", e.target.value); uRow(r);
-                }} placeholder="EN" style={inputStyle} />
-                <input value={cell.pt} onChange={(e) => {
-                  const r = [...row]; r[ci] = updateBi(cell, "pt", e.target.value); uRow(r);
-                }} placeholder="PT" style={{ ...inputStyle, marginTop: 2 }} />
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(${columns.length}, 1fr)`, gap: 4 }}>
+            {columns.map((col) => (
+              <div key={col.key}>
+                <div style={{ fontSize: S.fontXs, color: S.inkSub }}>{col.header.en || col.key}</div>
+                <input value={String(row[col.key] ?? "")}
+                  onChange={(e) => {
+                    const val = col.type === "number" ? (Number(e.target.value) || 0) :
+                                col.type === "boolean" ? (e.target.value === "true") :
+                                e.target.value;
+                    uRow({ ...row, [col.key]: val });
+                  }}
+                  placeholder={col.type === "boolean" ? "true/false" : col.type}
+                  style={inputStyle} />
               </div>
             ))}
           </div>
         )}
       />
+      {payload.caption !== undefined && (
+        <BilingualField label="Caption" en={(payload.caption as BiText)?.en ?? ""} pt={(payload.caption as BiText)?.pt ?? ""}
+          onEn={(v) => onChange({ ...payload, caption: { ...(payload.caption as BiText ?? bi()), en: v } })}
+          onPt={(v) => onChange({ ...payload, caption: { ...(payload.caption as BiText ?? bi()), pt: v } })} />
+      )}
     </>
   );
 }
