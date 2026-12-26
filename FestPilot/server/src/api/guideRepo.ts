@@ -526,6 +526,100 @@ export async function upsertArticle(
     ).run();
 }
 
+/**
+ * INSERT-only article creation — ON CONFLICT DO NOTHING.
+ * Returns true if the row was inserted, false if a duplicate (slug, edition_slug) already existed.
+ * Eliminates the TOCTOU race of getArticle() + upsertArticle().
+ */
+export async function insertArticleOnly(
+  db: D1Database,
+  article: GuideArticle,
+): Promise<boolean> {
+  const result = await db.prepare(`INSERT INTO guide_article
+    (slug, edition_slug, revision, category_id, title_en, title_pt, summary_en, summary_pt,
+     summary_kind, summary_status, keywords, related_slug, next_slug, action_id, source_page,
+     aliases_json, source_ids_json, callout_kind, callout_title_en, callout_title_pt,
+     callout_text_en, callout_text_pt, page_content_en, page_content_pt, created_at_utc, updated_at_utc,
+     valid_until, template_type, template_payload)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(slug, edition_slug) DO NOTHING`)
+    .bind(
+      article.slug, article.editionSlug, article.revision, article.categoryId,
+      article.titleEn, article.titlePt, article.summaryEn, article.summaryPt,
+      article.summaryKind, article.summaryStatus, article.keywords,
+      article.relatedSlug, article.nextSlug, article.actionId, article.sourcePage,
+      article.aliasesJson, article.sourceIdsJson,
+      article.calloutKind, article.calloutTitleEn, article.calloutTitlePt,
+      article.calloutTextEn, article.calloutTextPt,
+      article.pageContentEn, article.pageContentPt,
+      article.createdAtUtc, article.updatedAtUtc, article.validUntil,
+      article.templateType ?? null, article.templatePayload ?? null,
+    ).run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * Check if a category exists for a given edition.
+ * Returns true if found, false otherwise.
+ */
+export async function categoryExistsForEdition(
+  db: D1Database,
+  editionSlug: string,
+  categoryId: string,
+): Promise<boolean> {
+  const row = await db
+    .prepare("SELECT 1 FROM guide_category WHERE id = ? AND edition_slug = ?")
+    .bind(categoryId, editionSlug)
+    .first();
+  return row !== null;
+}
+
+/**
+ * Ensure a "general" category exists for an edition (used for virgin editions).
+ * INSERT ON CONFLICT DO NOTHING — safe for concurrent calls.
+ */
+export async function ensureDefaultCategory(
+  db: D1Database,
+  editionSlug: string,
+): Promise<void> {
+  await db.prepare(
+    `INSERT INTO guide_category (id, edition_slug, name_en, name_pt, sort_order)
+     VALUES ('general', ?, 'General', 'Geral', 0)
+     ON CONFLICT(id, edition_slug) DO NOTHING`,
+  ).bind(editionSlug).run();
+}
+
+/**
+ * Ensure guide_edition row exists (INSERT ON CONFLICT DO NOTHING).
+ * Does NOT bump revision — that's a separate step after article insert succeeds.
+ */
+export async function ensureGuideEdition(
+  db: D1Database,
+  slug: string,
+  origin: string,
+  nowIso: string,
+): Promise<void> {
+  await db.prepare(
+    `INSERT INTO guide_edition (slug, origin, revision, source_hash, created_at_utc, updated_at_utc)
+     VALUES (?, ?, 1, NULL, ?, ?)
+     ON CONFLICT(slug) DO NOTHING`,
+  ).bind(slug, origin, nowIso, nowIso).run();
+}
+
+/**
+ * Bump edition revision only (UPDATE, no INSERT). Used after a successful article insert.
+ * Preserves source_hash from ingest — admin edits don't overwrite it.
+ */
+export async function bumpEditionRevision(
+  db: D1Database,
+  slug: string,
+  nowIso: string,
+): Promise<void> {
+  await db.prepare(
+    "UPDATE guide_edition SET revision = revision + 1, updated_at_utc = ? WHERE slug = ?",
+  ).bind(nowIso, slug).run();
+}
+
 export async function listArticles(
   db: D1Database,
   editionSlug: string,

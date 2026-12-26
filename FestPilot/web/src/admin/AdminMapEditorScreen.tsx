@@ -124,6 +124,8 @@ export function AdminMapEditorScreen(): JSX.Element {
             betweenMaxM: map.transform.presenceRadii.betweenMaxM ?? null,
             farNearM: map.transform.presenceRadii.farNearM ?? null,
           });
+        } else {
+          setPresenceRadii({ atRadiusM: null, nearRadiusM: null, betweenMaxM: null, farNearM: null });
         }
         setError(null);
       } catch (err) {

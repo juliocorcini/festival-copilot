@@ -14,14 +14,17 @@ import {
 import { getFestivalMap, upsertFestivalMap, casUpdateFestivalMap, casInsertFestivalMap, type FestivalMapInput } from "./repo";
 import {
   buildPublicCatalog,
+  bumpEditionRevision,
+  categoryExistsForEdition,
+  ensureDefaultCategory,
+  ensureGuideEdition,
   getArticle,
   getGuideEdition,
+  insertArticleOnly,
   listGuideEditions,
   patchFragment,
   setArticleStatus,
   updateArticleRevision,
-  upsertArticle,
-  upsertGuideEdition,
   type ArticleRevisionPatch,
   type FactKind,
   type GuideArticle,
@@ -387,12 +390,6 @@ admin.post("/guides/:editionSlug/articles", async (c) => {
     }, 400);
   }
 
-  // Check slug uniqueness within edition
-  const existing = await getArticle(c.env.DB, editionSlug, slug);
-  if (existing) {
-    return c.json({ error: `article "${slug}" already exists in edition "${editionSlug}"` }, 409);
-  }
-
   // --- Read optional fields with safe defaults ---
   const summaryEn = str("summaryEn") ?? "";
   const summaryPt = str("summaryPt") ?? "";
@@ -436,8 +433,32 @@ admin.post("/guides/:editionSlug/articles", async (c) => {
     }
   }
 
-  // --- Create the article ---
+  // --- Atomic create: ensure edition → validate category → INSERT ONLY ---
   const nowIso = new Date().toISOString();
+
+  // 1. Ensure guide_edition exists (INSERT ON CONFLICT DO NOTHING → safe for concurrent calls).
+  //    Must happen BEFORE article INSERT to satisfy FK constraint.
+  try {
+    await ensureGuideEdition(c.env.DB, editionSlug, "admin", nowIso);
+  } catch (err: unknown) {
+    console.error("[admin] ensureGuideEdition error:", err instanceof Error ? err.message : String(err));
+    return c.json({ error: "failed to initialize edition" }, 500);
+  }
+
+  // 2. Validate category exists for this edition.
+  //    For virgin editions, bootstrap a "General" category first.
+  const catExists = await categoryExistsForEdition(c.env.DB, editionSlug, categoryId);
+  if (!catExists) {
+    if (categoryId === "general") {
+      await ensureDefaultCategory(c.env.DB, editionSlug);
+    } else {
+      return c.json({
+        error: `category "${categoryId}" does not exist for edition "${editionSlug}"`,
+      }, 400);
+    }
+  }
+
+  // 3. INSERT-only (ON CONFLICT DO NOTHING) — eliminates TOCTOU race.
   const article: GuideArticle = {
     slug,
     editionSlug,
@@ -470,21 +491,23 @@ admin.post("/guides/:editionSlug/articles", async (c) => {
     templatePayload: templatePayload ?? null,
   };
 
+  let inserted: boolean;
   try {
-    await upsertArticle(c.env.DB, article);
+    inserted = await insertArticleOnly(c.env.DB, article);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    console.error("[admin] createArticle error:", msg);
+    console.error("[admin] insertArticleOnly error:", msg);
     return c.json({ error: "failed to create article" }, 500);
   }
 
-  // Bump edition revision (or create guide_edition row if only festival row exists).
+  if (!inserted) {
+    return c.json({ error: `article "${slug}" already exists in edition "${editionSlug}"` }, 409);
+  }
+
+  // 4. Bump edition revision only after successful insert.
+  //    Preserves source_hash from ingest (admin edits don't overwrite it).
   try {
-    await upsertGuideEdition(
-      c.env.DB,
-      { slug: editionSlug, origin: "admin", sourceHash: null },
-      nowIso,
-    );
+    await bumpEditionRevision(c.env.DB, editionSlug, nowIso);
   } catch {
     console.error("[admin] edition revision bump failed for", editionSlug);
   }
@@ -530,12 +553,39 @@ admin.post("/guides/:editionSlug/articles/:articleSlug/clone-template", async (c
     return c.json({ error: "source article has no template to clone" }, 400);
   }
 
-  // Apply ONLY templateType + templatePayload to target via existing CAS update
+  // Cross-edition safety: refuse to clone from non-approved source (draft/review may contain
+  // unverified facts). Only approved or retired articles have been editorially reviewed.
+  if (sourceEdition !== targetEdition) {
+    const safeStatuses = new Set(["approved", "retired"]);
+    if (!safeStatuses.has(source.summaryStatus)) {
+      return c.json({
+        error: `cross-edition clone requires approved source (source is "${source.summaryStatus}")`,
+      }, 400);
+    }
+  }
+
+  // Rekey storageKey in checklist payloads to prevent cross-edition localStorage collisions.
+  // The storageKey in the source payload embeds the source edition slug — replace with target.
+  let clonedPayload = source.templatePayload;
+  if (source.templateType === "checklist") {
+    try {
+      const parsed = JSON.parse(source.templatePayload) as { storageKey?: string; [k: string]: unknown };
+      if (parsed.storageKey) {
+        // Replace source edition prefix with target edition in storageKey
+        const targetKey = `${targetEdition}-${targetSlug}`;
+        clonedPayload = JSON.stringify({ ...parsed, storageKey: targetKey });
+      }
+    } catch {
+      // If payload is unparseable, clone as-is (validation on the target update will catch issues)
+    }
+  }
+
+  // Apply ONLY templateType + cloned templatePayload to target via existing CAS update
   const result = await updateArticleRevision(
     c.env.DB,
     targetEdition,
     targetSlug,
-    { templateType: source.templateType, templatePayload: source.templatePayload },
+    { templateType: source.templateType, templatePayload: clonedPayload },
     expectedRevision,
     new Date().toISOString(),
   );

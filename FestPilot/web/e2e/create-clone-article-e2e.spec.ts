@@ -49,7 +49,7 @@ test.describe("Create Article API", () => {
         slug: SLUG,
         titleEn: "E2E Test Article",
         titlePt: "Artigo de Teste E2E",
-        categoryId: "getting-there",
+        categoryId: "practical",
         summaryEn: "Test summary EN",
         summaryPt: "Resumo de teste PT",
         summaryKind: "practical",
@@ -69,7 +69,7 @@ test.describe("Create Article API", () => {
         slug: SLUG,
         titleEn: "Duplicate",
         titlePt: "Duplicado",
-        categoryId: "getting-there",
+        categoryId: "practical",
       }),
     });
     expect(res.status()).toBe(409);
@@ -81,7 +81,7 @@ test.describe("Create Article API", () => {
       data: JSON.stringify({
         titleEn: "No Slug",
         titlePt: "Sem Slug",
-        categoryId: "getting-there",
+        categoryId: "practical",
       }),
     });
     expect(res.status()).toBe(400);
@@ -93,7 +93,7 @@ test.describe("Create Article API", () => {
       data: JSON.stringify({
         slug: `e2e-no-title-${UNIQUE}`,
         titlePt: "Sem Título EN",
-        categoryId: "getting-there",
+        categoryId: "practical",
       }),
     });
     expect(res.status()).toBe(400);
@@ -106,7 +106,7 @@ test.describe("Create Article API", () => {
         slug: "INVALID SLUG!",
         titleEn: "Bad Slug",
         titlePt: "Slug Ruim",
-        categoryId: "getting-there",
+        categoryId: "practical",
       }),
     });
     expect(res.status()).toBe(400);
@@ -119,7 +119,7 @@ test.describe("Create Article API", () => {
         slug: `e2e-bad-kind-${UNIQUE}`,
         titleEn: "Bad Kind",
         titlePt: "Tipo Ruim",
-        categoryId: "getting-there",
+        categoryId: "practical",
         summaryKind: "nonexistent-kind",
       }),
     });
@@ -160,7 +160,7 @@ test.describe("Clone Template API", () => {
         slug: SOURCE_SLUG,
         titleEn: "Source Article",
         titlePt: "Artigo Fonte",
-        categoryId: "getting-there",
+        categoryId: "practical",
         templateType: "checklist",
         templatePayload: JSON.stringify({
           storageKey: `${EDITION}-${SOURCE_SLUG}`,
@@ -183,7 +183,7 @@ test.describe("Clone Template API", () => {
         slug: TARGET_SLUG,
         titleEn: "Target Article",
         titlePt: "Artigo Destino",
-        categoryId: "getting-there",
+        categoryId: "practical",
       }),
     });
     expect(tgtRes.status()).toBe(201);
@@ -296,5 +296,172 @@ test.describe("Clone Template API", () => {
       },
     );
     expect(res.status()).toBe(401);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Safety fixes: TOCTOU, category validation, virgin edition, clone rekey
+// ---------------------------------------------------------------------------
+
+test.describe("Create Article Safety (TOCTOU + category)", () => {
+  test.describe.configure({ mode: "serial" });
+  const SAFETY_SLUG = `e2e-safety-${UNIQUE}`;
+
+  test.afterAll(async ({ request }) => {
+    const res = await request.get(`${API}/admin/guides/${EDITION}?includeAll=true`, {
+      headers: headers(),
+    });
+    if (res.ok()) {
+      const data = await res.json() as { articles?: { slug: string; revision: number }[] };
+      const a = data.articles?.find((x) => x.slug === SAFETY_SLUG);
+      if (a) await deleteArticle(request, EDITION, SAFETY_SLUG, a.revision);
+    }
+  });
+
+  test("invalid category for edition → 400", async ({ request }) => {
+    const res = await request.post(`${API}/admin/guides/${EDITION}/articles`, {
+      headers: headers(),
+      data: JSON.stringify({
+        slug: `e2e-badcat-${UNIQUE}`,
+        titleEn: "Bad Category",
+        titlePt: "Categoria Inválida",
+        categoryId: "nonexistent-category-xyz",
+      }),
+    });
+    expect(res.status()).toBe(400);
+    const body = await res.json() as { error: string };
+    expect(body.error).toContain("does not exist");
+  });
+
+  test("concurrent duplicate creation → one 201 + one 409", async ({ request }) => {
+    const payload = JSON.stringify({
+      slug: SAFETY_SLUG,
+      titleEn: "Concurrent Test",
+      titlePt: "Teste Concorrente",
+      categoryId: "practical",
+    });
+
+    const [r1, r2] = await Promise.all([
+      request.post(`${API}/admin/guides/${EDITION}/articles`, {
+        headers: headers(),
+        data: payload,
+      }),
+      request.post(`${API}/admin/guides/${EDITION}/articles`, {
+        headers: headers(),
+        data: payload,
+      }),
+    ]);
+
+    const statuses = [r1.status(), r2.status()].sort();
+    expect(statuses).toEqual([201, 409]);
+  });
+
+  test("virgin edition auto-creates 'general' category", async ({ request }) => {
+    const virginEdition = `virgin-${UNIQUE}`;
+    const virginSlug = `virgin-art-${UNIQUE}`;
+
+    const res = await request.post(`${API}/admin/guides/${virginEdition}/articles`, {
+      headers: headers(),
+      data: JSON.stringify({
+        slug: virginSlug,
+        titleEn: "Virgin Edition Article",
+        titlePt: "Artigo Edição Virgem",
+        categoryId: "general",
+      }),
+    });
+    expect(res.status()).toBe(201);
+    const body = await res.json() as { article: { slug: string; categoryId: string } };
+    expect(body.article.categoryId).toBe("general");
+
+    // Clean up: retire the article
+    await deleteArticle(request, virginEdition, virginSlug, 1);
+  });
+});
+
+test.describe("Clone Template Safety (rekey + cross-edition)", () => {
+  test.describe.configure({ mode: "serial" });
+  const REKEY_SRC = `e2e-rekey-src-${UNIQUE}`;
+  const REKEY_TGT = `e2e-rekey-tgt-${UNIQUE}`;
+  let tgtRev = 1;
+
+  test.beforeAll(async ({ request }) => {
+    // Create source with checklist template (approved for cross-edition test)
+    const srcRes = await request.post(`${API}/admin/guides/${EDITION}/articles`, {
+      headers: headers(),
+      data: JSON.stringify({
+        slug: REKEY_SRC,
+        titleEn: "Rekey Source",
+        titlePt: "Fonte Rekey",
+        categoryId: "practical",
+        templateType: "checklist",
+        templatePayload: JSON.stringify({
+          storageKey: `${EDITION}-${REKEY_SRC}`,
+          categories: [{
+            heading: { en: "Items", pt: "Itens" },
+            icon: "checklist",
+            items: [{ en: "One", pt: "Um" }],
+          }],
+        }),
+      }),
+    });
+    expect(srcRes.status()).toBe(201);
+
+    // Create target
+    const tgtRes = await request.post(`${API}/admin/guides/${EDITION}/articles`, {
+      headers: headers(),
+      data: JSON.stringify({
+        slug: REKEY_TGT,
+        titleEn: "Rekey Target",
+        titlePt: "Destino Rekey",
+        categoryId: "practical",
+      }),
+    });
+    expect(tgtRes.status()).toBe(201);
+    const tgtBody = await tgtRes.json() as { article: { revision: number } };
+    tgtRev = tgtBody.article.revision;
+  });
+
+  test.afterAll(async ({ request }) => {
+    const res = await request.get(`${API}/admin/guides/${EDITION}?includeAll=true`, {
+      headers: headers(),
+    });
+    if (res.ok()) {
+      const data = await res.json() as { articles?: { slug: string; revision: number }[] };
+      for (const slug of [REKEY_SRC, REKEY_TGT]) {
+        const a = data.articles?.find((x) => x.slug === slug);
+        if (a) await deleteArticle(request, EDITION, slug, a.revision);
+      }
+    }
+  });
+
+  test("same-edition clone rekeys storageKey to target", async ({ request }) => {
+    const res = await request.post(
+      `${API}/admin/guides/${EDITION}/articles/${REKEY_TGT}/clone-template`,
+      {
+        headers: headers(),
+        data: JSON.stringify({
+          sourceEdition: EDITION,
+          sourceSlug: REKEY_SRC,
+          expectedRevision: tgtRev,
+        }),
+      },
+    );
+    expect(res.status()).toBe(200);
+
+    // Verify the target's templatePayload has the rekeyed storageKey
+    const catalogRes = await request.get(`${API}/admin/guides/${EDITION}?includeAll=true`, {
+      headers: headers(),
+    });
+    const catalog = await catalogRes.json() as {
+      articles: { slug: string; templatePayload: string | null }[];
+    };
+    const target = catalog.articles.find((a) => a.slug === REKEY_TGT);
+    expect(target).toBeTruthy();
+    expect(target!.templatePayload).toBeTruthy();
+
+    const payload = JSON.parse(target!.templatePayload!) as { storageKey: string };
+    expect(payload.storageKey).toBe(`${EDITION}-${REKEY_TGT}`);
+    // Must NOT be the source's storageKey
+    expect(payload.storageKey).not.toBe(`${EDITION}-${REKEY_SRC}`);
   });
 });
