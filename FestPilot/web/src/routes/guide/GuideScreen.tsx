@@ -249,6 +249,30 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
           </button>
         )}
 
+        {/* Journey Mode entry point */}
+        {hasContent && (
+          <Link
+            to={`/f/${slug}/journey`}
+            className="glass accent"
+            style={{
+              display: "flex", alignItems: "center", gap: 10, padding: "12px 16px",
+              marginBottom: 14, textDecoration: "none", cursor: "pointer",
+            }}
+            data-testid="guide-journey-banner"
+          >
+            <span className="ms" aria-hidden="true" style={{ color: "var(--accent)", fontSize: 22 }}>auto_stories</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 14, color: "var(--ink)" }}>
+                {t("journey.title")}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
+                {lang === "pt" ? "Sua jornada personalizada em 8 capítulos" : "Your personalized journey in 8 chapters"}
+              </div>
+            </div>
+            <span className="ms" aria-hidden="true" style={{ color: "var(--accent)", fontSize: 20 }}>chevron_right</span>
+          </Link>
+        )}
+
         {/* Search — always visible, global (independent of phase) */}
         {hasContent && (
           <div style={{ marginBottom: 12 }}>

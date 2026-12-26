@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { OnboardingState } from "./localStore";
 import { loadStore as loadV1Store, type StoreShape } from "./localStore";
 import type { EditionKey } from "../domain/edition";
+import type { JourneyPersona } from "../domain/journeyPersona";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -23,6 +24,14 @@ import type { EditionKey } from "../domain/edition";
 export type MusicState = "notStarted" | "inProgress" | "skipped" | "completed";
 export type TravelState = "notStarted" | "inProgress" | "ready";
 export type EntryIntent = "trip" | "music" | "squad" | "guide";
+export type JourneyMode = "essential" | "complete";
+
+export interface JourneyPosition {
+  /** Last active chapter ID (e.g. "prep", "dreamville"). */
+  chapterId: string;
+  /** Approximate scroll offset within the chapter. */
+  scrollY: number;
+}
 
 export interface EditionProgress {
   intentSeen: boolean;
@@ -32,6 +41,14 @@ export interface EditionProgress {
   travel: TravelState;
   trip?: Record<string, unknown>;
   savedArticleSlugs: string[];
+  /** Journey Mode — which mode the user last selected. */
+  journeyMode?: JourneyMode;
+  /** Journey Mode — persona answers for personalization. */
+  journeyPersona?: JourneyPersona;
+  /** Journey Mode — last position for resume functionality. */
+  journeyPosition?: JourneyPosition;
+  /** Journey Mode — whether persona panel was completed/skipped. */
+  journeyPersonaDone?: boolean;
 }
 
 export interface CompanionStore {
@@ -143,6 +160,31 @@ export function removeArticleSlug(store: CompanionStore, key: EditionKey, slug: 
   const filtered = current.savedArticleSlugs.filter((s) => s !== slug);
   if (filtered.length === current.savedArticleSlugs.length) return store;
   return setEditionProgress(store, key, { ...current, savedArticleSlugs: filtered });
+}
+
+// ---------------------------------------------------------------------------
+// Journey Mode reducers
+// ---------------------------------------------------------------------------
+
+export function setJourneyMode(store: CompanionStore, key: EditionKey, mode: JourneyMode): CompanionStore {
+  const current = progressOf(store, key);
+  if (current.journeyMode === mode) return store;
+  return setEditionProgress(store, key, { ...current, journeyMode: mode });
+}
+
+export function setJourneyPersona(store: CompanionStore, key: EditionKey, persona: JourneyPersona): CompanionStore {
+  const current = progressOf(store, key);
+  return setEditionProgress(store, key, { ...current, journeyPersona: persona, journeyPersonaDone: true });
+}
+
+export function setJourneyPosition(store: CompanionStore, key: EditionKey, position: JourneyPosition): CompanionStore {
+  const current = progressOf(store, key);
+  return setEditionProgress(store, key, { ...current, journeyPosition: position });
+}
+
+export function setJourneyPersonaDone(store: CompanionStore, key: EditionKey, done: boolean): CompanionStore {
+  const current = progressOf(store, key);
+  return setEditionProgress(store, key, { ...current, journeyPersonaDone: done });
 }
 
 /**
@@ -358,6 +400,10 @@ export function useEditionProgress(key: EditionKey | null): {
   saveArticle: (slug: string) => void;
   removeArticle: (slug: string) => void;
   clearData: () => void;
+  setJourney: (mode: JourneyMode) => void;
+  setPersona: (persona: JourneyPersona) => void;
+  setPosition: (position: JourneyPosition) => void;
+  setPersonaDone: (done: boolean) => void;
 } {
   const [state, update] = useCompanionStore();
   const progress = key ? progressOf(state, key) : { ...EMPTY_PROGRESS };
@@ -372,9 +418,14 @@ export function useEditionProgress(key: EditionKey | null): {
       saveArticle: (slug: string) => key && update((s) => saveArticleSlug(s, key, slug)),
       removeArticle: (slug: string) => key && update((s) => removeArticleSlug(s, key, slug)),
       clearData: () => key && update((s) => clearEditionData(s, key)),
+      setJourney: (mode: JourneyMode) => key && update((s) => setJourneyMode(s, key, mode)),
+      setPersona: (persona: JourneyPersona) => key && update((s) => setJourneyPersona(s, key, persona)),
+      setPosition: (position: JourneyPosition) => key && update((s) => setJourneyPosition(s, key, position)),
+      setPersonaDone: (done: boolean) => key && update((s) => setJourneyPersonaDone(s, key, done)),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key, progress.music, progress.travel, progress.intentSeen, progress.savedArticleSlugs.length],
+    [key, progress.music, progress.travel, progress.intentSeen, progress.savedArticleSlugs.length,
+     progress.journeyMode, progress.journeyPersonaDone],
   );
 }
 

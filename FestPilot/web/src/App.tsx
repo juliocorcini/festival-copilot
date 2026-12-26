@@ -70,6 +70,7 @@ const AboutScreen = lazy(() => named(import("./routes/settings/AboutScreen"), "A
 const FestivalScreen = lazy(() => named(import("./routes/settings/FestivalScreen"), "FestivalScreen"));
 const NotificationsScreen = lazy(() => named(import("./routes/settings/NotificationsScreen"), "NotificationsScreen"));
 const GuideScreen = lazy(() => named(import("./routes/guide/GuideScreen"), "GuideScreen"));
+const JourneyScreen = lazy(() => named(import("./routes/journey/JourneyScreen"), "JourneyScreen"));
 const TripRoute = lazy(() => import("./routes/plan/TripScreen").then((m) => ({ default: m.TripScreen })));
 
 const AdminFestivalsScreen = lazy(() => named(import("./admin/AdminFestivalsScreen"), "AdminFestivalsScreen"));
@@ -110,6 +111,8 @@ export function App(): JSX.Element {
         <Route element={<GuideLayout />}>
           <Route path="/f/:slug/guide/:article" element={<GuideScreen />} />
           <Route path="/f/:slug/guide" element={<GuideScreen />} />
+          <Route path="/f/:slug/journey/:chapter" element={<JourneyScreen />} />
+          <Route path="/f/:slug/journey" element={<JourneyScreen />} />
         </Route>
         <Route element={<RequireOnboarding />}>
           <Route element={<AppLayout />}>
