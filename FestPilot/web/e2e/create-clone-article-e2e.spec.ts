@@ -9,7 +9,7 @@ import { test, expect, type APIRequestContext } from "@playwright/test";
 
 const API = "http://localhost:8787";
 const TOKEN = process.env.FP_ADMIN_TOKEN ?? "";
-const EDITION = "tomorrowland-brasil-2027";
+const EDITION = "tomorrowland-brasil-2028";
 const UNIQUE = Date.now().toString(36);
 
 function headers() {

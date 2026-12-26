@@ -50,6 +50,16 @@ function adminHeaders(): Record<string, string> {
 test.describe("Map admin API", () => {
   test.skip(!TOKEN, "FP_ADMIN_TOKEN required");
 
+  // Ensure map data exists before tests (idempotent seed)
+  test.beforeAll(async () => {
+    const payload = makeMapPayload();
+    await fetch(`${API}/admin/festivals/${FEST_ID}/map`, {
+      method: "POST",
+      headers: adminHeaders(),
+      body: JSON.stringify(payload),
+    });
+  });
+
   test("GET map for festival with data → 200 with transform", async () => {
     const res = await fetch(`${API}/admin/festivals/${FEST_ID}/map`, {
       headers: { "x-admin-token": TOKEN },
