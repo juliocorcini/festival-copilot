@@ -158,7 +158,9 @@ test.describe("Admin article operations", () => {
     expect(catRes.ok).toBe(true);
     const catData = await catRes.json();
     const articles: { slug: string; status: string; revision: number }[] = catData.articles ?? [];
-    const draft = articles.find((a) => a.status === "draft");
+    // Exclude the 6 original production drafts that must never be approved in tests
+    const PROTECTED_DRAFTS = new Set(["budget", "gru-shuttle", "lineup", "lockers", "metro-night", "tent-rental"]);
+    const draft = articles.find((a) => a.status === "draft" && !PROTECTED_DRAFTS.has(a.slug));
 
     if (draft) {
       // Approve a draft article
