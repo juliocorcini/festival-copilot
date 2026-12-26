@@ -16,6 +16,9 @@ import { createSqliteDb, makeD1 } from "./d1-shim";
 import { admin } from "../src/api/admin";
 import {
   getArticle,
+  getGuideEdition,
+  listFragments,
+  buildPublicCatalog,
   replaceCategories,
   replaceFragments,
   updateArticleRevision,
@@ -536,5 +539,72 @@ describe("PUT500 reproduction: type+payload via admin HTTP", () => {
     );
     // Should be 404 (not found), not 500
     expect(res.status).toBe(404);
+  });
+});
+
+
+describe("append fragment: authenticated CAS staging and explicit publication", () => {
+  const ARTICLE="append-target";
+  const PATH=`/guides/${EDITION}/articles/${ARTICLE}/fragments`;
+  const sample = {id:"append_fixture_c1ab123456",expectedRevision:1,kind:"official",textEn:"New EN text",textPt:"Novo texto PT",headingEn:"English",headingPt:"Português",sourceIdsJson:'["s001"]'};
+  async function seed() {
+    await upsertArticle(d1,makeArticle(ARTICLE,{summaryStatus:"approved"}));
+    await d1.prepare("INSERT INTO guide_evidence (id,edition_slug,url) VALUES (?,?,?)").bind("s001",EDITION,"https://example.com/source").run();
+    await replaceFragments(d1,EDITION,ARTICLE,[{sortOrder:0,kind:"practical",status:"approved",headingEn:null,headingPt:null,textEn:"Existing EN",textPt:"Existing PT",sourceIdsJson:"[]",verifiedAtUtc:null,validUntil:null}]);
+  }
+  async function request(body:unknown) {
+    return admin.request(PATH,authed("POST",body),envWith(d1));
+  }
+  it("stages review only, demotes parent, bumps edition and replays without duplicate",async()=>{
+    await seed();
+    const editionRev=(await getGuideEdition(d1,EDITION))!.revision;
+    const response=await request(sample);
+    expect(response.status).toBe(201);
+    const article=await getArticle(d1,EDITION,ARTICLE);
+    expect(article!.revision).toBe(2);
+    expect(article!.summaryStatus).toBe("review");
+    expect((await getGuideEdition(d1,EDITION))!.revision).toBe(editionRev+1);
+    const fragments=await listFragments(d1,EDITION,ARTICLE);
+    expect(fragments).toHaveLength(2);
+    expect(fragments[0].status).toBe("approved");
+    expect(fragments[1]).toMatchObject({id:sample.id,sortOrder:1,status:"review",textEn:sample.textEn,textPt:sample.textPt,sourceIdsJson:sample.sourceIdsJson});
+    expect((await buildPublicCatalog(d1,EDITION))!.articles).toHaveLength(0);
+    expect((await request(sample)).status).toBe(200);
+    expect((await request({...sample,textEn:"different"})).status).toBe(409);
+    expect((await getArticle(d1,EDITION,ARTICLE))!.revision).toBe(2);
+    expect((await listFragments(d1,EDITION,ARTICLE))).toHaveLength(2);
+    const approvedFragment=await admin.request(PATH+"/1",authed("PUT",{expectedRevision:2,status:"approved"}),envWith(d1));
+    expect(approvedFragment.status).toBe(200);
+    expect((await buildPublicCatalog(d1,EDITION))!.articles).toHaveLength(0);
+    const approvedArticle=await admin.request(PATH.replace("/fragments","/approve"),authed("POST",{expectedRevision:3}),envWith(d1));
+    expect(approvedArticle.status).toBe(200);
+    expect((await buildPublicCatalog(d1,EDITION))!.articles[0].blocks).toHaveLength(2);
+    expect((await getGuideEdition(d1,EDITION))!.revision).toBe(editionRev+3);
+  });
+  it("rejects unauthenticated, missing/wrong-edition evidence, status injection, bad bilingual, stale CAS",async()=>{
+    await seed();
+    expect((await admin.request(PATH,{method:"POST",body:JSON.stringify(sample)},envWith(d1))).status).toBe(401);
+    expect((await request({...sample,sourceIdsJson:'["wrong"]'})).status).toBe(422);
+    expect((await request({...sample,sourceIdsJson:"[]"})).status).toBe(422);
+    expect((await request({...sample,status:"approved"})).status).toBe(400);
+    expect((await request({...sample,textPt:"   "})).status).toBe(422);
+    expect((await request({...sample,expectedRevision:99})).status).toBe(409);
+    expect((await listFragments(d1,EDITION,ARTICLE))).toHaveLength(1);
+    expect((await getArticle(d1,EDITION,ARTICLE))!.revision).toBe(1);
+  });
+  it("serializes concurrent distinct appends and safely retires with tombstone",async()=>{
+    await seed();
+    const result=await Promise.all([request(sample),request({...sample,id:"append_fixture_d2ef654321"})]);
+    expect(result.map(x=>x.status).sort()).toEqual([201,409]);
+    const fragments=await listFragments(d1,EDITION,ARTICLE);
+    expect(fragments).toHaveLength(2);
+    const id=fragments[1].id;
+    const path=PATH+"/"+id+"/rollback";
+    expect((await admin.request(path,authed("POST",{expectedRevision:1}),envWith(d1))).status).toBe(409);
+    expect((await admin.request(path,authed("POST",{expectedRevision:2}),envWith(d1))).status).toBe(200);
+    expect((await listFragments(d1,EDITION,ARTICLE))[1].status).toBe("retired");
+    expect((await request({...sample,id,expectedRevision:3})).status).toBe(409);
+    expect((await getArticle(d1,EDITION,ARTICLE))!.revision).toBe(3);
+    expect((await listFragments(d1,EDITION,ARTICLE))).toHaveLength(2);
   });
 });

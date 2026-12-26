@@ -23,6 +23,8 @@ import {
   insertArticleOnly,
   listGuideEditions,
   patchFragment,
+  appendFragment,
+  rollbackAppendedFragment,
   setArticleStatus,
   updateArticleRevision,
   type ArticleRevisionPatch,
@@ -725,6 +727,55 @@ admin.put("/guides/:editionSlug/articles/:articleSlug/fragments/:sortOrder", asy
     return c.json({ error: "revision conflict", expectedRevision }, 409);
   }
   return c.json({ ok: true, revision: result.revision });
+});
+
+// Append-only, authenticated and idempotent editorial staging. Keep this route
+// above the generic :operation route so "fragments" is not treated as an operation.
+admin.post("/guides/:editionSlug/articles/:articleSlug/fragments", async (c) => {
+  const bounded = await readBoundedBody(c.req.raw, MAX_FRAGMENT_BODY_BYTES);
+  if (!bounded.ok) return c.json({ error:"request body too large" },413);
+  const body = (() => { try { return JSON.parse(bounded.body) as Record<string,unknown>; } catch { return null; } })();
+  const expectedRevision = readExpectedRevision(body);
+  if (!body || Array.isArray(body) || expectedRevision === null) return c.json({ error:"expectedRevision is required" },400);
+  const fields = new Set(["id","expectedRevision","kind","textEn","textPt","headingEn","headingPt","sourceIdsJson","verifiedAtUtc","validUntil"]);
+  if (Object.keys(body).some((k)=>!fields.has(k))) return c.json({ error:"unknown or prohibited field" },400);
+  const optional = (k:string) => body[k]===undefined || body[k]===null || typeof body[k] === "string";
+  if (typeof body.id !== "string" || typeof body.kind !== "string" ||
+      typeof body.textEn !== "string" || typeof body.textPt !== "string" ||
+      typeof body.sourceIdsJson !== "string" ||
+      !["headingEn","headingPt","verifiedAtUtc","validUntil"].every(optional)) {
+    return c.json({ error:"invalid fragment fields" },400);
+  }
+  const result = await appendFragment(c.env.DB,c.req.param("editionSlug"),c.req.param("articleSlug"),{
+    id:body.id,kind:body.kind as FactKind,textEn:body.textEn,textPt:body.textPt,
+    headingEn:(body.headingEn as string | null | undefined) ?? null,
+    headingPt:(body.headingPt as string | null | undefined) ?? null,
+    sourceIdsJson:body.sourceIdsJson,
+    verifiedAtUtc:(body.verifiedAtUtc as string | null | undefined) ?? null,
+    validUntil:(body.validUntil as string | null | undefined) ?? null,
+  },expectedRevision,new Date().toISOString());
+  if (!result.ok) {
+    if (result.reason==="not_found") return c.json({ error:"article not found" },404);
+    if (result.reason==="invalid_transition") return c.json({ error:"invalid fragment fields or sources" },422);
+    return c.json({ error:"revision or idempotency conflict",expectedRevision },409);
+  }
+  return c.json(result,result.replayed?200:201);
+});
+
+admin.post("/guides/:editionSlug/articles/:articleSlug/fragments/:id/rollback", async (c) => {
+  const bounded = await readBoundedBody(c.req.raw,MAX_FRAGMENT_BODY_BYTES);
+  if (!bounded.ok) return c.json({ error:"request body too large" },413);
+  const body = (()=>{try{return JSON.parse(bounded.body) as Record<string,unknown>;}catch{return null;}})();
+  const expectedRevision=readExpectedRevision(body);
+  const id=c.req.param("id");
+  if (expectedRevision===null || !/^append_[A-Za-z0-9_-]{12,72}$/.test(id)) return c.json({ error:"invalid rollback request" },400);
+  const result=await rollbackAppendedFragment(c.env.DB,c.req.param("editionSlug"),c.req.param("articleSlug"),id,expectedRevision,new Date().toISOString());
+  if (!result.ok) {
+    if (result.reason==="not_found") return c.json({ error:"fragment not found" },404);
+    if (result.reason==="invalid_transition") return c.json({ error:"only review fragments can be rolled back" },422);
+    return c.json({ error:"revision conflict",expectedRevision },409);
+  }
+  return c.json(result);
 });
 
 const GUIDE_OPS = new Set(["approve", "retire", "restore"]);
