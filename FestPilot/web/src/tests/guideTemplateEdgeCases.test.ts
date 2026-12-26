@@ -232,9 +232,13 @@ describe("Unicode and bilingual encoding", () => {
 
 // ═══════════════════════════════════════════════════════════════
 // 5. Edition Isolation (API-level)
+//    Requires a running local API on :8787. Skipped in CI (no server).
+//    Run locally: FP_API_TEST=1 npx vitest run guideTemplateEdgeCases
 // ═══════════════════════════════════════════════════════════════
 
-describe("Edition isolation (API)", () => {
+const apiDescribe = process.env.FP_API_TEST ? describe : describe.skip;
+
+apiDescribe("Edition isolation (API)", () => {
   const API = "http://127.0.0.1:8787/api/guides";
 
   it("BR2027 and Belgium return different article sets", async () => {
@@ -295,7 +299,7 @@ describe("Edition isolation (API)", () => {
 // 6. CAS Concurrency (expectedRevision)
 // ═══════════════════════════════════════════════════════════════
 
-describe("CAS concurrency (expectedRevision)", () => {
+apiDescribe("CAS concurrency (expectedRevision)", () => {
   const API = "http://127.0.0.1:8787/api/guides";
 
   it("public catalog does NOT expose revision (admin-only field)", async () => {
