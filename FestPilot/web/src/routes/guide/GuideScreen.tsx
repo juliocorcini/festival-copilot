@@ -26,6 +26,7 @@ import type { TemplateType } from "../../domain/guideTemplates";
 import { useEditionProgress } from "../../data/companionStore";
 import { useGuideFocusRestore } from "./useGuideFocusRestore";
 import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
+import { contextualAssetForSlug } from "../../domain/journeyAssets";
 import {
   VISUAL_SLUGS, isLegacyVisualEdition, TemperatureTable, BrazilSchematicMap, MetroDiagram,
   PhraseCards, PackingChecklist, PlugDiagram, OfflineChecklist,
@@ -578,6 +579,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
     return (
       <>
         <StackHeader title={article.title[lang] || article.title.en} backTo={`/f/${slug}/guide`} />
+        <ArticleHeroImage articleSlug={articleSlug} lang={lang} />
         <div ref={containerRef} tabIndex={-1} className="screen" style={{ padding: 16, outline: "none" }} data-testid="guide-article-detail">
           {/* Draft preview banner */}
           {isPreview && (
@@ -855,6 +857,39 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Article hero image — contextual asset at the top of Q&A pages
+// Only shown when the article has a mapped contextual asset.
+// Uses the same journeyAssets registry (editionSlug-aware in future).
+// ---------------------------------------------------------------------------
+
+function ArticleHeroImage({ articleSlug, lang }: { articleSlug: string; lang: string }): JSX.Element | null {
+  const asset = contextualAssetForSlug(articleSlug);
+  if (!asset) return null;
+
+  const alt = asset.informative
+    ? (lang === "pt" ? asset.altPt : asset.altEn)
+    : "";
+
+  return (
+    <div className="guide-article-hero-img">
+      <img
+        src={`/assets/journey/${asset.file}`}
+        alt={alt}
+        loading="eager"
+        width={640}
+        height={213}
+        style={{
+          width: "100%",
+          maxHeight: 180,
+          objectFit: "cover",
+          display: "block",
+        }}
+      />
+    </div>
+  );
+}
 
 function fallbackCopy(text: string): void {
   const ta = document.createElement("textarea");

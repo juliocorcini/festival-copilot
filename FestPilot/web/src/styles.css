@@ -3464,6 +3464,29 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   font-size: 12px;
 }
 
+/* Empty chapter (e.g. exit with no published articles) */
+.journey-empty-chapter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 16px;
+  text-align: center;
+}
+.journey-empty-text {
+  font-size: 13px;
+  color: var(--journey-secondary);
+  font-style: italic;
+  margin: 0;
+}
+
+/* Narrative flow — articles with visual rhythm */
+.journey-narrative {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 /* Schematic map — editorial style */
 .journey-map-figure {
   margin: 12px 0 16px;

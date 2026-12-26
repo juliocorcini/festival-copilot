@@ -412,6 +412,7 @@ function ChapterSection({
 }): JSX.Element {
   const [expanded, setExpanded] = useState(false);
   const isCollapsed = !!collapseReason && !expanded;
+  const isEmpty = articles.length === 0;
 
   // In Essential mode, show limited articles; in Complete or expanded, show all
   const visibleArticles = (mode === "essential" && !expanded)
@@ -431,10 +432,21 @@ function ChapterSection({
       {/* Chapter cover */}
       <JourneyChapterCover chapter={chapter} t={t} />
 
-      {/* Chapter content */}
+      {/* Chapter content — narrative flow */}
       <div className="journey-chapter-body">
-        {/* Collapsed state */}
-        {isCollapsed ? (
+        {/* Empty chapter (e.g. CH-7 exit with no published articles) */}
+        {isEmpty ? (
+          <div className="journey-empty-chapter">
+            <span className="ms" style={{ fontSize: 24, color: "var(--journey-secondary)" }}>
+              {chapter.icon}
+            </span>
+            <p className="journey-empty-text">
+              {lang === "pt"
+                ? "Conteúdo em preparação — dicas de retorno em breve."
+                : "Content in preparation — departure tips coming soon."}
+            </p>
+          </div>
+        ) : isCollapsed ? (
           <div className="journey-collapsed">
             <p className="journey-collapsed-reason">
               {t(collapseReason as Parameters<typeof t>[0], { count: articles.length })}
@@ -449,8 +461,8 @@ function ChapterSection({
           </div>
         ) : (
           <>
-            {/* Article cards */}
-            <div className="journey-articles">
+            {/* Narrative flow: hero articles with photos + summary flow */}
+            <div className="journey-articles journey-narrative">
               {visibleArticles.map((article, idx) => (
                 <JourneyArticleCard
                   key={article.slug}
