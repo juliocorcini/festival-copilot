@@ -9,7 +9,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useGroupLive } from "./groups";
 
-type WsHandler = { onmessage?: (ev: MessageEvent) => void; onclose?: () => void };
+type WsHandler = {
+  onmessage?: (ev: MessageEvent) => void;
+  onclose?: () => void;
+  close?: ReturnType<typeof vi.fn>;
+};
 
 let wsInstances: WsHandler[];
 let origWebSocket: typeof WebSocket;
@@ -127,11 +131,11 @@ describe("shared WS pool (useGroupLive)", () => {
 
     u1();
     // Still one listener — WS stays open
-    expect((wsInstances[0] as unknown as { close: ReturnType<typeof vi.fn> }).close).not.toHaveBeenCalled();
+    expect(wsInstances[0]?.close).not.toHaveBeenCalled();
 
     u2();
     // All gone — WS closed
-    expect((wsInstances[0] as unknown as { close: ReturnType<typeof vi.fn> }).close).toHaveBeenCalled();
+    expect(wsInstances[0]?.close).toHaveBeenCalled();
   });
 
   it("does nothing when groupId is undefined", () => {

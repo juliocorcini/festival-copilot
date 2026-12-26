@@ -162,23 +162,30 @@ function waitForSwPrime(
 }
 
 /**
- * Collect same-origin hashed asset URLs from the Vite build manifest.
- * Falls back to empty array if manifest is unavailable (dev mode).
+ * Collect same-origin hashed asset URLs from the current document.
+ *
+ * Reads <script src> and <link rel=stylesheet href> already loaded in the page.
+ * This captures the initial chunks (index, vendor, CSS) without needing the Vite
+ * build manifest, which isn't served in production. Lazy chunks are cached on
+ * demand by the SW's cacheFirstAsset handler.
  */
-async function collectBuildAssets(): Promise<string[]> {
-  try {
-    const res = await fetch("/.vite/manifest.json");
-    if (!res.ok) return [];
-    const manifest = await res.json() as Record<string, { file: string; css?: string[] }>;
-    const urls: string[] = [];
-    for (const entry of Object.values(manifest)) {
-      if (entry.file) urls.push(`/${entry.file}`);
-      for (const css of entry.css ?? []) urls.push(`/${css}`);
-    }
-    return urls;
-  } catch {
-    return [];
+function collectBuildAssets(): string[] {
+  const urls: string[] = [];
+  const origin = globalThis.location?.origin;
+  if (!origin) return urls;
+  for (const el of document.querySelectorAll("script[src]")) {
+    try {
+      const src = (el as HTMLScriptElement).src;
+      if (src && new URL(src).origin === origin) urls.push(new URL(src).pathname);
+    } catch { /* skip malformed */ }
   }
+  for (const el of document.querySelectorAll('link[rel="stylesheet"]')) {
+    try {
+      const href = (el as HTMLLinkElement).href;
+      if (href && new URL(href).origin === origin) urls.push(new URL(href).pathname);
+    } catch { /* skip malformed */ }
+  }
+  return urls;
 }
 
 export function useOfflinePrepare(): [PrepareState, PrepareActions] {
@@ -305,7 +312,7 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
       setState((s) => ({ ...s, phase: "priming-sw", progress: 80 }));
 
       // 5. Collect build assets + prime SW shell+chunks
-      const buildAssets = await collectBuildAssets();
+      const buildAssets = collectBuildAssets();
       const swResult = await waitForSwPrime(manifest.id, signal, buildAssets);
 
       if (signal.aborted || swResult === "aborted") return;

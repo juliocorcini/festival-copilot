@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from "react";
+import { lazy, Suspense, type ComponentType } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./app/AppLayout";
 import { UpdateBanner } from "./app/UpdateBanner";
@@ -15,19 +15,23 @@ import { HtmlLangSync } from "./app/HtmlLangSync";
 import { RequireOnboarding } from "./app/RequireOnboarding";
 import { StackLayout } from "./app/StackLayout";
 import { GuideLayout } from "./app/GuideLayout";
-import { OnboardingScreen } from "./routes/onboarding/OnboardingScreen";
-import { IntentScreen } from "./routes/onboarding/IntentScreen";
-import { MusicFlowScreen } from "./routes/onboarding/MusicFlowScreen";
-// Hot path stays eager (first paint for a solo day-1 user): the 4 primary tabs + onboarding +
-// shells. Every other cluster (map, lock-in, the whole squad/presence/meet flow, settings, admin)
-// is code-split so it only costs bytes when first reached. Layouts wrap their <Outlet/> in a
-// Suspense boundary, so the lazy screens below need no per-route fallback.
+// Hot path stays eager (first paint for a solo day-1 user): the 4 primary tabs + shells.
+// Onboarding, admin, and all other clusters are code-split so they only cost bytes when
+// first reached. Layouts wrap their <Outlet/> in a Suspense boundary, so the lazy screens
+// below need no per-route fallback.
 import { NowScreen } from "./routes/NowScreen";
 import { TimetableScreen } from "./routes/TimetableScreen";
 import { LineupScreen } from "./routes/LineupScreen";
 import { MyPlanScreen } from "./routes/MyPlanScreen";
-import { AdminGate } from "./admin/AdminGate";
-import { AdminLayout } from "./admin/AdminLayout";
+
+// Onboarding: shown once during first visit, then never again.
+const OnboardingScreen = lazy(() => named(import("./routes/onboarding/OnboardingScreen"), "OnboardingScreen"));
+const IntentScreen = lazy(() => named(import("./routes/onboarding/IntentScreen"), "IntentScreen"));
+const MusicFlowScreen = lazy(() => named(import("./routes/onboarding/MusicFlowScreen"), "MusicFlowScreen"));
+
+// Admin: niche audience, never in the hot path.
+const AdminGate = lazy(() => named(import("./admin/AdminGate"), "AdminGate"));
+const AdminLayout = lazy(() => named(import("./admin/AdminLayout"), "AdminLayout"));
 
 const named = <T extends Record<string, unknown>, K extends keyof T>(p: Promise<T>, key: K) =>
   p.then((m) => ({ default: m[key] as unknown as ComponentType }));
@@ -97,10 +101,10 @@ export function App(): JSX.Element {
       <GlobalPingBanner />
       <HtmlLangSync />
       <Routes>
-        {/* Onboarding: festival selection → intent → optional music flow */}
-        <Route path="/onboarding" element={<OnboardingScreen />} />
-        <Route path="/onboarding/start" element={<IntentScreen />} />
-        <Route path="/onboarding/music" element={<MusicFlowScreen />} />
+        {/* Onboarding: festival selection → intent → optional music flow (lazy) */}
+        <Route path="/onboarding" element={<Suspense fallback={null}><OnboardingScreen /></Suspense>} />
+        <Route path="/onboarding/start" element={<Suspense fallback={null}><IntentScreen /></Suspense>} />
+        <Route path="/onboarding/music" element={<Suspense fallback={null}><MusicFlowScreen /></Suspense>} />
         {/* Guide: public, no onboarding required (LEIA Step 03). GuideLayout provides
             the .app + .scr scroll container that body(overflow:hidden) requires. */}
         <Route element={<GuideLayout />}>
@@ -153,8 +157,8 @@ export function App(): JSX.Element {
             <Route path="settings/about" element={<AboutScreen />} />
           </Route>
         </Route>
-        <Route path="/admin" element={<AdminGate />}>
-          <Route element={<AdminLayout />}>
+        <Route path="/admin" element={<Suspense fallback={null}><AdminGate /></Suspense>}>
+          <Route element={<Suspense fallback={null}><AdminLayout /></Suspense>}>
             <Route index element={<AdminFestivalsScreen />} />
             <Route path="guide" element={<AdminGuideScreen />} />
             <Route path="prototypes" element={<AdminPrototypePreview />} />
