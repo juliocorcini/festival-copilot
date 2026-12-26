@@ -20,6 +20,7 @@ import {
   getArticle,
   getGuideEdition,
   getLastImportRun,
+  getPublicArticleDetail,
   listArticles,
   listCategories,
   listEvidence,
@@ -532,5 +533,114 @@ describe("[FP04-IMPORT] guide import pipeline", () => {
 
     const adminAll = await listArticles(d1, EDITION);
     expect(adminAll).toHaveLength(3);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getPublicArticleDetail — DTO parity with buildPublicCatalog
+// ---------------------------------------------------------------------------
+
+describe("[FP04-CONTENT] getPublicArticleDetail — single-article query", () => {
+  let d1: D1Database;
+  beforeEach(async () => ({ d1 } = await freshDb()));
+
+  async function seedEdition(): Promise<void> {
+    await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
+    await replaceCategories(d1, EDITION, [{ id: "arrival-entry", nameEn: "Arrival", namePt: "Chegada", sortOrder: 0 }]);
+    await replaceEvidence(d1, EDITION, [
+      { id: "s001", url: "https://example.com/source1", titleEn: "Source 1", titlePt: "Fonte 1", publisher: "EX", checkedAtUtc: NOW, validUntil: null },
+      { id: "s002", url: "https://example.com/source2", titleEn: "Source 2", titlePt: "Fonte 2", publisher: "EX", checkedAtUtc: NOW, validUntil: null },
+    ]);
+  }
+
+  it("returns the same article DTO as buildPublicCatalog", async () => {
+    await seedEdition();
+    const art = makeArticle("test-article", {
+      summaryStatus: "approved",
+      sourceIdsJson: '["s001"]',
+    });
+    await upsertArticle(d1, art);
+    await replaceFragments(d1, EDITION, "test-article", [
+      {
+        sortOrder: 0, kind: "practical", status: "approved",
+        headingEn: "Block 1", headingPt: "Bloco 1",
+        textEn: "Text EN", textPt: "Texto PT",
+        sourceIdsJson: '["s002"]', verifiedAtUtc: NOW, validUntil: null,
+      },
+    ]);
+
+    const catalog = await buildPublicCatalog(d1, EDITION);
+    const catalogArticle = catalog!.articles.find((a) => a.slug === "test-article");
+    expect(catalogArticle).toBeDefined();
+
+    const detail = await getPublicArticleDetail(d1, EDITION, "test-article");
+    expect(detail).not.toBeNull();
+
+    // DTO parity: article fields should match
+    expect(detail!.article.slug).toBe(catalogArticle!.slug);
+    expect(detail!.article.title).toEqual(catalogArticle!.title);
+    expect(detail!.article.summary).toEqual(catalogArticle!.summary);
+    expect(detail!.article.blocks).toHaveLength(catalogArticle!.blocks.length);
+    expect(detail!.article.blocks[0]!.text).toEqual(catalogArticle!.blocks[0]!.text);
+    expect(detail!.article.blocks[0]!.heading).toEqual(catalogArticle!.blocks[0]!.heading);
+    expect(detail!.article.callout).toEqual(catalogArticle!.callout);
+    expect(detail!.article.pageContent).toEqual(catalogArticle!.pageContent);
+    expect(detail!.article.sourceIds).toEqual(catalogArticle!.sourceIds);
+
+    // Sources: detail only includes referenced sources; catalog includes all used
+    expect(detail!.sources).toHaveProperty("s001");
+    expect(detail!.sources).toHaveProperty("s002");
+  });
+
+  it("returns null for a draft article", async () => {
+    await seedEdition();
+    await upsertArticle(d1, makeArticle("draft-only", { summaryStatus: "draft" }));
+    expect(await getPublicArticleDetail(d1, EDITION, "draft-only")).toBeNull();
+  });
+
+  it("returns null for an expired article", async () => {
+    await seedEdition();
+    await upsertArticle(d1, makeArticle("expired", {
+      summaryStatus: "approved",
+      validUntil: "2025-01-01T00:00:00Z",
+    }));
+    expect(await getPublicArticleDetail(d1, EDITION, "expired")).toBeNull();
+  });
+
+  it("returns null for a nonexistent article", async () => {
+    await seedEdition();
+    expect(await getPublicArticleDetail(d1, EDITION, "does-not-exist")).toBeNull();
+  });
+
+  it("isolates by edition — different edition sees nothing", async () => {
+    await seedEdition();
+    await upsertArticle(d1, makeArticle("edition-test", { summaryStatus: "approved" }));
+    await replaceFragments(d1, EDITION, "edition-test", [
+      { sortOrder: 0, kind: "practical", status: "approved", headingEn: "", headingPt: "", textEn: "X", textPt: "Y", sourceIdsJson: "[]", verifiedAtUtc: NOW, validUntil: null },
+    ]);
+
+    // Same edition: found
+    const found = await getPublicArticleDetail(d1, EDITION, "edition-test");
+    expect(found).not.toBeNull();
+
+    // Different edition: not found
+    const other = await getPublicArticleDetail(d1, "other-edition", "edition-test");
+    expect(other).toBeNull();
+  });
+
+  it("includes only referenced sources, not all edition sources", async () => {
+    await seedEdition();
+    await upsertArticle(d1, makeArticle("partial-sources", {
+      summaryStatus: "approved",
+      sourceIdsJson: '["s001"]',
+    }));
+    await replaceFragments(d1, EDITION, "partial-sources", [
+      { sortOrder: 0, kind: "practical", status: "approved", headingEn: "", headingPt: "", textEn: "X", textPt: "Y", sourceIdsJson: "[]", verifiedAtUtc: NOW, validUntil: null },
+    ]);
+
+    const detail = await getPublicArticleDetail(d1, EDITION, "partial-sources");
+    expect(detail).not.toBeNull();
+    expect(detail!.sources).toHaveProperty("s001");
+    expect(detail!.sources).not.toHaveProperty("s002"); // not referenced
   });
 });

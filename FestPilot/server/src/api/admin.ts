@@ -14,6 +14,7 @@ import {
 import { getFestivalMap, upsertFestivalMap, type FestivalMapInput } from "./repo";
 import {
   buildPublicCatalog,
+  getGuideEdition,
   listGuideEditions,
   patchFragment,
   setArticleStatus,
@@ -274,13 +275,24 @@ admin.get("/prototypes/:id", (c) => {
 // Cache-Control: no-store ensures no browser/CDN/SW caching of draft content.
 admin.get("/guides/:editionSlug", async (c) => {
   const editionSlug = c.req.param("editionSlug");
-  const catalog = await buildPublicCatalog(c.env.DB, editionSlug, { includeAll: true });
-  c.header("Cache-Control", "no-store, no-cache, must-revalidate");
-  if (!catalog) {
-    // Edition exists as a festival but has no guide data yet — return empty catalog
-    return c.json({ categories: [], articles: [], sources: {} });
+  const edition = await getGuideEdition(c.env.DB, editionSlug);
+
+  // ETag allows 304 on admin refresh (1 query instead of 5).
+  if (edition) {
+    const etag = `"admin-guide-${editionSlug}-r${edition.revision}"`;
+    if (c.req.header("if-none-match") === etag) {
+      return new Response(null, { status: 304 });
+    }
+    const catalog = await buildPublicCatalog(c.env.DB, editionSlug, { includeAll: true, edition });
+    // no-store prevents intermediary caching — correct for admin (draft content).
+    c.header("Cache-Control", "no-store, no-cache, must-revalidate");
+    c.header("ETag", etag);
+    return c.json(catalog ?? { categories: [], articles: [], sources: {} });
   }
-  return c.json(catalog);
+
+  // Edition not found — return empty catalog.
+  c.header("Cache-Control", "no-store, no-cache, must-revalidate");
+  return c.json({ categories: [], articles: [], sources: {} });
 });
 
 function readExpectedRevision(body: Record<string, unknown> | null): number | null {

@@ -905,15 +905,111 @@ export async function getLastImportRun(
 }
 
 // ---------------------------------------------------------------------------
+// Single-article detail (D1 optimization: 2-3 queries instead of rebuilding full catalog)
+// ---------------------------------------------------------------------------
+
+export interface SingleArticleDetail {
+  article: PublicArticle;
+  sources: Record<string, { url: string }>;
+}
+
+/**
+ * Load a single public article with its fragments and referenced sources.
+ * Uses 3 parallel queries (article + fragments + evidence) instead of the
+ * 4-5 queries that buildPublicCatalog needs for the full catalog.
+ *
+ * Returns null if the article does not exist, is not approved, or is expired.
+ */
+export async function getPublicArticleDetail(
+  db: D1Database,
+  editionSlug: string,
+  articleSlug: string,
+): Promise<SingleArticleDetail | null> {
+  const nowIso = new Date().toISOString();
+
+  // 2 parallel queries: article + fragments (evidence is loaded only if needed).
+  const [article, fragments] = await Promise.all([
+    getArticle(db, editionSlug, articleSlug),
+    listFragments(db, editionSlug, articleSlug, { publicOnly: true, nowIso }),
+  ]);
+
+  if (!article) return null;
+  // Public filter: only approved + not expired.
+  if (!PUBLIC_STATUSES.includes(article.summaryStatus as ReviewStatus)) return null;
+  if (article.validUntil && article.validUntil < nowIso) return null;
+
+  // Collect source IDs from article + fragments.
+  const artSourceIds: string[] = JSON.parse(article.sourceIdsJson || "[]");
+  const allSourceIds = new Set(artSourceIds);
+  for (const f of fragments) {
+    const fIds: string[] = JSON.parse(f.sourceIdsJson || "[]");
+    for (const id of fIds) allSourceIds.add(id);
+  }
+
+  // Load only referenced evidence (1 query with IN clause, not full table).
+  const sources: Record<string, { url: string }> = {};
+  if (allSourceIds.size > 0) {
+    const ids = [...allSourceIds];
+    const placeholders = ids.map(() => "?").join(",");
+    const { results } = await db
+      .prepare(`SELECT id, url FROM guide_evidence WHERE edition_slug = ? AND id IN (${placeholders})`)
+      .bind(editionSlug, ...ids)
+      .all<{ id: string; url: string }>();
+    for (const r of results) sources[r.id] = { url: r.url };
+  }
+
+  // Build the PublicArticle DTO (same shape as buildPublicCatalog produces).
+  const blocks = fragments.map((f) => {
+    const block: PublicArticle["blocks"][number] = {
+      heading: f.headingEn || f.headingPt ? { en: f.headingEn ?? "", pt: f.headingPt ?? "" } : undefined,
+      text: { en: f.textEn, pt: f.textPt },
+    };
+    return block;
+  });
+
+  const callout = article.calloutTextEn && article.calloutTextPt
+    ? {
+        kind: article.calloutKind ?? "tip",
+        title: { en: article.calloutTitleEn ?? "", pt: article.calloutTitlePt ?? "" },
+        text: { en: article.calloutTextEn, pt: article.calloutTextPt },
+      }
+    : null;
+
+  const pageContent = article.pageContentEn && article.pageContentPt
+    ? { en: JSON.parse(article.pageContentEn) as string[], pt: JSON.parse(article.pageContentPt) as string[] }
+    : null;
+
+  return {
+    article: {
+      slug: article.slug,
+      categoryId: article.categoryId,
+      title: { en: article.titleEn, pt: article.titlePt },
+      summary: { en: article.summaryEn, pt: article.summaryPt },
+      keywords: article.keywords ?? "",
+      related: article.relatedSlug,
+      next: article.nextSlug,
+      actionId: article.actionId,
+      sourcePage: article.sourcePage,
+      aliases: JSON.parse(article.aliasesJson || "[]"),
+      blocks,
+      callout,
+      pageContent,
+      sourceIds: artSourceIds,
+    },
+    sources,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Public catalog builder
 // ---------------------------------------------------------------------------
 
 export async function buildPublicCatalog(
   db: D1Database,
   editionSlug: string,
-  opts?: { includeAll?: boolean },
+  opts?: { includeAll?: boolean; edition?: GuideEdition },
 ): Promise<PublicGuideCatalog | null> {
-  const edition = await getGuideEdition(db, editionSlug);
+  const edition = opts?.edition ?? await getGuideEdition(db, editionSlug);
   if (!edition) return null;
 
   const publicOnly = !opts?.includeAll;

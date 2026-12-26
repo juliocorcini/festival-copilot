@@ -347,7 +347,12 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
       url = `${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`;
     }
 
-    fetch(url, { signal: controller.signal, headers, cache: "no-store" })
+    // Public: "default" respects max-age=60 + ETag/304 → browser serves from HTTP cache
+    // within the freshness window, reducing server hits. Admin: "no-store" always hits server
+    // (but server can 304 with ETag, saving the response body transfer).
+    const cacheMode: RequestCache = mode === "admin" ? "no-store" : "default";
+
+    fetch(url, { signal: controller.signal, headers, cache: cacheMode })
       .then(async (res) => {
         if (!res.ok) {
           if (mode === "admin" && res.status === 401) {
@@ -361,10 +366,10 @@ export function useGuide(editionSlug: string | null): UseGuideResult {
               // abort our own fallback fetch via the listener. The token
               // change is detected by prevTokenRef effect on next render.
             } catch { /* noop */ }
-            // Fallback to public endpoint (same signal/timeout).
+            // Fallback to public endpoint — use "default" (server has Cache-Control).
             const pubRes = await fetch(
               `${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`,
-              { signal: controller.signal, cache: "no-store" },
+              { signal: controller.signal, cache: "default" },
             );
             if (!pubRes.ok) {
               if (pubRes.status === 404) {
@@ -536,7 +541,8 @@ export function prefetchGuide(editionSlug: string): void {
 
   const url = `${API_BASE}/api/guides/${encodeURIComponent(editionSlug)}`;
 
-  fetch(url, { signal: controller.signal, cache: "no-store" })
+  // Prefetch uses "default" — browser HTTP cache serves within max-age=60 without a server hit.
+  fetch(url, { signal: controller.signal, cache: "default" })
     .then(async (res) => {
       if (!res.ok) return;
       const data = await res.json() as GuideCatalog;
