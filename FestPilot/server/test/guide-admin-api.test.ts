@@ -66,6 +66,8 @@ function makeArticle(slug: string, overrides?: Partial<GuideArticle>): GuideArti
     createdAtUtc: NOW,
     updatedAtUtc: NOW,
     validUntil: null,
+    templateType: null,
+    templatePayload: null,
     ...overrides,
   };
 }

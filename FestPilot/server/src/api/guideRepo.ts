@@ -71,6 +71,8 @@ export interface GuideArticle {
   createdAtUtc: string;
   updatedAtUtc: string;
   validUntil: string | null;
+  templateType: string | null;
+  templatePayload: string | null;
 }
 
 export interface GuideFragment {
@@ -151,6 +153,8 @@ export interface PublicArticle {
   callout: { kind?: string; title: { en: string; pt: string }; text: { en: string; pt: string } } | null;
   pageContent: { en: string[]; pt: string[] } | null;
   sourceIds: string[];
+  templateType?: string | null;
+  templatePayload?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -167,6 +171,7 @@ type ArticleRow = {
   callout_text_en: string | null; callout_text_pt: string | null;
   page_content_en: string | null; page_content_pt: string | null;
   created_at_utc: string; updated_at_utc: string; valid_until: string | null;
+  template_type: string | null; template_payload: string | null;
 };
 
 type FragmentRow = {
@@ -454,6 +459,8 @@ export type ArticleRevisionPatch = Partial<
     | "pageContentEn"
     | "pageContentPt"
     | "validUntil"
+    | "templateType"
+    | "templatePayload"
   >
 >;
 
@@ -466,6 +473,7 @@ const CONTENT_FIELDS: ReadonlySet<keyof ArticleRevisionPatch> = new Set([
   "titleEn", "titlePt", "summaryEn", "summaryPt",
   "calloutTitleEn", "calloutTitlePt", "calloutTextEn", "calloutTextPt",
   "pageContentEn", "pageContentPt",
+  "templatePayload",
 ]);
 
 const VALID_FACT_KINDS: ReadonlySet<string> = new Set(["official", "julio", "community", "historical", "practical"]);
@@ -520,6 +528,18 @@ export async function updateArticleRevision(
   if (data.aliasesJson !== undefined) {
     try { JSON.parse(data.aliasesJson); } catch { return { ok: false, reason: "invalid_transition" }; }
   }
+  if (data.templateType !== undefined && data.templateType !== null) {
+    const VALID_TEMPLATE_TYPES = new Set([
+      "compare","steps","checklist","cards","tips","schedule",
+      "table","highlight","phrase","info","planner","weather","custom",
+    ]);
+    if (!VALID_TEMPLATE_TYPES.has(data.templateType)) {
+      return { ok: false, reason: "invalid_transition" };
+    }
+  }
+  if (data.templatePayload !== undefined && data.templatePayload !== null) {
+    try { JSON.parse(data.templatePayload); } catch { return { ok: false, reason: "invalid_transition" }; }
+  }
 
   // Build atomic UPDATE with SET clause from patch fields.
   const FIELD_MAP: Record<string, string> = {
@@ -531,6 +551,7 @@ export async function updateArticleRevision(
     calloutTextEn: "callout_text_en", calloutTextPt: "callout_text_pt",
     pageContentEn: "page_content_en", pageContentPt: "page_content_pt",
     validUntil: "valid_until",
+    templateType: "template_type", templatePayload: "template_payload",
   };
 
   const sets = ["revision = revision + 1", "updated_at_utc = ?"];
@@ -626,6 +647,8 @@ function mapArticleRow(r: ArticleRow): GuideArticle {
     pageContentEn: r.page_content_en, pageContentPt: r.page_content_pt,
     createdAtUtc: r.created_at_utc, updatedAtUtc: r.updated_at_utc,
     validUntil: r.valid_until,
+    templateType: r.template_type ?? null,
+    templatePayload: r.template_payload ?? null,
   };
 }
 
@@ -1051,6 +1074,8 @@ export async function getPublicArticleDetail(
       callout,
       pageContent,
       sourceIds: artSourceIds,
+      templateType: article.templateType,
+      templatePayload: article.templatePayload,
     },
     sources,
   };
@@ -1128,6 +1153,8 @@ export async function buildPublicCatalog(
       callout,
       pageContent,
       sourceIds: artSourceIds,
+      templateType: a.templateType,
+      templatePayload: a.templatePayload,
     };
     if (!publicOnly) {
       base.category = a.categoryId;

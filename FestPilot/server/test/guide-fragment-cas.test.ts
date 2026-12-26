@@ -72,6 +72,8 @@ function makeArticle(slug: string, revision = 1, status = "draft"): GuideArticle
     createdAtUtc: NOW,
     updatedAtUtc: NOW,
     validUntil: null,
+    templateType: null,
+    templatePayload: null,
   };
 }
 

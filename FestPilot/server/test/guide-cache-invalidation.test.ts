@@ -68,6 +68,8 @@ function makeArticle(slug: string, editionSlug: string, revision = 1): GuideArti
     createdAtUtc: NOW,
     updatedAtUtc: NOW,
     validUntil: null,
+    templateType: null,
+    templatePayload: null,
   };
 }
 

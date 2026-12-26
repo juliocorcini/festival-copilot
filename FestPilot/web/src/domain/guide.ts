@@ -32,6 +32,8 @@ export interface GuideArticle {
   callout: { title: { en: string; pt: string }; text: { en: string; pt: string } } | null;
   pageContent: { en: string[]; pt: string[] } | null;
   sourceIds: string[];
+  templateType?: string | null;
+  templatePayload?: string | null;
 }
 
 export interface GuideBlock {

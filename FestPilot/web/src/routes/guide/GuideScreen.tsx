@@ -21,6 +21,8 @@ import { useLanguage } from "../../app/settings";
 import { useGuide } from "../../data/useGuide";
 import { useOnboarding } from "../../data/localStore";
 import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../domain/guide";
+import { TemplateRenderer } from "./visuals/TemplateRenderer";
+import type { TemplateType } from "../../domain/guideTemplates";
 import { useEditionProgress } from "../../data/companionStore";
 import { useGuideFocusRestore } from "./useGuideFocusRestore";
 import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
@@ -587,7 +589,19 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
             {article.summary[lang] || article.summary.en}
           </p>
 
-          {/* Visual component (interactive/diagrammatic, renders below summary) */}
+          {/* Template-driven visual (new data-driven path, takes priority over legacy) */}
+          {article.templateType && article.templatePayload && !VISUAL_SLUGS.has(articleSlug) && (
+            <div style={{ marginBottom: 20 }}>
+              {(() => {
+                try {
+                  const payload = JSON.parse(article.templatePayload!);
+                  return <TemplateRenderer templateType={article.templateType as TemplateType} payload={payload} lang={lang} articleSlug={articleSlug} />;
+                } catch { return null; }
+              })()}
+            </div>
+          )}
+
+          {/* Legacy visual component (interactive/diagrammatic, renders below summary) */}
           {VISUAL_SLUGS.has(articleSlug) && (
             <div style={{ marginBottom: 20 }}>
               {articleSlug === "temperatures" && <TemperatureTable lang={lang} />}
@@ -645,9 +659,9 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
             </div>
           )}
 
-          {/* Body blocks — collapsible when a visual component is present */}
+          {/* Body blocks — collapsible when a visual or template component is present */}
           {article.blocks.length > 0 && (
-            VISUAL_SLUGS.has(articleSlug) ? (
+            (VISUAL_SLUGS.has(articleSlug) || (article.templateType && article.templatePayload)) ? (
               <CollapsibleBlocks blocks={article.blocks} lang={lang} />
             ) : (
               article.blocks.map((block, i) => (
