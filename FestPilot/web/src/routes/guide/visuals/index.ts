@@ -63,6 +63,18 @@ export { PearlsSteps } from "./PearlsSteps";
 export { MeetupPlan } from "./MeetupPlan";
 export { EmergencyCards } from "./EmergencyCards";
 
+/**
+ * All legacy visual components were created for Tomorrowland Brasil editions.
+ * They must NOT render for other festivals that happen to share an article slug.
+ * The edition slug follows "tomorrowland-brasil-YYYY" (annual re-editions).
+ */
+const LEGACY_VISUAL_EDITION_PREFIX = "tomorrowland-brasil";
+
+/** Check whether an edition slug belongs to the BR legacy visual set. */
+export function isLegacyVisualEdition(editionSlug: string): boolean {
+  return editionSlug.startsWith(LEGACY_VISUAL_EDITION_PREFIX);
+}
+
 /** Slugs that have dedicated visual components — 50/52 articles. */
 export const VISUAL_SLUGS = new Set([
   // Wave 1-2 (original 26)

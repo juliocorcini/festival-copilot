@@ -585,11 +585,13 @@ export type ArticleWriteResult =
   | { ok: false; reason: "not_found" | "conflict" | "invalid_transition" };
 
 // Content fields whose edit demotes an approved article back to "review".
+// Includes templateType: changing the type invalidates the existing payload,
+// requiring editorial re-approval even without a payload change.
 const CONTENT_FIELDS: ReadonlySet<keyof ArticleRevisionPatch> = new Set([
   "titleEn", "titlePt", "summaryEn", "summaryPt",
   "calloutTitleEn", "calloutTitlePt", "calloutTextEn", "calloutTextPt",
   "pageContentEn", "pageContentPt",
-  "templatePayload",
+  "templateType", "templatePayload",
 ]);
 
 const VALID_FACT_KINDS: ReadonlySet<string> = new Set(["official", "julio", "community", "historical", "practical"]);

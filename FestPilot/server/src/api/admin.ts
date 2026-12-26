@@ -345,11 +345,28 @@ function readArticleRevisionPatch(body: Record<string, unknown> | null): Article
   if (body.validUntil === null || typeof body.validUntil === "string") {
     patch.validUntil = body.validUntil as string | null;
   }
+  if (body.templateType === null || typeof body.templateType === "string") {
+    patch.templateType = body.templateType as string | null;
+  }
+  if (body.templatePayload === null || typeof body.templatePayload === "string") {
+    patch.templatePayload = body.templatePayload as string | null;
+  }
   return patch;
 }
 
+/** Max body bytes for guide article PATCH — covers all fields + 100KB template payload. */
+const MAX_GUIDE_BODY_BYTES = 200_000;
+
+/** Max body bytes for fragment PATCH — single block edit. */
+const MAX_FRAGMENT_BODY_BYTES = 50_000;
+
 admin.put("/guides/:editionSlug/articles/:articleSlug", async (c) => {
-  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  // Chunked-safe body size enforcement: reads actual bytes, not Content-Length header.
+  const rawBody = await c.req.text().catch(() => "");
+  if (new TextEncoder().encode(rawBody).length > MAX_GUIDE_BODY_BYTES) {
+    return c.json({ error: "request body too large" }, 413);
+  }
+  const body = (() => { try { return JSON.parse(rawBody) as Record<string, unknown>; } catch { return null; } })();
   const expectedRevision = readExpectedRevision(body);
   if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
 
@@ -363,6 +380,7 @@ admin.put("/guides/:editionSlug/articles/:articleSlug", async (c) => {
   );
   if (!result.ok) {
     if (result.reason === "not_found") return c.json({ error: "article not found" }, 404);
+    if (result.reason === "invalid_transition") return c.json({ error: "invalid field value" }, 400);
     return c.json({ error: "revision conflict", expectedRevision }, 409);
   }
   return c.json({ article: result.article });
@@ -371,7 +389,11 @@ admin.put("/guides/:editionSlug/articles/:articleSlug", async (c) => {
 // Patch a single fragment (block) by sort_order — for editorial corrections.
 // CAS-guarded via expectedRevision on the parent article.
 admin.put("/guides/:editionSlug/articles/:articleSlug/fragments/:sortOrder", async (c) => {
-  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const rawBody = await c.req.text().catch(() => "");
+  if (new TextEncoder().encode(rawBody).length > MAX_FRAGMENT_BODY_BYTES) {
+    return c.json({ error: "request body too large" }, 413);
+  }
+  const body = (() => { try { return JSON.parse(rawBody) as Record<string, unknown>; } catch { return null; } })();
   const expectedRevision = readExpectedRevision(body);
   if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
 
@@ -408,7 +430,11 @@ admin.post("/guides/:editionSlug/articles/:articleSlug/:operation", async (c) =>
   const operation = c.req.param("operation");
   if (!GUIDE_OPS.has(operation)) return c.json({ error: "invalid operation" }, 400);
 
-  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const rawBody = await c.req.text().catch(() => "");
+  if (new TextEncoder().encode(rawBody).length > MAX_FRAGMENT_BODY_BYTES) {
+    return c.json({ error: "request body too large" }, 413);
+  }
+  const body = (() => { try { return JSON.parse(rawBody) as Record<string, unknown>; } catch { return null; } })();
   const expectedRevision = readExpectedRevision(body);
   if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
 

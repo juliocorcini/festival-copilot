@@ -27,7 +27,7 @@ import { useEditionProgress } from "../../data/companionStore";
 import { useGuideFocusRestore } from "./useGuideFocusRestore";
 import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
 import {
-  VISUAL_SLUGS, TemperatureTable, BrazilSchematicMap, MetroDiagram,
+  VISUAL_SLUGS, isLegacyVisualEdition, TemperatureTable, BrazilSchematicMap, MetroDiagram,
   PhraseCards, PackingChecklist, PlugDiagram, OfflineChecklist,
   WeatherOverview, PaymentMethods, TicketCompare, StepGuide,
   SafetyTips, ComfortCompare, EntryTimes, VisaCheck, PassCompare,
@@ -589,20 +589,31 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
             {article.summary[lang] || article.summary.en}
           </p>
 
-          {/* Template-driven visual (new data-driven path, takes priority over legacy) */}
-          {article.templateType && article.templatePayload && !VISUAL_SLUGS.has(articleSlug) && (
-            <div style={{ marginBottom: 20 }}>
-              {(() => {
-                try {
-                  const payload = JSON.parse(article.templatePayload!);
-                  return <TemplateRenderer templateType={article.templateType as TemplateType} payload={payload} lang={lang} articleSlug={articleSlug} />;
-                } catch { return null; }
-              })()}
-            </div>
-          )}
+          {/* Edition-qualified visual rendering:
+              - BR edition + legacy slug → hardcoded component (preserves 48 layouts)
+              - Any edition + templateType set (but no legacy match) → TemplateRenderer
+              - Other editions never trigger legacy visuals even if slug collides */}
+          {(() => {
+            const hasLegacyVisual = isLegacyVisualEdition(slug) && VISUAL_SLUGS.has(articleSlug);
+            const hasTemplate = !!article.templateType && !!article.templatePayload;
+            return (
+              <>
+                {hasTemplate && !hasLegacyVisual && (
+                  <div style={{ marginBottom: 20 }}>
+                    {(() => {
+                      try {
+                        const payload = JSON.parse(article.templatePayload!);
+                        return <TemplateRenderer templateType={article.templateType as TemplateType} payload={payload} lang={lang} articleSlug={articleSlug} />;
+                      } catch { return null; }
+                    })()}
+                  </div>
+                )}
+              </>
+            );
+          })()}
 
-          {/* Legacy visual component (interactive/diagrammatic, renders below summary) */}
-          {VISUAL_SLUGS.has(articleSlug) && (
+          {/* Legacy visual component (BR edition only, slug match) */}
+          {isLegacyVisualEdition(slug) && VISUAL_SLUGS.has(articleSlug) && (
             <div style={{ marginBottom: 20 }}>
               {articleSlug === "temperatures" && <TemperatureTable lang={lang} />}
               {articleSlug === "location" && <BrazilSchematicMap lang={lang} />}
@@ -661,7 +672,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
 
           {/* Body blocks — collapsible when a visual or template component is present */}
           {article.blocks.length > 0 && (
-            (VISUAL_SLUGS.has(articleSlug) || (article.templateType && article.templatePayload)) ? (
+            ((isLegacyVisualEdition(slug) && VISUAL_SLUGS.has(articleSlug)) || (article.templateType && article.templatePayload)) ? (
               <CollapsibleBlocks blocks={article.blocks} lang={lang} />
             ) : (
               article.blocks.map((block, i) => (
