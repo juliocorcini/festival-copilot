@@ -382,7 +382,7 @@ admin.put("/guides/:editionSlug/articles/:articleSlug", async (c) => {
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("[admin] updateArticleRevision error:", msg);
-    return c.json({ error: "internal error", detail: msg }, 500);
+    return c.json({ error: "internal error" }, 500);
   }
   if (!result.ok) {
     if (result.reason === "not_found") return c.json({ error: "article not found" }, 404);

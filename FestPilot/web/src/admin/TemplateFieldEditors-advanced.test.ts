@@ -596,7 +596,9 @@ describe("full editor onChange simulation", () => {
   });
 
   it("table: add column → add row → edit cell → valid", () => {
-    const cols = [{ key: "name", header: bi("Name", "Nome"), type: "text" as const }];
+    const cols: Array<{ key: string; header: BiText; type: "text" | "number" | "boolean" | "icon" }> = [
+      { key: "name", header: bi("Name", "Nome"), type: "text" },
+    ];
     let rows: Record<string, string | number | boolean>[] = [{ name: "Item A" }];
 
     const newCols = listAdd(cols, () => ({
