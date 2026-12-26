@@ -39,6 +39,7 @@ export function JourneyArticleCard({ article, slug, lang, tier }: Props): JSX.El
       <div className="journey-hero-block" data-testid={`journey-article-${article.slug}`}>
         <Link
           to={`/f/${slug}/guide/${article.slug}`}
+          state={{ fromJourney: true }}
           className="journey-card journey-card-hero"
         >
           {/* Contextual image for hero cards */}
@@ -71,6 +72,7 @@ export function JourneyArticleCard({ article, slug, lang, tier }: Props): JSX.El
     return (
       <Link
         to={`/f/${slug}/guide/${article.slug}`}
+          state={{ fromJourney: true }}
         className="journey-card journey-card-mid"
         data-testid={`journey-article-${article.slug}`}
       >
@@ -91,6 +93,7 @@ export function JourneyArticleCard({ article, slug, lang, tier }: Props): JSX.El
   return (
     <Link
       to={`/f/${slug}/guide/${article.slug}`}
+          state={{ fromJourney: true }}
       className="journey-card journey-card-mini"
       data-testid={`journey-article-${article.slug}`}
     >

@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { StackHeader } from "../../app/StackHeader";
 import { useT, type TranslateFn } from "../../i18n";
 import { useLanguage } from "../../app/settings";
@@ -588,6 +588,8 @@ function ArticleList({ articles, slug, lang, onArticleClick }: { articles: Guide
 
 function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: string }): JSX.Element {
   const t = useT();
+  const { state } = useLocation();
+  const fromJourney = state?.fromJourney === true;
   const { language } = useLanguage();
   const lang = language === "pt" ? "pt" : "en";
   const { catalog, articleBySlug, loading, isPreview, isOffline } = useGuide(slug);
@@ -647,7 +649,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
 
     return (
       <>
-        <StackHeader title={article.title[lang] || article.title.en} backTo={`/f/${slug}/guide`} />
+        <StackHeader title={article.title[lang] || article.title.en} backTo={fromJourney ? undefined : `/f/${slug}/guide`} />
         <ArticleHeroImage editionSlug={slug} articleSlug={articleSlug} lang={lang} />
         <div ref={containerRef} tabIndex={-1} className="screen" style={{ padding: 16, outline: "none" }} data-testid="guide-article-detail">
           {/* Draft preview banner */}
