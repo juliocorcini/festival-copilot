@@ -203,6 +203,8 @@ export interface FestivalMapInput {
   baseDayKey: string;
   transform: MapTransformDoc;
   revision?: number;
+  /** Optimistic locking: if set, server uses CAS (409 on revision mismatch). */
+  expectedRevision?: number;
 }
 export const fetchFestivalMap = (id: string, signal?: AbortSignal): Promise<{ map: FestivalMapDto | null }> =>
   adminGet<{ map: FestivalMapDto | null }>(`/festivals/${id}/map`, signal);

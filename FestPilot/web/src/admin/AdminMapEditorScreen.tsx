@@ -59,6 +59,7 @@ export function AdminMapEditorScreen(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ tone: "ok" | "warn" | "info"; icon: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [knownRevision, setKnownRevision] = useState<number | null>(null);
 
   const load = useCallback(
     async (signal?: AbortSignal): Promise<void> => {
@@ -107,6 +108,7 @@ export function AdminMapEditorScreen(): JSX.Element {
             };
           })
         );
+        setKnownRevision(map?.revision ?? null);
         setError(null);
       } catch (err) {
         if (!signal?.aborted) setError(err instanceof AdminError ? `Couldn't load the map (${err.status}).` : "Couldn't load the map.");
@@ -135,7 +137,8 @@ export function AdminMapEditorScreen(): JSX.Element {
     () => controls.filter((c) =>
       Number.isFinite(c.x) && Number.isFinite(c.y) &&
       c.lng !== null && c.lng !== 0 &&
-      c.lat !== null && c.lat !== 0
+      c.lat !== null && c.lat !== 0 &&
+      Math.abs(c.lng) <= 180 && Math.abs(c.lat) <= 90
     ),
     [controls]
   );
@@ -206,6 +209,12 @@ export function AdminMapEditorScreen(): JSX.Element {
       setBanner({ tone: "warn", icon: "warning", message: "A night base image is required." });
       return;
     }
+    // Confirmation dialog — prevents accidental overwrites of published transform.
+    const stageCount = placedStages.length;
+    const confirmed = globalThis.confirm(
+      `Save map transform with ${stageCount} stage${stageCount === 1 ? "" : "s"} and ${controls.length} control point${controls.length === 1 ? "" : "s"}?\n\nThis will replace the currently published map for this festival.`,
+    );
+    if (!confirmed) return;
     setSaving(true);
     setBanner(null);
     const lngs = placedStages.map((s) => s.lng!);
@@ -245,11 +254,20 @@ export function AdminMapEditorScreen(): JSX.Element {
         })),
       },
     };
+    // Optimistic locking: send the revision we loaded so the server can CAS.
+    if (knownRevision !== null) {
+      input.expectedRevision = knownRevision;
+    }
     try {
       const r = await saveFestivalMap(festivalId, input);
+      setKnownRevision(r.revision);
       setBanner({ tone: "ok", icon: "check_circle", message: `Map saved (revision ${r.revision}). ${placedStages.length} stages placed.` });
     } catch (err) {
-      setBanner({ tone: "warn", icon: "error", message: err instanceof AdminError ? err.message : "Couldn't save the map." });
+      if (err instanceof AdminError && err.status === 409) {
+        setBanner({ tone: "warn", icon: "sync_problem", message: "Conflict — the map was modified by another editor. Reload to get the latest version." });
+      } else {
+        setBanner({ tone: "warn", icon: "error", message: err instanceof AdminError ? err.message : "Couldn't save the map." });
+      }
     } finally {
       setSaving(false);
     }
@@ -503,7 +521,10 @@ function ControlsPanel({
           </tr>
         </thead>
         <tbody>
-          {controls.map((c) => (
+          {controls.map((c) => {
+            const lngOob = c.lng !== null && Math.abs(c.lng) > 180;
+            const latOob = c.lat !== null && Math.abs(c.lat) > 90;
+            return (
             <tr key={c.id}>
               <td>
                 <NumCell value={c.x} onChange={(v) => onChange(c.id, { x: v ?? 0 })} />
@@ -513,9 +534,11 @@ function ControlsPanel({
               </td>
               <td>
                 <NumCell value={c.lng} step="any" onChange={(v) => onChange(c.id, { lng: v })} />
+                {lngOob && <span className="admin-inline-error" title="Longitude must be between -180 and 180">⚠️</span>}
               </td>
               <td>
                 <NumCell value={c.lat} step="any" onChange={(v) => onChange(c.id, { lat: v })} />
+                {latOob && <span className="admin-inline-error" title="Latitude must be between -90 and 90">⚠️</span>}
               </td>
               <td>
                 <button className="btn btn-ghost btn-sm" type="button" onClick={() => onRemove(c.id)} title="Remove">
@@ -523,7 +546,8 @@ function ControlsPanel({
                 </button>
               </td>
             </tr>
-          ))}
+            );
+          })}
           {controls.length === 0 ? (
             <tr>
               <td colSpan={5} className="admin-empty-cell">
@@ -715,7 +739,13 @@ function NumCell({
       type="number"
       step={step}
       value={value === null ? "" : value}
-      onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+      onChange={(e) => {
+        if (e.target.value === "") { onChange(null); return; }
+        const n = Number(e.target.value);
+        // Reject NaN and Infinity client-side — server also validates, but fast feedback is better.
+        if (!Number.isFinite(n)) return;
+        onChange(n);
+      }}
     />
   );
 }

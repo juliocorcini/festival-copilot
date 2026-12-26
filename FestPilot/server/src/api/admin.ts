@@ -11,7 +11,7 @@ import {
   listFestivalSuggestions,
   updateSuggestionStatus,
 } from "./festivalSuggestions";
-import { getFestivalMap, upsertFestivalMap, type FestivalMapInput } from "./repo";
+import { getFestivalMap, upsertFestivalMap, casUpdateFestivalMap, type FestivalMapInput } from "./repo";
 import {
   buildPublicCatalog,
   getGuideEdition,
@@ -495,11 +495,34 @@ admin.post("/festivals/:id/map", async (c) => {
   if (transformErrors.length > 0) {
     return c.json({ error: "Transform validation failed", details: transformErrors }, 400);
   }
-  // Auto-bump the revision on each publish unless the caller pins one (the local publish step pins
-  // a revision; the in-product editor just increments so re-saves don't reset it to 1).
+  // Optimistic locking: if the client sends expectedRevision, use CAS to prevent lost updates.
+  // Without expectedRevision, fall back to auto-increment (backward compatible with scripts/CLI).
   const current = await getFestivalMap(c.env.DB, festivalId);
+  const nowIso = new Date().toISOString();
+
+  if (typeof body.expectedRevision === "number") {
+    const newRevision = body.expectedRevision + 1;
+    const applied = current
+      ? await casUpdateFestivalMap(c.env.DB, festivalId, body, body.expectedRevision, newRevision, nowIso)
+      : false; // CAS requires an existing row; first save uses upsert below
+    if (!applied && current) {
+      return c.json({
+        error: "conflict",
+        message: `Map was modified (expected revision ${body.expectedRevision}, current is ${current.revision}). Reload and retry.`,
+        currentRevision: current.revision,
+      }, 409);
+    }
+    if (!current) {
+      // First save — no existing row to CAS against; use upsert with revision 1
+      await upsertFestivalMap(c.env.DB, festivalId, { ...body, revision: 1 }, nowIso);
+      return c.json({ ok: true, festivalId, revision: 1 });
+    }
+    return c.json({ ok: true, festivalId, revision: newRevision });
+  }
+
+  // Legacy path: auto-increment (no CAS)
   const revision = body.revision ?? (current?.revision ?? 0) + 1;
-  await upsertFestivalMap(c.env.DB, festivalId, { ...body, revision }, new Date().toISOString());
+  await upsertFestivalMap(c.env.DB, festivalId, { ...body, revision }, nowIso);
   return c.json({ ok: true, festivalId, revision });
 });
 

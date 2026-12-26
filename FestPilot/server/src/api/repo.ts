@@ -205,6 +205,8 @@ export interface FestivalMapInput {
   baseDayKey: string;
   transform: MapTransformDoc;
   revision?: number;
+  /** Optimistic locking: if set, the server uses CAS (409 on revision mismatch). */
+  expectedRevision?: number;
 }
 
 /** Build a client URL from a stored asset key. Static keys resolve under the web origin. */
@@ -268,4 +270,42 @@ export async function upsertFestivalMap(
       nowIso
     )
     .run();
+}
+
+/**
+ * Compare-and-swap update: only succeeds if the current revision matches expectedRevision.
+ * Returns true if the update was applied, false if the revision has changed (conflict).
+ * Does NOT insert a new row — the map must already exist.
+ */
+export async function casUpdateFestivalMap(
+  db: D1Database,
+  festivalId: string,
+  input: FestivalMapInput,
+  expectedRevision: number,
+  newRevision: number,
+  nowIso: string,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE festival_map
+       SET asset_slug     = ?,
+           base_night_key = ?,
+           base_day_key   = ?,
+           transform_json = ?,
+           revision       = ?,
+           updated_at_utc = ?
+       WHERE festival_id = ? AND revision = ?`
+    )
+    .bind(
+      input.assetSlug,
+      input.baseNightKey,
+      input.baseDayKey,
+      JSON.stringify(input.transform),
+      newRevision,
+      nowIso,
+      festivalId,
+      expectedRevision,
+    )
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
 }
