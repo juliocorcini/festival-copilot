@@ -124,7 +124,7 @@ export const BADGE_COLORS: Record<PersonaBadge, { bg: string; text: string }> = 
 export const BADGE_LABELS: Record<PersonaBadge, { pt: string; en: string }> = {
   dv: { pt: "DreamVille", en: "DreamVille" },
   hotel: { pt: "Hotel", en: "Hotel" },
-  undefined: { pt: "Indefinido", en: "Undefined" },
+  undefined: { pt: "Personalizar", en: "Customize" },
 };
 
 // ---------------------------------------------------------------------------

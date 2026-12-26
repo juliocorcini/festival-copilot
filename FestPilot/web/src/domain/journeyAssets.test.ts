@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   CONTEXTUAL_ASSETS,
+  BRAZIL_GUIDE_EDITION,
   contextualAssetForSlug,
   JOURNEY_ASSET_BASE,
   tierForArticle,
@@ -58,14 +59,29 @@ describe("journeyAssets", () => {
 
   describe("contextualAssetForSlug", () => {
     it("returns the asset for a mapped slug", () => {
-      const asset = contextualAssetForSlug("visa");
+      const asset = contextualAssetForSlug("visa", BRAZIL_GUIDE_EDITION);
       expect(asset).not.toBeNull();
       expect(asset!.file).toBe("tickets-bracelet.webp");
     });
 
     it("returns null for an unmapped slug", () => {
-      expect(contextualAssetForSlug("nonexistent-article")).toBeNull();
+      expect(contextualAssetForSlug("nonexistent-article", BRAZIL_GUIDE_EDITION)).toBeNull();
     });
+  });
+
+  it("keeps Brazil artwork edition-scoped and never assigns it to another festival", () => {
+    for (const slug of ["visa", "airport", "location", "bracelet-delivery", "medication"]) {
+      expect(contextualAssetForSlug(slug, "tomorrowland-belgium-2026")).toBeNull();
+      expect(tierForArticle(slug, 5, false, "tomorrowland-belgium-2026")).toBe("mini");
+    }
+    expect(contextualAssetForSlug("bracelet-delivery", BRAZIL_GUIDE_EDITION)?.file).toBe("bracelet-delivery.webp");
+    expect(contextualAssetForSlug("medication", BRAZIL_GUIDE_EDITION)?.file).toBe("festival-medication.webp");
+  });
+
+  it("uses the airport cover for Q&A without repeating it in the journey chapter", () => {
+    expect(contextualAssetForSlug("airport", BRAZIL_GUIDE_EDITION)?.file).toBe("ch-travel-airport.webp");
+    expect(tierForArticle("airport", 1, false, BRAZIL_GUIDE_EDITION)).toBe("mid");
+    expect(contextualAssetForSlug("luz-transfer", BRAZIL_GUIDE_EDITION)?.file).toBe("transportation-rail.webp");
   });
 
   describe("JOURNEY_ASSET_BASE", () => {
@@ -76,27 +92,27 @@ describe("journeyAssets", () => {
 
   describe("tierForArticle", () => {
     it("returns hero for articles with contextual assets", () => {
-      expect(tierForArticle("visa", 0, false)).toBe("hero");
-      expect(tierForArticle("packing", 5, false)).toBe("hero");
+      expect(tierForArticle("visa", 0, false, BRAZIL_GUIDE_EDITION)).toBe("hero");
+      expect(tierForArticle("packing", 5, false, BRAZIL_GUIDE_EDITION)).toBe("hero");
     });
 
     it("returns mid for safety articles without assets", () => {
-      expect(tierForArticle("help", 10, true)).toBe("mid");
+      expect(tierForArticle("help", 10, true, BRAZIL_GUIDE_EDITION)).toBe("mid");
     });
 
     it("returns mid for the first 3 articles without assets", () => {
-      expect(tierForArticle("weather", 0, false)).toBe("mid");
-      expect(tierForArticle("temperatures", 1, false)).toBe("mid");
-      expect(tierForArticle("atm", 2, false)).toBe("mid");
+      expect(tierForArticle("weather", 0, false, BRAZIL_GUIDE_EDITION)).toBe("mid");
+      expect(tierForArticle("temperatures", 1, false, BRAZIL_GUIDE_EDITION)).toBe("mid");
+      expect(tierForArticle("atm", 2, false, BRAZIL_GUIDE_EDITION)).toBe("mid");
     });
 
     it("returns mini for later articles without assets", () => {
-      expect(tierForArticle("plugs", 5, false)).toBe("mini");
-      expect(tierForArticle("metro-app", 8, false)).toBe("mini");
+      expect(tierForArticle("plugs", 5, false, BRAZIL_GUIDE_EDITION)).toBe("mini");
+      expect(tierForArticle("metro-app", 8, false, BRAZIL_GUIDE_EDITION)).toBe("mini");
     });
 
     it("hero takes priority over safety (safety with asset = hero)", () => {
-      expect(tierForArticle("allowed", 0, true)).toBe("hero");
+      expect(tierForArticle("allowed", 0, true, BRAZIL_GUIDE_EDITION)).toBe("hero");
     });
   });
 });

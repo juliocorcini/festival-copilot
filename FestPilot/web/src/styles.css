@@ -2983,7 +2983,7 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   --journey-secondary: #4e4a42;
   --journey-card: #fffaf0;
   --journey-border: rgba(35, 24, 14, 0.12);
-  --journey-accent: var(--accent);
+  --journey-accent: #8b4c00; /* AA on cream editorial surfaces; dark chrome keeps --accent */
   display: flex;
   flex-direction: column;
   height: var(--app-height, 100%);
@@ -3043,6 +3043,14 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   cursor: pointer;
   min-height: 32px;
   text-transform: uppercase;
+}
+.journey-badge { flex-shrink: 0; white-space: nowrap; }
+.journey-header-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.journey-header-back { flex: 0 0 44px; overflow: hidden; }
+.journey-badge .ms { display: inline-block; width: 14px; flex-shrink: 0; overflow: hidden; }
+@media (max-width: 360px) {
+  .journey-header-title { font-size: 18px; }
+  .journey-badge { font-size: 10px; padding-inline: 7px; letter-spacing: 0; }
 }
 .journey-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -3431,7 +3439,7 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
 .journey-collapsed-reason {
   font-size: 13px;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--journey-secondary);
   margin: 0 0 10px;
   font-style: italic;
 }
@@ -3445,9 +3453,9 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   min-height: 44px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--journey-accent);
   background: rgba(245, 166, 35, 0.08);
-  border: 1px solid rgba(245, 166, 35, 0.25);
+  border: 1px solid var(--journey-accent);
   border-radius: 10px;
   cursor: pointer;
 }
@@ -3464,9 +3472,9 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   min-height: 44px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--journey-secondary);
   background: none;
-  border: 1px solid var(--border);
+  border: 1px solid var(--journey-border);
   border-radius: 10px;
   cursor: pointer;
 }
@@ -3514,7 +3522,7 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
 }
 .journey-map-caption {
   font-size: 11px;
-  color: var(--muted);
+  color: var(--journey-secondary);
   text-align: center;
   margin-top: 6px;
   font-style: italic;
@@ -3650,8 +3658,8 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
 .journey-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .journey-option.selected {
   background: rgba(245, 166, 35, 0.12);
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--journey-accent);
+  color: var(--journey-ink);
 }
 .journey-option-icon { font-size: 22px; }
 .journey-option-label { font-size: 12px; font-weight: 600; text-align: center; }

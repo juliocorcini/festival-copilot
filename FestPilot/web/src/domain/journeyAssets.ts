@@ -57,9 +57,9 @@ export const CONTEXTUAL_ASSETS: Record<string, ContextualAsset> = {
 
   // ── Chapter 3: Transport ──────────────────────────────────────
   "airport": {
-    file: "transportation-rail.webp",
-    altPt: "Plataforma de transporte urbano",
-    altEn: "Urban transport platform",
+    file: "ch-travel-airport.webp",
+    altPt: "Ilustração de terminal aéreo com avião",
+    altEn: "Illustration of an airport terminal and airplane",
     informative: true,
   },
   "luz-transfer": {
@@ -194,8 +194,19 @@ export const CONTEXTUAL_ASSETS: Record<string, ContextualAsset> = {
   // ── Pending integration (JULIO-APPROVED-RELEASE, 26 Dec) ─────
   // Assets below await coordinated release with Main. Do not publish independently.
   // "accessible-festival": { file: "festival-accessibility.webp", ... } // draft only
-  // "bracelet-delivery": { file: TBD (Dave generating), ... }
-  // "medication": { file: TBD (Dave generating), ... }
+  // These assets are only visible when the Brazil 2027 catalog contains the published article.
+  "bracelet-delivery": {
+    file: "bracelet-delivery.webp",
+    altPt: "Ilustração de preparação e entrega de pulseira",
+    altEn: "Illustration of wristband preparation and delivery",
+    informative: true,
+  },
+  "medication": {
+    file: "festival-medication.webp",
+    altPt: "Ilustração de medicamentos e documentos para o festival",
+    altEn: "Illustration of medication and documents for the festival",
+    informative: true,
+  },
   // "ticket-change-refund": { file: "tickets-bracelet.webp", ... }
   // "access-reentry": { file: "festival-entry.webp", ... }
   // "hotel-neighborhood": { file: TBD (Global Journey context), ... }
@@ -205,7 +216,10 @@ export const CONTEXTUAL_ASSETS: Record<string, ContextualAsset> = {
 };
 
 /** Get the asset for a slug. Returns null if no contextual asset. */
-export function contextualAssetForSlug(slug: string): ContextualAsset | null {
+export const BRAZIL_GUIDE_EDITION = "tomorrowland-brasil-2027";
+
+export function contextualAssetForSlug(slug: string, editionSlug: string): ContextualAsset | null {
+  if (editionSlug !== BRAZIL_GUIDE_EDITION) return null;
   return CONTEXTUAL_ASSETS[slug] ?? null;
 }
 
@@ -225,9 +239,12 @@ export function tierForArticle(
   slug: string,
   indexInChapter: number,
   isSafety: boolean,
+  editionSlug: string,
 ): "hero" | "mid" | "mini" {
-  if (CONTEXTUAL_ASSETS[slug]) return "hero";
-  if (slug === "location") return "hero"; // hosts inline BrazilSchematicMap
+  // The airport artwork is already the chapter cover; keep it for Q&A detail only.
+  if (slug === "airport" && editionSlug === BRAZIL_GUIDE_EDITION) return "mid";
+  if (contextualAssetForSlug(slug, editionSlug)) return "hero";
+  if (slug === "location" && editionSlug === BRAZIL_GUIDE_EDITION) return "hero"; // hosts inline BrazilSchematicMap
   if (isSafety) return "mid";
   if (indexInChapter < 3) return "mid";
   return "mini";

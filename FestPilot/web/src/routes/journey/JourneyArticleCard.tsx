@@ -12,7 +12,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ACTION_REGISTRY, type GuideActionId, type GuideArticle } from "../../domain/guide";
-import { contextualAssetForSlug, JOURNEY_ASSET_BASE } from "../../domain/journeyAssets";
+import { contextualAssetForSlug, JOURNEY_ASSET_BASE, BRAZIL_GUIDE_EDITION } from "../../domain/journeyAssets";
 import { SAFETY_SLUGS } from "../../domain/journeyChapters";
 import { BrazilSchematicMap } from "./BrazilSchematicMap";
 
@@ -31,10 +31,10 @@ export function JourneyArticleCard({ article, slug, lang, tier }: Props): JSX.El
   const action = ACTION_REGISTRY[article.actionId as GuideActionId];
   const icon = action?.icon ?? "article";
   const isSafety = SAFETY_SLUGS.has(article.slug);
-  const asset = contextualAssetForSlug(article.slug);
+  const asset = contextualAssetForSlug(article.slug, slug);
 
   if (tier === "hero") {
-    const showMap = article.slug === "location";
+    const showMap = article.slug === "location" && slug === BRAZIL_GUIDE_EDITION;
     return (
       <div className="journey-hero-block" data-testid={`journey-article-${article.slug}`}>
         <Link

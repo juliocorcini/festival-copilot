@@ -476,7 +476,7 @@ function ChapterSection({
                   article={article}
                   slug={slug}
                   lang={lang}
-                  tier={tierForArticle(article.slug, idx, SAFETY_SLUGS.has(article.slug))}
+                  tier={tierForArticle(article.slug, idx, SAFETY_SLUGS.has(article.slug), slug)}
                 />
               ))}
             </div>

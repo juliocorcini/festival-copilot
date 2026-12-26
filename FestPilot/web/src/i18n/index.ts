@@ -1349,7 +1349,7 @@ const EN = {
   // Journey badge
   "journey.badge.dv": "DreamVille",
   "journey.badge.hotel": "Hotel",
-  "journey.badge.undefined": "Undefined",
+  "journey.badge.undefined": "Customize",
 } as const;
 
 export type MessageKey = keyof typeof EN;
@@ -2647,7 +2647,7 @@ const PT: Partial<Record<MessageKey, string>> = {
   // Journey badge
   "journey.badge.dv": "DreamVille",
   "journey.badge.hotel": "Hotel",
-  "journey.badge.undefined": "Indefinido",
+  "journey.badge.undefined": "Personalizar",
 };
 
 const DICT: Record<Language, Partial<Record<MessageKey, string>>> = { en: EN, pt: PT };

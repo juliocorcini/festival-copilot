@@ -579,7 +579,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
     return (
       <>
         <StackHeader title={article.title[lang] || article.title.en} backTo={`/f/${slug}/guide`} />
-        <ArticleHeroImage articleSlug={articleSlug} lang={lang} />
+        <ArticleHeroImage editionSlug={slug} articleSlug={articleSlug} lang={lang} />
         <div ref={containerRef} tabIndex={-1} className="screen" style={{ padding: 16, outline: "none" }} data-testid="guide-article-detail">
           {/* Draft preview banner */}
           {isPreview && (
@@ -861,11 +861,11 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
 // ---------------------------------------------------------------------------
 // Article hero image — contextual asset at the top of Q&A pages
 // Only shown when the article has a mapped contextual asset.
-// Uses the same journeyAssets registry (editionSlug-aware in future).
+// Uses the same edition-scoped journeyAssets registry.
 // ---------------------------------------------------------------------------
 
-function ArticleHeroImage({ articleSlug, lang }: { articleSlug: string; lang: string }): JSX.Element | null {
-  const asset = contextualAssetForSlug(articleSlug);
+function ArticleHeroImage({ editionSlug, articleSlug, lang }: { editionSlug: string; articleSlug: string; lang: string }): JSX.Element | null {
+  const asset = contextualAssetForSlug(articleSlug, editionSlug);
   if (!asset) return null;
 
   const alt = asset.informative
