@@ -453,9 +453,10 @@ export function useEditionProgress(key: EditionKey | null): {
   const [state, update] = useCompanionStore();
   const progress = key ? progressOf(state, key) : { ...EMPTY_PROGRESS };
 
-  return useMemo(
+  // Keep mutators stable across progress updates. The progress object itself must
+  // be fresh even when only scroll position, choices or persona changes.
+  const actions = useMemo(
     () => ({
-      progress,
       setIntent: (intent: EntryIntent) => key && update((s) => setIntent(s, key, intent)),
       setMusic: (music: MusicState) => key && update((s) => setMusicState(s, key, music)),
       setTravel: (travel: TravelState) => key && update((s) => setTravelState(s, key, travel)),
@@ -468,10 +469,9 @@ export function useEditionProgress(key: EditionKey | null): {
       setPosition: (position: JourneyPosition) => key && update((s) => setJourneyPosition(s, key, position)),
       setPersonaDone: (done: boolean) => key && update((s) => setJourneyPersonaDone(s, key, done)),
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key, progress.music, progress.travel, progress.intentSeen, progress.savedArticleSlugs.length,
-     progress.journeyMode, progress.journeyPersonaDone],
+    [key, update],
   );
+  return { progress, ...actions };
 }
 
 // ---------------------------------------------------------------------------

@@ -26,6 +26,7 @@ import type { TemplateType } from "../../domain/guideTemplates";
 import { useEditionProgress } from "../../data/companionStore";
 import { useGuideFocusRestore } from "./useGuideFocusRestore";
 import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
+import { JOURNEY_CHAPTERS } from "../../domain/journeyChapters";
 import { contextualAssetForSlug, BRAZIL_GUIDE_EDITION, JOURNEY_ASSET_BASE } from "../../domain/journeyAssets";
 import {
   VISUAL_SLUGS, isLegacyVisualEdition, TemperatureTable, BrazilSchematicMap, MetroDiagram,
@@ -78,16 +79,13 @@ export function GuideScreen(): JSX.Element {
   if (article) {
     return <GuideArticleView slug={slug!} articleSlug={article} />;
   }
-  return <GuideIndex slug={slug!} />;
+  return <GuideIndex key={slug} slug={slug!} />;
 }
 
 // ---------------------------------------------------------------------------
 // Guide Index
 // ---------------------------------------------------------------------------
 
-const PHASE_SESSION_KEY = "fp.guide.phase";
-const QUERY_SESSION_KEY = "fp.guide.query";
-const SCROLL_SESSION_KEY = "fp.guide.scroll";
 
 function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const t = useT();
@@ -98,6 +96,9 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
   const { onboarding } = useOnboarding();
   const { progress } = useEditionProgress(`guide:${slug}`);
   const showSetupBanner = !onboarding?.completed;
+  const PHASE_SESSION_KEY = `fp.guide.phase:${slug}`;
+  const QUERY_SESSION_KEY = `fp.guide.query:${slug}`;
+  const SCROLL_SESSION_KEY = `fp.guide.scroll:${slug}`;
   const { onArticleClick } = useGuideFocusRestore();
 
   // Persist phase, query, scroll via sessionStorage
@@ -185,13 +186,9 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
     return map;
   }, [articles]);
 
-  // Featured: saved articles or first 4
-  const featured = useMemo(() => {
-    if (savedSlugs.length > 0) {
-      return articles.filter((a) => savedSlugs.includes(a.slug)).slice(0, 4);
-    }
-    return articles.slice(0, 4);
-  }, [articles, savedSlugs]);
+  // Saved shortcuts remain accessible; all questions appear below in phase groups.
+  const featured = useMemo(() => articles.filter((a) => savedSlugs.includes(a.slug)).slice(0, 4), [articles, savedSlugs]);
+  const uncategorized = articles.filter((article) => !phaseForCategory(article.categoryId));
 
   const hasContent = articles.length > 0;
   const isSearching = searchArticles !== null;
@@ -258,7 +255,8 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
         {hasContent && (
           <GuideHeroBanner
             slug={slug}
-            hasProgress={savedSlugs.length > 0}
+            hasProgress={Boolean(progress.journeyPersonaDone || progress.journeyPosition)}
+            resumeChapter={JOURNEY_CHAPTERS.some(ch => ch.id === progress.journeyPosition?.chapterId) ? progress.journeyPosition?.chapterId : undefined}
             articleCount={articles.length}
             t={t}
           />
@@ -288,7 +286,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
               {query && (
                 <button
                   onClick={() => setQuery("")}
-                  aria-label="Clear search"
+                  aria-label={lang === "pt" ? "Limpar pesquisa" : "Clear search"}
                   style={{ position: "absolute", right: 8, top: 8, background: "none", border: "none", cursor: "pointer", padding: 4, minWidth: 44, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center" }}
                 >
                   <span className="ms" aria-hidden="true" style={{ fontSize: 20, color: "var(--muted)" }}>close</span>
@@ -298,6 +296,9 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
           </div>
         )}
 
+        {hasContent && !isSearching && (
+          <h2 data-testid="guide-faq-heading" style={{ fontSize: 18, fontWeight: 800, margin: "0 0 6px", color: "var(--ink)" }}>{lang === "pt" ? "Perguntas frequentes" : "Frequently asked questions"}</h2>
+        )}
         {/* Phase tabs — sticky, always visible when not searching */}
         {hasContent && !isSearching && (
           <div
@@ -395,19 +396,16 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                         {t(phase.labelKey as Parameters<typeof t>[0])}
                         <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>({phaseArts.length})</span>
                       </h2>
-                      <ArticleList articles={phaseArts.slice(0, 3)} slug={slug} lang={lang} onArticleClick={onArticleClick} />
-                      {phaseArts.length > 3 && (
-                        <button
-                          className="btn btn-ghost btn-sm"
-                          style={{ marginTop: 4, fontSize: 12 }}
-                          onClick={() => { userChangedPhase.current = true; setActivePhase(phase.id); }}
-                        >
-                          {lang === "pt" ? `Ver todos (${phaseArts.length})` : `See all (${phaseArts.length})`} →
-                        </button>
-                      )}
+                      <ArticleList articles={phaseArts} slug={slug} lang={lang} onArticleClick={onArticleClick} />
                     </div>
                   );
                 })}
+                {uncategorized.length > 0 && (
+                  <section style={{ marginBottom: 20 }} data-testid="guide-uncategorized">
+                    <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6, color: "var(--accent)" }}>{lang === "pt" ? "Outras perguntas" : "Other questions"}</h2>
+                    <ArticleList articles={uncategorized} slug={slug} lang={lang} onArticleClick={onArticleClick} />
+                  </section>
+                )}
               </>
             ) : (
               /* Specific phase: show all articles grouped by category */
@@ -451,8 +449,8 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
 
 const HERO_IMAGE = "ch-festival-stage.webp";
 
-function GuideHeroBanner({ slug, hasProgress, articleCount, t }: {
-  slug: string; hasProgress: boolean; articleCount: number;
+function GuideHeroBanner({ slug, hasProgress, resumeChapter, articleCount, t }: {
+  slug: string; hasProgress: boolean; resumeChapter?: string; articleCount: number;
   t: TranslateFn;
 }): JSX.Element {
   const isBrazil = slug === BRAZIL_GUIDE_EDITION;
@@ -490,7 +488,7 @@ function GuideHeroBanner({ slug, hasProgress, articleCount, t }: {
         </p>
 
         <Link
-          to={`/f/${slug}/journey`}
+          to={`/f/${slug}/journey${resumeChapter ? `/${resumeChapter}` : ""}`}
           style={{
             display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
             padding: "10px 20px", borderRadius: 12,

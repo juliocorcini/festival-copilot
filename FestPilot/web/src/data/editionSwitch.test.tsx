@@ -5,7 +5,7 @@
  * consistency when switching between editions.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, renderHook, act } from "@testing-library/react";
 import {
   COMPANION_KEY,
   EMPTY_COMPANION,
@@ -14,6 +14,7 @@ import {
   switchEdition,
   selectFestival,
   isEditionConfigured,
+  useEditionProgress,
   setMusicState,
   setChoices,
   progressOf,
@@ -217,5 +218,17 @@ describe("explicit festival selection transaction", () => {
     saveCompanionStore(store);
     const selection = selectFestival(RIR_ID, "belgium");
     expect(selection?.choices).toEqual({ festivalId: RIR_ID, weekendIds: [], dayKeys: [], completed: false });
+  });
+});
+
+describe("journey progress reactivity", () => {
+  it("refreshes only-position changes without recreating mutators or leaking editions", () => {
+    const { result } = renderHook(() => useEditionProgress("guide:br"));
+    const setPosition = result.current.setPosition;
+    act(() => setPosition({ chapterId: "dreamville", scrollY: 250 }));
+    expect(result.current.progress.journeyPosition).toEqual({ chapterId: "dreamville", scrollY: 250 });
+    expect(result.current.setPosition).toBe(setPosition);
+    const other = renderHook(() => useEditionProgress("guide:be"));
+    expect(other.result.current.progress.journeyPosition).toBeUndefined();
   });
 });
