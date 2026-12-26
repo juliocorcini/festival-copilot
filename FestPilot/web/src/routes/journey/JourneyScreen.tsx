@@ -191,13 +191,14 @@ export function JourneyScreen(): JSX.Element {
   // Persona submit
   const handlePersonaSubmit = useCallback((p: JourneyPersona) => {
     setPersona(p);
+    setPersonaDone(true);
     setShowPersona(false);
     // Focus first chapter after persona closes (fix T8)
     requestAnimationFrame(() => {
       const firstCh = chapterRefs.current.get("prep");
       if (firstCh) firstCh.focus({ preventScroll: true });
     });
-  }, [setPersona]);
+  }, [setPersona, setPersonaDone]);
 
   // Persona skip
   const handlePersonaSkip = useCallback(() => {
