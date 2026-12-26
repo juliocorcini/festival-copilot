@@ -135,6 +135,9 @@ describe("journeyChapters", () => {
       expect(chapterForSlug(slug)?.id).toBe("prep");
     }
     expect(chapterForSlug("vcp-to-sao-paulo")?.id).toBe("travel");
+    expect(SAFETY_SLUGS.has("itu-rain")).toBe(true);
+    expect(SAFETY_SLUGS.has("festival-entry-id")).toBe(true);
+    expect(ENTRY_REQUIREMENT_SLUGS.has("festival-entry-id")).toBe(true);
   });
 
   it("SAFETY_SLUGS are all assigned to chapters", () => {

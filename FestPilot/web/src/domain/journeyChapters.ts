@@ -219,6 +219,8 @@ export const SAFETY_SLUGS: ReadonlySet<string> = new Set([
   "luz-safety",  // station safety
   "sp-historic-centre-safety",
   "festival-ride-back",
+  "itu-rain", // Severe weather and lightning precautions.
+  "festival-entry-id", // Entry age and identification.
   "festival-bottles-water",
   "festival-water-refill",
   "festival-medical-help",
@@ -234,7 +236,7 @@ export const SAFETY_SLUGS: ReadonlySet<string> = new Set([
 
 /** Entry requirement slugs — always visible, cannot be "completed". */
 export const ENTRY_REQUIREMENT_SLUGS: ReadonlySet<string> = new Set([
-  "passes", "visa", "personalize", "esim", "cards", "ticket-change-refund", "bracelet-delivery",
+  "passes", "visa", "personalize", "esim", "cards", "ticket-change-refund", "bracelet-delivery", "festival-entry-id",
 ]);
 
 /**
