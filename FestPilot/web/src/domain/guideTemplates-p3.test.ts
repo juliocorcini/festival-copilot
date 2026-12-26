@@ -1,10 +1,9 @@
 /**
  * P3 Validation Tests — highlight, phrase, info, planner, weather.
  *
- * Candidate file: web/src/domain/guideTemplates-p3.test.ts
- *
  * Tests full validation for P3 types, a11y/320px considerations,
  * i18n, fallback for unknown, second-edition synthetic data.
+ * Originally delivered by B, integrated with corrected import paths.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -61,7 +60,7 @@ describe("P3 — highlight validation", () => {
   });
 
   it("highlight without link → ok", () => {
-    const { link, ...noLink } = valid;
+    const { link: _, ...noLink } = valid;
     expect(validateTemplatePayload("highlight", JSON.stringify(noLink)).ok).toBe(true);
   });
 

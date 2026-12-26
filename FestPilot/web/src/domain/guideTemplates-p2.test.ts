@@ -1,9 +1,8 @@
 /**
  * P2 Validation Tests — cards, tips, schedule, table.
  *
- * Candidate file: web/src/domain/guideTemplates-p2.test.ts
- *
- * Tests the FULL validation for P2 types including error scenarios.
+ * Tests full validation for P2 types including error scenarios.
+ * Originally delivered by B, integrated with corrected import paths.
  */
 import { describe, expect, it } from "vitest";
 import {
