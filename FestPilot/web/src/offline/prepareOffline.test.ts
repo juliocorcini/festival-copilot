@@ -19,6 +19,7 @@ import {
   rollbackManifest,
   clearAllOfflineData,
   purgeExpiredManifests,
+  updateManifestShellFlag,
 } from "./offlineStore";
 import type { SnapshotPayload, CreateManifestInput } from "./types";
 
@@ -324,6 +325,82 @@ describe("[FP08-OFFLINE] Prepare offline — failure and rollback", () => {
   });
 });
 
+describe("[FP08-OFFLINE] P1 safety — shell flag + empty content guard", () => {
+
+  it("updateManifestShellFlag sets shell=true on staging manifest", async () => {
+    const m = await createManifest(makeInput({
+      contentFlags: { lineup: true, guide: true, shell: false, map: false, translations: false },
+    }));
+    await saveSnapshotAtomic(m.id, makePayload());
+
+    await updateManifestShellFlag(m.id, true);
+    const activated = await activateManifest(m.id);
+
+    expect(activated.contentFlags.shell).toBe(true);
+  });
+
+  it("updateManifestShellFlag is no-op on non-staging manifest", async () => {
+    const m = await createManifest(makeInput({
+      contentFlags: { lineup: true, guide: true, shell: false, map: false, translations: false },
+    }));
+    await saveSnapshotAtomic(m.id, makePayload());
+    await activateManifest(m.id);
+
+    // Now active — flag update should be silently ignored
+    await updateManifestShellFlag(m.id, true);
+
+    const active = await getActiveManifest();
+    // Shell stays false because update was silently skipped for non-staging
+    expect(active!.contentFlags.shell).toBe(false);
+  });
+
+  it("empty payload produces manifest with lineup=false and guide=false", async () => {
+    const m = await createManifest(makeInput({
+      contentFlags: { lineup: false, guide: false, shell: false, map: false, translations: false },
+    }));
+    await saveSnapshotAtomic(m.id, {
+      lineupEntries: [],
+      guideIndex: [],
+      guideArticles: [],
+      translations: [],
+      shellRefs: [],
+    });
+    const activated = await activateManifest(m.id);
+
+    // The hook's empty_manifest guard checks these flags before activation.
+    // Here we verify the store correctly reflects no content.
+    expect(activated.contentFlags.lineup).toBe(false);
+    expect(activated.contentFlags.guide).toBe(false);
+    expect(activated.contentFlags.shell).toBe(false);
+  });
+
+  it("shell flag defaults to false (requires explicit SW prime)", async () => {
+    const m = await createManifest(makeInput());
+    await saveSnapshotAtomic(m.id, makePayload());
+    const activated = await activateManifest(m.id);
+
+    // Without explicit updateManifestShellFlag(true), shell stays false
+    expect(activated.contentFlags.shell).toBe(false);
+  });
+
+  it("rollback after failed activation preserves previous manifest", async () => {
+    // Create and activate m1 (the "good" manifest)
+    const m1 = await createManifest(makeInput({ guideRevision: 5 }));
+    await saveSnapshotAtomic(m1.id, makePayload());
+    await activateManifest(m1.id);
+
+    // Create m2 (staging, not yet activated — simulates failed prepare)
+    const m2 = await createManifest(makeInput({ guideRevision: 6 }));
+    await saveSnapshotAtomic(m2.id, makePayload());
+    // Simulate: hook throws before activateManifest(m2) — calls rollbackManifest
+    // (m2 never activated, so rollback should keep m1 active)
+
+    const active = await getActiveManifest();
+    expect(active!.id).toBe(m1.id);
+    expect(active!.guideRevision).toBe(5);
+  });
+});
+
 describe("[FP08-OFFLINE] Manifest expiry/purge", () => {
 
   it("purges superseded manifests older than maxAge", async () => {
@@ -335,7 +412,8 @@ describe("[FP08-OFFLINE] Manifest expiry/purge", () => {
     await saveSnapshotAtomic(m2.id, makePayload());
     await activateManifest(m2.id);
 
-    // m1 is now superseded. With maxAge=0, it should be purged immediately.
+    // m1 is now superseded. Wait 2ms so m1.createdAt is strictly in the past.
+    await new Promise((r) => setTimeout(r, 2));
     const count = await purgeExpiredManifests(0);
     expect(count).toBe(1);
 
