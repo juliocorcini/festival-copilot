@@ -98,6 +98,42 @@ export function validateMapTransform(t: MapTransformDoc): TransformValidationErr
       }
     }
   }
+  // Validate presenceRadii — independent of client UI, server-authoritative limits.
+  // Defaults: at=70, near=220, between=450, far=700 — must stay monotonic (at < near < between < far).
+  if (t.presenceRadii) {
+    const rLimits: Record<string, { min: number; max: number }> = {
+      atRadiusM: { min: 10, max: 500 },
+      nearRadiusM: { min: 50, max: 1000 },
+      betweenMaxM: { min: 100, max: 2000 },
+      farNearM: { min: 200, max: 3000 },
+    };
+    for (const [key, lim] of Object.entries(rLimits)) {
+      const val = (t.presenceRadii as Record<string, unknown>)[key];
+      if (val !== undefined && val !== null) {
+        if (typeof val !== "number" || !Number.isFinite(val)) {
+          errors.push({ field: `presenceRadii.${key}`, message: `Must be a finite number (got ${val})` });
+        } else if (val < lim.min || val > lim.max) {
+          errors.push({ field: `presenceRadii.${key}`, message: `Must be ${lim.min}–${lim.max} (got ${val})` });
+        }
+      }
+    }
+    // Monotonic constraint: at < near < between < far (using defaults for omitted fields)
+    const resolved = {
+      at: (typeof t.presenceRadii.atRadiusM === "number" && Number.isFinite(t.presenceRadii.atRadiusM)) ? t.presenceRadii.atRadiusM : 70,
+      near: (typeof t.presenceRadii.nearRadiusM === "number" && Number.isFinite(t.presenceRadii.nearRadiusM)) ? t.presenceRadii.nearRadiusM : 220,
+      between: (typeof t.presenceRadii.betweenMaxM === "number" && Number.isFinite(t.presenceRadii.betweenMaxM)) ? t.presenceRadii.betweenMaxM : 450,
+      far: (typeof t.presenceRadii.farNearM === "number" && Number.isFinite(t.presenceRadii.farNearM)) ? t.presenceRadii.farNearM : 700,
+    };
+    if (resolved.at >= resolved.near) {
+      errors.push({ field: "presenceRadii", message: `at (${resolved.at}) must be < near (${resolved.near})` });
+    }
+    if (resolved.near >= resolved.between) {
+      errors.push({ field: "presenceRadii", message: `near (${resolved.near}) must be < between (${resolved.between})` });
+    }
+    if (resolved.between >= resolved.far) {
+      errors.push({ field: "presenceRadii", message: `between (${resolved.between}) must be < far (${resolved.far})` });
+    }
+  }
   return errors;
 }
 

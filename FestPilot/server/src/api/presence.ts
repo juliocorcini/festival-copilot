@@ -13,6 +13,7 @@ import {
   precisePinOf,
   presenceExpiry,
   type CoarsePresence,
+  type PresenceRadii,
   type PresenceSource,
   type StageCoord,
 } from "../domain/presence";
@@ -177,8 +178,9 @@ export async function recordFix(
   const coarseByFestival = new Map<string, CoarsePresence>();
   const artistByFestival = new Map<string, string | null>();
   for (const fest of new Set(memberships.map((m) => m.festivalId))) {
-    const stages = await getStageCoords(db, fest);
-    const coarse = coarsenPresence({ lat: fix.lat, lng: fix.lng }, stages, fix.accuracyMeters);
+    const [stages, mapRow] = await Promise.all([getStageCoords(db, fest), getFestivalMap(db, fest)]);
+    const radii: PresenceRadii | null = mapRow?.transform?.presenceRadii ?? null;
+    const coarse = coarsenPresence({ lat: fix.lat, lng: fix.lng }, stages, fix.accuracyMeters, radii);
     coarseByFestival.set(fest, coarse);
     artistByFestival.set(
       fest,
