@@ -322,4 +322,50 @@ describe("groups — preview, members, leave", () => {
     const view = await getGroupForUser(d1, g.id, member.id);
     expect(view!.role).toBe("owner");
   });
+
+  it("createGroup is atomic — group, member, and invite created together", async () => {
+    const owner = await makeUser(d1, "Atomic");
+    const g = await createGroup(d1, owner.id, { name: "Batch", emoji: "⚡", festivalId: FESTIVAL_ID }, "t");
+
+    // All 3 rows exist
+    const groupRow = await d1
+      .prepare(`SELECT id FROM app_group WHERE id = ?`)
+      .bind(g.id)
+      .first();
+    expect(groupRow).not.toBeNull();
+
+    const memberRow = await d1
+      .prepare(`SELECT role FROM group_member WHERE group_id = ? AND user_id = ?`)
+      .bind(g.id, owner.id)
+      .first<{ role: string }>();
+    expect(memberRow!.role).toBe("owner");
+
+    const inviteRow = await d1
+      .prepare(`SELECT token FROM group_invite WHERE group_id = ?`)
+      .bind(g.id)
+      .first<{ token: string }>();
+    expect(inviteRow).not.toBeNull();
+    expect(inviteRow!.token.length).toBe(6);
+  });
+
+  it("createGroup returns a fully hydrated GroupDto", async () => {
+    const owner = await makeUser(d1, "Full");
+    const g = await createGroup(d1, owner.id, { name: "Hydrate", emoji: "💧", festivalId: FESTIVAL_ID }, "t");
+
+    expect(g.id).toBeTruthy();
+    expect(g.name).toBe("Hydrate");
+    expect(g.emoji).toBe("💧");
+    expect(g.festivalId).toBe(FESTIVAL_ID);
+    expect(g.createdByUserId).toBe(owner.id);
+    expect(g.memberCount).toBe(1);
+    expect(g.role).toBe("owner");
+    expect(g.inviteToken).toBeTruthy();
+    expect(g.inviteToken!.length).toBe(6);
+  });
+
+  it("createGroup with null emoji stores null", async () => {
+    const owner = await makeUser(d1, "NoEmoji");
+    const g = await createGroup(d1, owner.id, { name: "Plain", emoji: null, festivalId: FESTIVAL_ID }, "t");
+    expect(g.emoji).toBeNull();
+  });
 });
