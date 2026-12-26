@@ -122,16 +122,18 @@ async function adminFetch(path, body) {
   return res;
 }
 
-async function seedEdition(editionSlug, articles, label) {
+async function seedEdition(editionSlug, articles, label, draftSlugs = new Set()) {
   console.log(`\n=== Seeding ${label} (${editionSlug}) ===`);
 
-  // Check if edition already has approved articles
+  const expectedApproved = articles.filter((a) => !draftSlugs.has(a.slug)).length;
+
+  // Check if edition already has the expected approved count
   const catalogRes = await fetch(`${API_URL}/api/guides/${editionSlug}`);
   if (catalogRes.ok) {
     const catalog = await catalogRes.json();
     const approvedCount = (catalog.articles ?? []).length;
-    if (approvedCount >= articles.length) {
-      console.log(`  Already seeded: ${approvedCount} approved articles. Skipping.`);
+    if (approvedCount >= expectedApproved) {
+      console.log(`  Already seeded: ${approvedCount} approved (expected ${expectedApproved}). Skipping.`);
       return { seeded: false, count: approvedCount };
     }
   }
@@ -157,7 +159,7 @@ async function seedEdition(editionSlug, articles, label) {
       successCount++;
 
       // Approve ONLY non-draft articles. Draft slugs stay unpublished.
-      if (!DRAFT_SLUGS.has(art.slug)) {
+      if (!draftSlugs.has(art.slug)) {
         const approveRes = await fetch(`${API_URL}/admin/guides/${editionSlug}/articles/${art.slug}/approve`, {
           method: "POST",
           headers: { "x-admin-token": ADMIN_TOKEN },
@@ -191,10 +193,10 @@ async function main() {
   }
   console.log("API healthy ✓");
 
-  // Seed BR2027 (52 articles)
-  const br27 = await seedEdition(EDITION_BR27, ARTICLES_BR27, "Brasil 2027 (52 articles)");
+  // Seed BR2027 (52 articles, 6 as drafts)
+  const br27 = await seedEdition(EDITION_BR27, ARTICLES_BR27, "Brasil 2027 (52 articles)", DRAFT_SLUGS);
 
-  // Seed BR2028 synthetic (5 articles)
+  // Seed BR2028 synthetic (5 articles, ALL approved — no drafts)
   const br28 = await seedEdition(EDITION_BR28, ARTICLES_BR28, "Brasil 2028 synthetic (5 articles)");
 
   // Verify both editions

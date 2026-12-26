@@ -1,5 +1,5 @@
 /**
- * Guide Public E2E — 39 tests.
+ * Guide Public E2E — 40 tests.
  *
  * Tests the public guide API and UI with 46 approved + 6 draft articles + BR2028 synthetic.
  * Runs against local wrangler + preview build (localhost:4173 / localhost:8787).
@@ -148,7 +148,7 @@ test.describe("Article API", () => {
   });
 
   test("article revision increments on update", async () => {
-    const res = await fetch(`${API_URL}/api/guides/${EDITION_BR27}/articles/budget`);
+    const res = await fetch(`${API_URL}/api/guides/${EDITION_BR27}/articles/comfort`);
     if (res.ok) {
       const data = await res.json();
       const art = data.article ?? data;
@@ -226,7 +226,7 @@ test.describe("UI Navigation", () => {
   });
 
   test("article deep link works", async ({ page }) => {
-    await page.goto(`/f/e2e-brasil-2027/guide/budget`);
+    await page.goto(`/f/e2e-brasil-2027/guide/comfort`);
     await page.waitForTimeout(2000);
     const content = await page.textContent("body");
     expect(content).toBeTruthy();

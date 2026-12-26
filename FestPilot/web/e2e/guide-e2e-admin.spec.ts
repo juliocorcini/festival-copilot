@@ -44,7 +44,8 @@ test.describe("Admin article operations", () => {
     // First get current revision
     const artRes = await fetch(`${API_URL}/api/guides/${EDITION}/articles/visa`);
     if (!artRes.ok) return;
-    const art = (await artRes.json()).article ?? await artRes.json();
+    const artData = await artRes.json();
+    const art = artData.article ?? artData;
     const rev = art.revision;
 
     const res = await authedPut("visa", {
@@ -65,7 +66,8 @@ test.describe("Admin article operations", () => {
   test("set templateType + templatePayload together → 200", async () => {
     const artRes = await fetch(`${API_URL}/api/guides/${EDITION}/articles/packing`);
     if (!artRes.ok) return;
-    const art = (await artRes.json()).article ?? await artRes.json();
+    const packData = await artRes.json();
+    const art = packData.article ?? packData;
 
     const res = await authedPut("packing", {
       expectedRevision: art.revision,
@@ -86,11 +88,12 @@ test.describe("Admin article operations", () => {
   });
 
   test("orphaned type (type without payload) → 400", async () => {
-    const artRes = await fetch(`${API_URL}/api/guides/${EDITION}/articles/budget`);
+    const artRes = await fetch(`${API_URL}/api/guides/${EDITION}/articles/comfort`);
     if (!artRes.ok) return;
-    const art = (await artRes.json()).article ?? await artRes.json();
+    const comfData = await artRes.json();
+    const art = comfData.article ?? comfData;
 
-    const res = await authedPut("budget", {
+    const res = await authedPut("comfort", {
       expectedRevision: art.revision,
       templateType: "compare",
       // No templatePayload — should fail
@@ -99,11 +102,12 @@ test.describe("Admin article operations", () => {
   });
 
   test("orphaned payload (payload without type) → 400", async () => {
-    const artRes = await fetch(`${API_URL}/api/guides/${EDITION}/articles/budget`);
+    const artRes = await fetch(`${API_URL}/api/guides/${EDITION}/articles/comfort`);
     if (!artRes.ok) return;
-    const art = (await artRes.json()).article ?? await artRes.json();
+    const comfData = await artRes.json();
+    const art = comfData.article ?? comfData;
 
-    const res = await authedPut("budget", {
+    const res = await authedPut("comfort", {
       expectedRevision: art.revision,
       templatePayload: JSON.stringify({ options: [] }),
       // No templateType — should fail
@@ -114,7 +118,8 @@ test.describe("Admin article operations", () => {
   test("clear both type and payload → 200", async () => {
     const artRes = await fetch(`${API_URL}/api/guides/${EDITION}/articles/packing`);
     if (!artRes.ok) return;
-    const art = (await artRes.json()).article ?? await artRes.json();
+    const clearData = await artRes.json();
+    const art = clearData.article ?? clearData;
 
     const res = await authedPut("packing", {
       expectedRevision: art.revision,
@@ -135,7 +140,8 @@ test.describe("Admin article operations", () => {
   test("admin PUT returns article with updated revision", async () => {
     const artRes = await fetch(`${API_URL}/api/guides/${EDITION}/articles/weather`);
     if (!artRes.ok) return;
-    const art = (await artRes.json()).article ?? await artRes.json();
+    const weatherData = await artRes.json();
+    const art = weatherData.article ?? weatherData;
 
     const res = await authedPut("weather", {
       expectedRevision: art.revision,
@@ -150,7 +156,8 @@ test.describe("Admin article operations", () => {
   test("template payload validation rejects invalid JSON", async () => {
     const artRes = await fetch(`${API_URL}/api/guides/${EDITION}/articles/meals`);
     if (!artRes.ok) return;
-    const art = (await artRes.json()).article ?? await artRes.json();
+    const mealsData = await artRes.json();
+    const art = mealsData.article ?? mealsData;
 
     const res = await authedPut("meals", {
       expectedRevision: art.revision,
