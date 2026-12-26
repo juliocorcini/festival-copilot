@@ -579,6 +579,12 @@ describe("append fragment: authenticated CAS staging and explicit publication", 
     const approvedArticle=await admin.request(PATH.replace("/fragments","/approve"),authed("POST",{expectedRevision:3}),envWith(d1));
     expect(approvedArticle.status).toBe(200);
     expect((await buildPublicCatalog(d1,EDITION))!.articles[0].blocks).toHaveLength(2);
+    const publicCatalog=(await buildPublicCatalog(d1,EDITION))!;
+    expect(publicCatalog.sources.s001.url).toBe("https://example.com/source");
+    expect(publicCatalog.articles[0].blocks[1].id).toBeUndefined();
+    const adminCatalog=(await buildPublicCatalog(d1,EDITION,{includeAll:true}))!;
+    expect(adminCatalog.articles[0].blocks[1]).toMatchObject({id:sample.id,sortOrder:1});
+
     expect((await getGuideEdition(d1,EDITION))!.revision).toBe(editionRev+3);
   });
   it("rejects unauthenticated, missing/wrong-edition evidence, status injection, bad bilingual, stale CAS",async()=>{

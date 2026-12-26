@@ -34,6 +34,8 @@ interface GuideBlock {
   heading?: { en: string; pt: string };
   text: { en: string; pt: string };
   // Admin-only fragment metadata (from includeAll)
+  id?: string;
+  sortOrder?: number;
   kind?: string;
   status?: string;
   sourceIds?: string[];
@@ -52,7 +54,7 @@ interface GuideArticle {
   action: string;
   blocks: GuideBlock[];
   callout?: { kind: string; title: { en: string; pt: string }; text: { en: string; pt: string } };
-  pageContent?: { en: string; pt: string };
+  pageContent?: { en: string[]; pt: string[] };
   sourceIds: string[];
   related: string | null;
   next: string | null;
@@ -482,6 +484,7 @@ export function AdminGuideScreen(): JSX.Element {
             {/* Detail panel */}
             {selected && (
               <ArticleDetail
+                key={edition+":"+selected.slug+":"+selected.revision}
                 article={selected}
                 lang={lang}
                 sources={catalog!.sources}
@@ -524,7 +527,7 @@ function ArticleDetail({
   const [validInput, setValidInput] = useState(a.validUntil?.substring(0, 10) ?? "");
   const cat = catMap.get(a.category);
   const badge = STATUS_BADGE[a.status] ?? STATUS_BADGE.draft;
-  const t = (bi: { en: string; pt: string }) => (lang === "pt" ? bi.pt : lang === "en" ? bi.en : bi.en);
+  const t = <T,>(bi: { en: T; pt: T }) => (lang === "pt" ? bi.pt : lang === "en" ? bi.en : bi.en);
   const isBoth = lang === "both";
 
   return (
@@ -653,20 +656,22 @@ function ArticleDetail({
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
             <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.08)", fontSize: 13 }}>
               <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Page content (EN)</div>
-              <div style={{ whiteSpace: "pre-wrap" }}>{a.pageContent.en}</div>
+              <div style={{ whiteSpace: "pre-wrap" }}>{a.pageContent.en.join("\n")}</div>
             </div>
             <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.08)", fontSize: 13 }}>
               <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Page content (PT)</div>
-              <div style={{ whiteSpace: "pre-wrap" }}>{a.pageContent.pt}</div>
+              <div style={{ whiteSpace: "pre-wrap" }}>{a.pageContent.pt.join("\n")}</div>
             </div>
           </div>
         ) : (
           <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.08)", marginBottom: 10, fontSize: 13 }}>
             <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Page content ({lang.toUpperCase()})</div>
-            <div style={{ whiteSpace: "pre-wrap" }}>{t(a.pageContent)}</div>
+            <div style={{ whiteSpace: "pre-wrap" }}>{t(a.pageContent).join("\n")}</div>
           </div>
         )
       )}
+
+      <EditorialContentEditor article={a} editionSlug={editionSlug} sources={sources} busy={busy} onReload={onReload} />
 
       {/* Template editor */}
       <AdminGuideTemplateEditor
@@ -715,6 +720,97 @@ function ArticleDetail({
       </div>
     </div>
   );
+}
+
+/** Explicit CAS editor: never publishes on save, never retries with a new revision,
+ * and uses the existing authenticated admin API without accessing the token.
+ */
+export function EditorialContentEditor({article:a,editionSlug,sources,busy,onReload}:{
+  article:GuideArticle;editionSlug:string;sources:Record<string,GuideSource>;busy:boolean;onReload:()=>void;
+}):JSX.Element {
+  const [open,setOpen]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const [notice,setNotice]=useState("");
+  const initial={
+    summaryEn:a.summary.en, summaryPt:a.summary.pt,
+    calloutTitleEn:a.callout?.title.en??"", calloutTitlePt:a.callout?.title.pt??"",
+    calloutTextEn:a.callout?.text.en??"", calloutTextPt:a.callout?.text.pt??"",
+    pageContentEn:a.pageContent?.en.join("\n")??"", pageContentPt:a.pageContent?.pt.join("\n")??"",
+  };
+  const [content,setContent]=useState(initial);
+  const [fragment,setFragment]=useState({headingEn:"",headingPt:"",textEn:"",textPt:"",kind:"official",sourceIds:[] as string[]});
+  // Stable across ambiguous network failures; new revision remounts this editor.
+  const [fragmentId]=useState(()=>`append_${crypto.randomUUID()}`);
+  const path=`/guides/${encodeURIComponent(editionSlug)}/articles/${encodeURIComponent(a.slug)}`;
+  const disabled=busy||saving;
+  const pair=(en:string,pt:string)=>!!en.trim()===!!pt.trim();
+  const validContent=!!content.summaryEn.trim()&&!!content.summaryPt.trim()&&
+    pair(content.calloutTitleEn,content.calloutTitlePt)&&pair(content.calloutTextEn,content.calloutTextPt)&&
+    pair(content.pageContentEn,content.pageContentPt);
+  const changed=Object.keys(initial).some(k=>initial[k as keyof typeof initial]!==content[k as keyof typeof content]);
+  const validFragment=!!fragment.textEn.trim()&&!!fragment.textPt.trim()&&pair(fragment.headingEn,fragment.headingPt)&&
+    (fragment.kind!=="official"||fragment.sourceIds.length>0);
+  const mutate=async(method:string,url:string,data:Record<string,unknown>,message:string)=>{
+    setSaving(true);setNotice("");
+    try {
+      await adminSend(url,method,{...data,expectedRevision:a.revision});
+      setNotice(message);onReload();
+    } catch(err:unknown) {
+      setNotice(`Not saved: ${err instanceof Error?err.message:"request failed"}. Reload before retrying a revision conflict.`);
+    } finally {setSaving(false);}
+  };
+  const saveContent=()=>{
+    const patch:Record<string,unknown>={};
+    for(const k of Object.keys(content) as (keyof typeof content)[]) {
+      if(content[k]===initial[k]) continue;
+      patch[k]=k.startsWith("pageContent")?JSON.stringify(content[k].split("\n").map(x=>x.trim()).filter(Boolean)):content[k];
+    }
+    void mutate("PUT",path,patch,"Saved for review. Approve separately after checking both languages.");
+  };
+  const add=()=>void mutate("POST",path+"/fragments",{
+    id:fragmentId,headingEn:fragment.headingEn.trim()||null,headingPt:fragment.headingPt.trim()||null,
+    textEn:fragment.textEn,textPt:fragment.textPt,kind:fragment.kind,sourceIdsJson:JSON.stringify(fragment.sourceIds),
+  },"Fragment saved for review; not public.");
+  const fieldStyle={display:"block",width:"100%",minHeight:70,boxSizing:"border-box" as const,marginTop:4,marginBottom:8};
+  return <section aria-label="Editorial content editor" style={{marginTop:12,border:"1px solid var(--border)",borderRadius:8,padding:10}}>
+    <button className="btn btn-ghost btn-sm" onClick={()=>setOpen(!open)} aria-expanded={open}>Edit article text / add fragment</button>
+    {open&&<div>
+      <p style={{fontSize:12}}>Save uses revision {a.revision}. Content changes require review; no automatic publication. Page content is one paragraph per line.</p>
+      {(["summaryEn","summaryPt","calloutTitleEn","calloutTitlePt","calloutTextEn","calloutTextPt","pageContentEn","pageContentPt"] as const).map(k=>
+        <label key={k} style={{display:"block",fontSize:12}}>{k.replace(/([A-Z])/g," $1")}
+          <textarea style={fieldStyle} value={content[k]} disabled={disabled} onChange={e=>setContent({...content,[k]:e.target.value})}/>
+        </label>)}
+      <button className="btn btn-sm" disabled={disabled||!changed||!validContent} onClick={saveContent}>Save text for review</button>
+      {!validContent&&<p role="alert">Provide both languages for every populated field and non-empty summaries.</p>}
+      <hr/>
+      <h4>Add new fragment</h4>
+      {(["headingEn","headingPt","textEn","textPt"] as const).map(k=>
+        <label key={k} style={{display:"block",fontSize:12}}>{k.replace(/([A-Z])/g," $1")}
+          <textarea style={fieldStyle} value={fragment[k]} disabled={disabled} onChange={e=>setFragment({...fragment,[k]:e.target.value})}/>
+        </label>)}
+      <label>Kind <select value={fragment.kind} disabled={disabled} onChange={e=>setFragment({...fragment,kind:e.target.value})}>
+        {Object.keys(KIND_EMOJI).map(k=><option key={k}>{k}</option>)}
+      </select></label>
+      <details><summary>Sources ({fragment.sourceIds.length})</summary>
+        <div style={{maxHeight:180,overflow:"auto"}}>
+          {Object.entries(sources).map(([id,source])=><label key={id} style={{display:"block",fontSize:12,overflowWrap:"anywhere"}}>
+            <input type="checkbox" checked={fragment.sourceIds.includes(id)} disabled={disabled} onChange={e=>setFragment({...fragment,sourceIds:e.target.checked?[...fragment.sourceIds,id]:fragment.sourceIds.filter(x=>x!==id)})}/>
+            {id} · {source.url}
+          </label>)}
+        </div>
+      </details>
+      <button className="btn btn-sm" disabled={disabled||!validFragment} onClick={add}>Add fragment for review</button>
+      {a.blocks.filter(b=>b.status==="review"||b.status==="draft").map(b=>
+        <div key={b.id} style={{marginTop:8}}>
+          <div style={{fontSize:12,overflowWrap:"anywhere"}}>{b.heading?.en??b.text.en} / {b.heading?.pt??b.text.pt}</div>
+          {b.sortOrder!==undefined&&<button disabled={disabled} className="btn btn-ghost btn-sm"
+            onClick={()=>{if(window.confirm("Approve only this fragment? Review both languages and sources first."))void mutate("PUT",path+"/fragments/"+b.sortOrder,{status:"approved"},"Fragment approved. Article approval remains separate.");}}>Approve this fragment</button>}
+          {b.status==="review"&&b.id?.startsWith("append_")&&<button disabled={disabled} className="btn btn-ghost btn-sm"
+            onClick={()=>{if(window.confirm("Roll back this unpublished fragment?"))void mutate("POST",path+"/fragments/"+b.id+"/rollback",{},"Fragment retired.");}}>Rollback unpublished fragment</button>}
+        </div>)}
+    </div>}
+    {notice&&<p role="status">{notice}</p>}
+  </section>;
 }
 
 // ═══════════════════════════════════════════════════════════════════

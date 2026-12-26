@@ -142,6 +142,9 @@ export interface PublicArticle {
   blocks: {
     heading?: { en: string; pt: string };
     text: { en: string; pt: string };
+    /** Admin-only stable identity and actual sort order. */
+    id?: string;
+    sortOrder?: number;
     /** Admin-only: fragment kind (official|julio|community|historical|practical). */
     kind?: string;
     /** Admin-only: fragment review status (draft|review|approved|retired). */
@@ -741,6 +744,12 @@ export async function updateArticleRevision(
   if (data.sourceIdsJson !== undefined) {
     const sourceValidation = await validateSourceIdsJson(db, editionSlug, data.sourceIdsJson);
     if (!sourceValidation.ok) return { ok: false, reason: "invalid_transition" };
+  }
+  for(const field of ["pageContentEn","pageContentPt"] as const) {
+    if(data[field]!==undefined && data[field]!==null) {
+      try { const v=JSON.parse(data[field]!); if(!Array.isArray(v)||!v.every((x:unknown)=>typeof x==="string")) return {ok:false,reason:"invalid_transition"}; }
+      catch { return {ok:false,reason:"invalid_transition"}; }
+    }
   }
   if (data.aliasesJson !== undefined) {
     try { JSON.parse(data.aliasesJson); } catch { return { ok: false, reason: "invalid_transition" }; }
@@ -1490,7 +1499,10 @@ export async function buildPublicCatalog(
         heading: f.headingEn || f.headingPt ? { en: f.headingEn ?? "", pt: f.headingPt ?? "" } : undefined,
         text: { en: f.textEn, pt: f.textPt },
       };
+      for (const id of JSON.parse(f.sourceIdsJson || "[]") as string[]) usedSourceIds.add(id);
       if (!publicOnly) {
+        block.id = f.id;
+        block.sortOrder = f.sortOrder;
         block.kind = f.kind;
         block.status = f.status;
         block.sourceIds = JSON.parse(f.sourceIdsJson || "[]");
@@ -1548,6 +1560,6 @@ export async function buildPublicCatalog(
     revision: edition.revision,
     categories: categories.map((c) => ({ id: c.id, name: { en: c.nameEn, pt: c.namePt } })),
     articles: publicArticles,
-    sources: filteredSources,
+    sources: publicOnly ? filteredSources : sourceMap,
   };
 }
