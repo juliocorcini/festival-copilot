@@ -46,20 +46,39 @@ export class GroupRoom implements DurableObject {
     // Close all sockets for a specific user (called on leave/kick).
     // POST /close/:userId — the Worker calls this BEFORE notifyGroup so the
     // revoked user never receives the "members changed" broadcast.
+    //
+    // Also closes ALL untagged sockets (legacy connections from before userId
+    // tagging was deployed). Untagged sockets can't be verified as belonging to
+    // any specific user — fail-closed: sever them, they'll reconnect and get tagged.
     if (url.pathname.match(/^\/close\//) && request.method === "POST") {
       const userId = url.pathname.split("/close/")[1];
       if (!userId) return Response.json({ error: "missing userId" }, { status: 400 });
-      const tagged = this.state.getWebSockets(userId);
+
       let closed = 0;
+      let untaggedClosed = 0;
+
+      // Close sockets tagged with this userId
+      const tagged = this.state.getWebSockets(userId);
       for (const ws of tagged) {
         try {
           ws.close(4001, "revoked");
           closed++;
-        } catch {
-          // already closed
-        }
+        } catch { /* already closed */ }
       }
-      return Response.json({ ok: true, closed });
+
+      // Close ALL untagged sockets (legacy — no way to verify membership)
+      const all = this.state.getWebSockets();
+      for (const ws of all) {
+        try {
+          const tags = this.state.getTags(ws);
+          if (tags.length === 0) {
+            ws.close(4002, "untagged_evicted");
+            untaggedClosed++;
+          }
+        } catch { /* already closed */ }
+      }
+
+      return Response.json({ ok: true, closed, untaggedClosed });
     }
 
     // Server-side fan-out trigger (called by the Worker after a write).
@@ -70,24 +89,28 @@ export class GroupRoom implements DurableObject {
       await this.state.storage.put("rev", rev);
       const payload = JSON.stringify({ type: "changed", rev, topic } satisfies ChangedMessage);
 
-      // Optionally exclude a specific user from the broadcast (e.g. a user being kicked
-      // whose socket hasn't been closed yet, or legacy callers that don't call /close first).
+      // Fail-closed fan-out: only send to TAGGED sockets (verified members).
+      // Untagged sockets (legacy) are excluded — they can't be verified as current
+      // members and must reconnect to get tagged. excludeUserId is kept for callers
+      // that need to suppress a specific user (e.g. mid-kick before /close completes).
       const exclude = body.excludeUserId ?? null;
       const sockets = this.state.getWebSockets();
       let sent = 0;
+      let skippedUntagged = 0;
       for (const ws of sockets) {
         try {
-          if (exclude) {
-            const tags = this.state.getTags(ws);
-            if (tags.includes(exclude)) continue;
-          }
+          const tags = this.state.getTags(ws);
+          // Skip untagged (legacy) sockets — can't verify membership
+          if (tags.length === 0) { skippedUntagged++; continue; }
+          // Skip excluded user
+          if (exclude && tags.includes(exclude)) continue;
           ws.send(payload);
           sent++;
         } catch {
           // A dead socket will be reaped by the runtime; ignore.
         }
       }
-      return Response.json({ ok: true, rev, clients: sent });
+      return Response.json({ ok: true, rev, clients: sent, skippedUntagged });
     }
 
     return new Response("not found", { status: 404 });
