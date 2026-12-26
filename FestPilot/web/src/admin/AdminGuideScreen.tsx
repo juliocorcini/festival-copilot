@@ -21,6 +21,7 @@ import { useSearchParams } from "react-router-dom";
 import { adminGet, adminSend } from "./adminApi";
 import { AdminHeader, AdminLoading } from "./AdminUi";
 import { AdminGuideTemplateEditor } from "./AdminGuideTemplateEditor";
+import { GuideDraftBatchEditor } from "./GuideDraftBatchEditor";
 import { AdminGuideEvidenceEditor } from "./AdminGuideEvidenceEditor";
 import { TEMPLATE_TYPES, TEMPLATE_REGISTRY, type TemplateType } from "../domain/guideTemplates";
 import { defaultPayload } from "./TemplateFieldEditors";
@@ -120,6 +121,7 @@ export function AdminGuideScreen(): JSX.Element {
   const [filterValidity, setFilterValidity] = useState<"all" | "expired" | "permanent" | "seasonal">("all");
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showDraftBatch, setShowDraftBatch] = useState(false);
 
   // Load available editions on mount
   useEffect(() => {
@@ -285,6 +287,7 @@ export function AdminGuideScreen(): JSX.Element {
                 + New article
               </button>
             )}
+            {catalog?.edition===edition&&<button className="btn btn-ghost btn-sm" disabled={busy||loading} onClick={()=>setShowDraftBatch(true)}>Import reviewed drafts</button>}
             <button className="btn btn-ghost btn-sm" onClick={() => void loadCatalog()}>↻ Refresh</button>
           </div>
         }
@@ -431,6 +434,7 @@ export function AdminGuideScreen(): JSX.Element {
             </div>
           )}
 
+          {showDraftBatch&&catalog?.edition===edition&&<GuideDraftBatchEditor edition={edition} catalog={catalog} onClose={()=>{setShowDraftBatch(false);void loadCatalog();}}/>}
           {showCreateDialog && (
             <CreateArticleDialog
               editionSlug={edition}
