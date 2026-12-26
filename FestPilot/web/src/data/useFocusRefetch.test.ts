@@ -207,6 +207,30 @@ describe("useFocusRefetch", () => {
     expect(cb).toHaveBeenCalledTimes(1);
   });
 
+  it("staleness proof: enable resets stale guard even with recent markFetched", () => {
+    setVisible("visible");
+    const cb = vi.fn();
+
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useFocusRefetch(cb, enabled, 10_000),
+      { initialProps: { enabled: true } },
+    );
+
+    // Fetch, mark, confirm stale guard active
+    document.dispatchEvent(new Event("visibilitychange"));
+    act(() => result.current.markFetched());
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(1); // stale guard suppressed
+
+    // Disable → re-enable (simulates switching groups)
+    rerender({ enabled: false });
+    rerender({ enabled: true });
+
+    // Focus should fire immediately — stale guard was reset by enable transition
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+
   it("staleness proof: immediate on reconnect (window focus after background)", () => {
     setVisible("visible");
     const cb = vi.fn();
@@ -224,6 +248,55 @@ describe("useFocusRefetch", () => {
     expect(cb).toHaveBeenCalledTimes(2);
   });
 
+  it("reconnect (online event): fires immediately even within staleMs", () => {
+    setVisible("visible");
+    const cb = vi.fn();
+    const { result } = renderHook(() => useFocusRefetch(cb, true, 60_000));
+
+    // Fetch and mark (stale guard active for 60s)
+    document.dispatchEvent(new Event("visibilitychange"));
+    act(() => result.current.markFetched());
+
+    // 5s later — well within stale window
+    vi.advanceTimersByTime(5_000);
+
+    // Focus would be suppressed by stale guard...
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(1); // suppressed
+
+    // ...but online event ALWAYS fires (network data changed while offline)
+    window.dispatchEvent(new Event("online"));
+    expect(cb).toHaveBeenCalledTimes(2); // reconnect bypassed stale guard
+  });
+
+  it("reconnect resets stale guard so next focus also fires", () => {
+    setVisible("visible");
+    const cb = vi.fn();
+    const { result } = renderHook(() => useFocusRefetch(cb, true, 60_000));
+
+    // Fetch, mark (60s stale window)
+    document.dispatchEvent(new Event("visibilitychange"));
+    act(() => result.current.markFetched());
+
+    // Online event resets stale guard
+    vi.advanceTimersByTime(2_000);
+    window.dispatchEvent(new Event("online"));
+    expect(cb).toHaveBeenCalledTimes(2);
+
+    // Immediate focus after reconnect also fires (stale guard was reset to 0)
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(3);
+  });
+
+  it("reconnect does NOT fire when disabled", () => {
+    setVisible("visible");
+    const cb = vi.fn();
+    renderHook(() => useFocusRefetch(cb, false, 10_000));
+
+    window.dispatchEvent(new Event("online"));
+    expect(cb).not.toHaveBeenCalled();
+  });
+
   it("staleness proof: revocation on unmount (no callback after destroy)", () => {
     setVisible("visible");
     const cb = vi.fn();
@@ -239,9 +312,10 @@ describe("useFocusRefetch", () => {
     // Advance past staleMs
     vi.advanceTimersByTime(20_000);
 
-    // Focus after unmount — MUST NOT fire
+    // Focus/reconnect after unmount — MUST NOT fire
     document.dispatchEvent(new Event("visibilitychange"));
     window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("online"));
     expect(cb).toHaveBeenCalledTimes(1); // only the first one
   });
 });
