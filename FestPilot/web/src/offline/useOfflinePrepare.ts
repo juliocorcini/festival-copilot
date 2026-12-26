@@ -164,26 +164,41 @@ function waitForSwPrime(
 /**
  * Collect same-origin hashed asset URLs from the current document.
  *
- * Reads <script src> and <link rel=stylesheet href> already loaded in the page.
- * This captures the initial chunks (index, vendor, CSS) without needing the Vite
- * build manifest, which isn't served in production. Lazy chunks are cached on
- * demand by the SW's cacheFirstAsset handler.
+ * Reads three kinds of tags:
+ *   1. <script src>          — entry point (index-xxx.js)
+ *   2. <link rel=stylesheet> — CSS chunks
+ *   3. <link rel=modulepreload> — vendor + shared chunks (Vite emits these for
+ *      manualChunks; they're essential for the app but NOT <script src> tags)
+ *
+ * This captures all initial chunks without needing the Vite build manifest
+ * (which isn't served in production). Lazy chunks are cached on demand by
+ * the SW's cacheFirstAsset handler.
  */
 function collectBuildAssets(): string[] {
   const urls: string[] = [];
   const origin = globalThis.location?.origin;
   if (!origin) return urls;
-  for (const el of document.querySelectorAll("script[src]")) {
+  const seen = new Set<string>();
+
+  const addUrl = (href: string): void => {
     try {
-      const src = (el as HTMLScriptElement).src;
-      if (src && new URL(src).origin === origin) urls.push(new URL(src).pathname);
+      const parsed = new URL(href);
+      if (parsed.origin === origin && !seen.has(parsed.pathname)) {
+        seen.add(parsed.pathname);
+        urls.push(parsed.pathname);
+      }
     } catch { /* skip malformed */ }
+  };
+
+  for (const el of document.querySelectorAll("script[src]")) {
+    addUrl((el as HTMLScriptElement).src);
   }
   for (const el of document.querySelectorAll('link[rel="stylesheet"]')) {
-    try {
-      const href = (el as HTMLLinkElement).href;
-      if (href && new URL(href).origin === origin) urls.push(new URL(href).pathname);
-    } catch { /* skip malformed */ }
+    addUrl((el as HTMLLinkElement).href);
+  }
+  // Vite emits vendor/shared chunks as modulepreload links — essential for offline
+  for (const el of document.querySelectorAll('link[rel="modulepreload"]')) {
+    addUrl((el as HTMLLinkElement).href);
   }
   return urls;
 }
