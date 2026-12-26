@@ -259,10 +259,13 @@ export async function leaveGroup(db: D1Database, groupId: string, userId: string
     .first<{ role: string }>();
   if (!me) return;
 
-  await db
-    .prepare(`DELETE FROM group_member WHERE group_id = ? AND user_id = ?`)
-    .bind(groupId, userId)
-    .run();
+  // Atomic: delete membership + presence together.
+  // Presence cleanup ensures leaving revokes location consent for this squad
+  // (no orphan GPS rows accessible via getGroupRawFixes until TTL expires).
+  await db.batch([
+    db.prepare(`DELETE FROM group_member WHERE group_id = ? AND user_id = ?`).bind(groupId, userId),
+    db.prepare(`DELETE FROM presence WHERE group_id = ? AND user_id = ?`).bind(groupId, userId),
+  ]);
 
   if (me.role === "owner") {
     const next = await db

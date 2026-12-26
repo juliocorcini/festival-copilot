@@ -261,4 +261,65 @@ describe("groups — preview, members, leave", () => {
     expect(await getGroupForUser(d1, g.id, member.id)).toBeNull();
     expect(await listMyGroups(d1, member.id)).toEqual([]);
   });
+
+  it("leaveGroup cleans up presence row — no orphan GPS (consent revocation)", async () => {
+    const owner = await makeUser(d1, "Owner");
+    const member = await makeUser(d1, "Member");
+    const g = await createGroup(d1, owner.id, { name: "S", emoji: null, festivalId: FESTIVAL_ID }, "t");
+    await joinByToken(d1, member.id, g.inviteToken!, "t-join");
+
+    // Simulate a presence row (direct INSERT — recordFix requires stage geo setup)
+    await d1
+      .prepare(
+        `INSERT INTO presence (id, group_id, user_id, coarse_label, source, updated_at_utc, expires_at_utc)
+         VALUES (?, ?, ?, 'at Mainstage', 'gps', '2026-12-25T10:00:00Z', '2026-12-25T10:15:00Z')`
+      )
+      .bind(ulid(), g.id, member.id)
+      .run();
+
+    // Verify presence exists
+    const before = await d1
+      .prepare(`SELECT count(*) AS n FROM presence WHERE group_id = ? AND user_id = ?`)
+      .bind(g.id, member.id)
+      .first<{ n: number }>();
+    expect(before!.n).toBe(1);
+
+    // Member leaves → presence should be cleaned atomically
+    await leaveGroup(d1, g.id, member.id);
+
+    const after = await d1
+      .prepare(`SELECT count(*) AS n FROM presence WHERE group_id = ? AND user_id = ?`)
+      .bind(g.id, member.id)
+      .first<{ n: number }>();
+    expect(after!.n).toBe(0);
+  });
+
+  it("owner leave cleans presence AND transfers ownership", async () => {
+    const owner = await makeUser(d1, "Owner");
+    const member = await makeUser(d1, "Member");
+    const g = await createGroup(d1, owner.id, { name: "S", emoji: null, festivalId: FESTIVAL_ID }, "t");
+    await joinByToken(d1, member.id, g.inviteToken!, "t");
+
+    // Owner has a presence row
+    await d1
+      .prepare(
+        `INSERT INTO presence (id, group_id, user_id, coarse_label, source, updated_at_utc, expires_at_utc)
+         VALUES (?, ?, ?, 'near Boom', 'gps', '2026-12-25T10:00:00Z', '2026-12-25T10:15:00Z')`
+      )
+      .bind(ulid(), g.id, owner.id)
+      .run();
+
+    await leaveGroup(d1, g.id, owner.id);
+
+    // Owner's presence cleaned
+    const ownerPresence = await d1
+      .prepare(`SELECT count(*) AS n FROM presence WHERE group_id = ? AND user_id = ?`)
+      .bind(g.id, owner.id)
+      .first<{ n: number }>();
+    expect(ownerPresence!.n).toBe(0);
+
+    // Member promoted to owner
+    const view = await getGroupForUser(d1, g.id, member.id);
+    expect(view!.role).toBe("owner");
+  });
 });
