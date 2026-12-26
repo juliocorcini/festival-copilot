@@ -25,7 +25,7 @@ import { ArtistPhoto } from "../ui/ArtistPhoto";
 import { PHOTO_WIDTH } from "../lib/photo";
 import { useArtistSheet, openOnActivate } from "../ui/useArtistSheet";
 import { useIdentity } from "../data/identity";
-import { useMyGroups } from "../data/groups";
+import { useEditionGroups } from "../data/editionGroups";
 import { useGroupPresence } from "../data/presence";
 import { useGroupEvents } from "../data/groupEvents";
 import { useMeetingPoints } from "../data/meetingPoints";
@@ -68,19 +68,18 @@ export function NowScreen(): JSX.Element {
 
 /** Signed-in: detect a squad (once), then offer the My-plan / Squad toggle without flashing. */
 function NowSquadAware(): JSX.Element {
-  const { groups, status } = useMyGroups();
+  const { groups, status, active, select } = useEditionGroups();
   const [mode, setMode] = useState<NowMode>("my");
-  if (status !== "ready" || groups.length === 0) return <NowScreenBody />;
+  if (status !== "ready" || !active) return <NowScreenBody />;
   // A "needs help" must never be buried in the Squad tab — surface the SOS banner on the Now home
   // (both tabs) for the squad the user last looked at (E12/DEC-100).
-  const bannerGroup = groups.find((g) => g.id === readActiveGroup()) ?? groups[0]!;
   const tabs = (
     <>
-      <SafetyBannerLive groupId={bannerGroup.id} />
+      <SafetyBannerLive groupId={active.id} />
       <NowTabs mode={mode} onMode={setMode} />
     </>
   );
-  return mode === "my" ? <NowScreenBody topSlot={tabs} /> : <NowSquadScreen groups={groups} topSlot={tabs} />;
+  return mode === "my" ? <NowScreenBody topSlot={tabs} /> : <NowSquadInner key={active.id} group={active} groups={groups} onSelect={select} topSlot={tabs} />;
 }
 
 type NowMode = "my" | "squad";
@@ -436,31 +435,6 @@ function NowTabs({ mode, onMode }: { mode: NowMode; onMode: (m: NowMode) => void
       </button>
     </div>
   );
-}
-
-/** Same key SquadScreen uses, so the Home Squad tab mirrors the squad the user last looked at. */
-const ACTIVE_GROUP_KEY = "fp.activeGroup.v1";
-function readActiveGroup(): string | null {
-  try {
-    return localStorage.getItem(ACTIVE_GROUP_KEY);
-  } catch {
-    return null;
-  }
-}
-
-/** The "Squad" tab of the Home — the squad's Next up + a shortcut into the full plan (D24 · DEC-086). */
-function NowSquadScreen({ groups, topSlot }: { groups: GroupDto[]; topSlot: JSX.Element }): JSX.Element {
-  const [activeId, setActiveId] = useState<string | null>(readActiveGroup);
-  const group = groups.find((g) => g.id === activeId) ?? groups[0]!;
-  const select = (id: string): void => {
-    setActiveId(id);
-    try {
-      localStorage.setItem(ACTIVE_GROUP_KEY, id);
-    } catch {
-      /* private mode — in-memory only */
-    }
-  };
-  return <NowSquadInner key={group.id} group={group} groups={groups} onSelect={select} topSlot={topSlot} />;
 }
 
 function NowSquadInner({

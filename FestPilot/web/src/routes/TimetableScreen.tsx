@@ -41,7 +41,8 @@ export function TimetableScreen(): JSX.Element {
   const favorites = useFavorites(lineup?.festival.id);
   const { openArtist } = useArtistSheet();
 
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [selectedDay, setSelectedDayState] = useState<{ festivalId: string | undefined; key: string } | null>(null);
+  const setSelectedDay = (key: string): void => setSelectedDayState({ festivalId: lineup?.festival.id, key });
   const [zoom, setZoom] = useState<Zoom>("1h");
   const [onlyFavs, setOnlyFavs] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -58,7 +59,8 @@ export function TimetableScreen(): JSX.Element {
   const tz = lineup?.festival.timezone ?? "UTC";
   const days = useMemo(() => (lineup ? daysForWeekends(lineup, weekendIds, locale) : []), [lineup, weekendIds, locale]);
   const mainDay = useMemo(() => pickMainDay(days, lineup?.performances ?? []), [days, lineup?.performances]);
-  const dayKey = selectedDay ?? mainDay?.key ?? days[0]?.key ?? null;
+  const dayKey = (selectedDay?.festivalId === lineup?.festival.id && days.some(d => d.key === selectedDay?.key)
+    ? selectedDay!.key : null) ?? mainDay?.key ?? days[0]?.key ?? null;
 
   // D14/DEC-084: the Lock-in button reflects this day's planned state — once a plan is locked it
   // becomes "Edit plan" and routes to My Plan, instead of always re-running lock-in.
