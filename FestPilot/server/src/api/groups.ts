@@ -30,6 +30,7 @@ interface GroupRow {
   emoji: string | null;
   festivalId: string;
   createdBy: string;
+  revision: number;
   memberCount: number;
   myRole: string | null;
   token: string | null;
@@ -45,13 +46,15 @@ function toGroupDto(row: GroupRow): GroupDto {
     memberCount: Number(row.memberCount),
     role: row.myRole,
     inviteToken: row.token,
+    revision: Number(row.revision ?? 0),
   };
 }
 
 // D1-optimized: single-group query uses correlated subqueries (1 row = 3 subqueries, cheap).
+// Includes g.revision so callers (ETag routes) skip the separate getGroupRevision query.
 const GROUP_SELECT_SINGLE = `
   SELECT g.id AS id, g.name AS name, g.emoji AS emoji, g.festival_id AS festivalId,
-         g.created_by_user_id AS createdBy,
+         g.created_by_user_id AS createdBy, g.revision AS revision,
          (SELECT count(*) FROM group_member m WHERE m.group_id = g.id) AS memberCount,
          (SELECT role FROM group_member m WHERE m.group_id = g.id AND m.user_id = ?) AS myRole,
          (SELECT token FROM group_invite i WHERE i.group_id = g.id ORDER BY i.id ASC LIMIT 1) AS token
@@ -87,7 +90,7 @@ export async function listMyGroups(db: D1Database, userId: string): Promise<Grou
   const { results } = await db
     .prepare(
       `SELECT g.id AS id, g.name AS name, g.emoji AS emoji, g.festival_id AS festivalId,
-              g.created_by_user_id AS createdBy,
+              g.created_by_user_id AS createdBy, g.revision AS revision,
               (SELECT count(*) FROM group_member m WHERE m.group_id = g.id) AS memberCount,
               gm.role AS myRole,
               (SELECT token FROM group_invite i WHERE i.group_id = g.id ORDER BY i.id ASC LIMIT 1) AS token
