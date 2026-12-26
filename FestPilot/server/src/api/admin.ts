@@ -14,13 +14,21 @@ import {
 import { getFestivalMap, upsertFestivalMap, casUpdateFestivalMap, type FestivalMapInput } from "./repo";
 import {
   buildPublicCatalog,
+  getArticle,
   getGuideEdition,
   listGuideEditions,
   patchFragment,
   setArticleStatus,
   updateArticleRevision,
+  upsertArticle,
+  upsertGuideEdition,
   type ArticleRevisionPatch,
+  type FactKind,
+  type GuideArticle,
 } from "./guideRepo";
+import { isValidTemplateType } from "../../../shared/guideTemplateConstants";
+import { validateTemplatePayload } from "../../../shared/guideTemplateValidation";
+import { validatePayloadSize } from "./guidePayloadSecurity";
 import { etagMatches } from "./etagUtil";
 import { readBoundedBody } from "./boundedBody";
 import { MAX_MAP_BASE_BYTES, MEDIA_CONTENT_TYPES, putImage } from "../media/store";
@@ -297,6 +305,217 @@ admin.get("/guides/:editionSlug", async (c) => {
   return c.json({ categories: [], articles: [], sources: {} });
 });
 
+// ---------------------------------------------------------------------------
+// Create a new guide article (Patch A — DEC-xxx)
+// ---------------------------------------------------------------------------
+
+/** Max body bytes for guide article PUT/POST — covers all fields + 100KB template payload. */
+const MAX_GUIDE_BODY_BYTES = 200_000;
+
+/** Max body bytes for fragment PATCH — single block edit. */
+const MAX_FRAGMENT_BODY_BYTES = 50_000;
+
+// Slug format: lowercase alphanumeric + hyphens, starts/ends with alphanumeric, 2-100 chars.
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/;
+const VALID_SUMMARY_KINDS = new Set(["official", "julio", "community", "historical", "practical"]);
+
+/** Create a new guide article — always starts as draft, never auto-published. */
+admin.post("/guides/:editionSlug/articles", async (c) => {
+  const editionSlug = c.req.param("editionSlug");
+  const bounded = await readBoundedBody(c.req.raw, MAX_GUIDE_BODY_BYTES);
+  if (!bounded.ok) return c.json({ error: "request body too large" }, 413);
+
+  const body = (() => {
+    try { return JSON.parse(bounded.body) as Record<string, unknown>; }
+    catch { return null; }
+  })();
+  if (!body) return c.json({ error: "invalid JSON body" }, 400);
+
+  // --- Read and validate required fields ---
+  const str = (k: string): string | undefined =>
+    typeof body[k] === "string" ? (body[k] as string).trim() : undefined;
+
+  const slug = str("slug");
+  const titleEn = str("titleEn");
+  const titlePt = str("titlePt");
+  const categoryId = str("categoryId");
+
+  if (!slug) return c.json({ error: "slug is required" }, 400);
+  if (!titleEn) return c.json({ error: "titleEn is required" }, 400);
+  if (!titlePt) return c.json({ error: "titlePt is required" }, 400);
+  if (!categoryId) return c.json({ error: "categoryId is required" }, 400);
+
+  if (slug.length < 2 || !SLUG_RE.test(slug)) {
+    return c.json({
+      error: "invalid slug: must be 2-100 chars, lowercase a-z/0-9/hyphens, start and end with alphanumeric",
+    }, 400);
+  }
+
+  // Check slug uniqueness within edition
+  const existing = await getArticle(c.env.DB, editionSlug, slug);
+  if (existing) {
+    return c.json({ error: `article "${slug}" already exists in edition "${editionSlug}"` }, 409);
+  }
+
+  // --- Read optional fields with safe defaults ---
+  const summaryEn = str("summaryEn") ?? "";
+  const summaryPt = str("summaryPt") ?? "";
+  const summaryKind = str("summaryKind") ?? "practical";
+  const actionId = str("actionId") ?? "read";
+
+  if (!VALID_SUMMARY_KINDS.has(summaryKind)) {
+    return c.json({ error: `invalid summaryKind: must be one of ${[...VALID_SUMMARY_KINDS].join(", ")}` }, 400);
+  }
+
+  // --- Optional template (validated if provided) ---
+  const templateType = body.templateType === null ? null
+    : typeof body.templateType === "string" ? body.templateType.trim() || null
+    : null;
+  const templatePayload = body.templatePayload === null ? null
+    : typeof body.templatePayload === "string" ? body.templatePayload.trim() || null
+    : null;
+
+  if (templateType && !templatePayload) {
+    return c.json({ error: "templatePayload is required when templateType is set" }, 400);
+  }
+  if (!templateType && templatePayload) {
+    return c.json({ error: "templateType is required when templatePayload is set" }, 400);
+  }
+  if (templateType) {
+    if (!isValidTemplateType(templateType)) {
+      return c.json({ error: `invalid templateType: "${templateType}"` }, 400);
+    }
+    if (templatePayload) {
+      const sizeCheck = validatePayloadSize(templatePayload);
+      if (!sizeCheck.ok) return c.json({ error: "template payload too large" }, 400);
+      if (templateType !== "custom") {
+        const domainResult = validateTemplatePayload(templateType, templatePayload);
+        if (!domainResult.ok) {
+          return c.json({
+            error: "invalid template payload",
+            details: domainResult.errors,
+          }, 400);
+        }
+      }
+    }
+  }
+
+  // --- Create the article ---
+  const nowIso = new Date().toISOString();
+  const article: GuideArticle = {
+    slug,
+    editionSlug,
+    revision: 1,
+    categoryId,
+    titleEn,
+    titlePt,
+    summaryEn,
+    summaryPt,
+    summaryKind: summaryKind as FactKind,
+    summaryStatus: "draft",
+    keywords: null,
+    relatedSlug: null,
+    nextSlug: null,
+    actionId,
+    sourcePage: 0,
+    aliasesJson: "[]",
+    sourceIdsJson: "[]",
+    calloutKind: null,
+    calloutTitleEn: null,
+    calloutTitlePt: null,
+    calloutTextEn: null,
+    calloutTextPt: null,
+    pageContentEn: null,
+    pageContentPt: null,
+    createdAtUtc: nowIso,
+    updatedAtUtc: nowIso,
+    validUntil: null,
+    templateType: templateType ?? null,
+    templatePayload: templatePayload ?? null,
+  };
+
+  try {
+    await upsertArticle(c.env.DB, article);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[admin] createArticle error:", msg);
+    return c.json({ error: "failed to create article" }, 500);
+  }
+
+  // Bump edition revision (or create guide_edition row if only festival row exists).
+  try {
+    await upsertGuideEdition(
+      c.env.DB,
+      { slug: editionSlug, origin: "admin", sourceHash: null },
+      nowIso,
+    );
+  } catch {
+    console.error("[admin] edition revision bump failed for", editionSlug);
+  }
+
+  return c.json({ article }, 201);
+});
+
+// ---------------------------------------------------------------------------
+// Clone template from another edition's article (Patch B — DEC-xxx)
+// ---------------------------------------------------------------------------
+
+/** Clone ONLY templateType + templatePayload from a source article to a target.
+ *  Does NOT copy: title, summary, evidence, sources, dates, status, or any factual content.
+ *  Target stays at its current status (but content-field edit demotes approved → review). */
+admin.post("/guides/:editionSlug/articles/:articleSlug/clone-template", async (c) => {
+  const targetEdition = c.req.param("editionSlug");
+  const targetSlug = c.req.param("articleSlug");
+
+  const bounded = await readBoundedBody(c.req.raw, 2_000);
+  if (!bounded.ok) return c.json({ error: "request body too large" }, 413);
+
+  const body = (() => {
+    try { return JSON.parse(bounded.body) as Record<string, unknown>; }
+    catch { return null; }
+  })();
+  if (!body) return c.json({ error: "invalid JSON body" }, 400);
+
+  const sourceEdition = typeof body.sourceEdition === "string" ? body.sourceEdition.trim() : null;
+  const sourceSlug = typeof body.sourceSlug === "string" ? body.sourceSlug.trim() : null;
+  const expectedRevision = typeof body.expectedRevision === "number" && Number.isInteger(body.expectedRevision) && body.expectedRevision > 0
+    ? body.expectedRevision : null;
+
+  if (!sourceEdition) return c.json({ error: "sourceEdition is required" }, 400);
+  if (!sourceSlug) return c.json({ error: "sourceSlug is required" }, 400);
+  if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
+
+  // Fetch source article
+  const source = await getArticle(c.env.DB, sourceEdition, sourceSlug);
+  if (!source) return c.json({ error: `source article "${sourceSlug}" not found in edition "${sourceEdition}"` }, 404);
+
+  // Source must have a template to clone
+  if (!source.templateType || !source.templatePayload) {
+    return c.json({ error: "source article has no template to clone" }, 400);
+  }
+
+  // Apply ONLY templateType + templatePayload to target via existing CAS update
+  const result = await updateArticleRevision(
+    c.env.DB,
+    targetEdition,
+    targetSlug,
+    { templateType: source.templateType, templatePayload: source.templatePayload },
+    expectedRevision,
+    new Date().toISOString(),
+  );
+
+  if (!result.ok) {
+    if (result.reason === "not_found") return c.json({ error: "target article not found" }, 404);
+    if (result.reason === "conflict") return c.json({ error: "revision conflict", expectedRevision }, 409);
+    return c.json({ error: "invalid transition" }, 400);
+  }
+
+  return c.json({
+    article: result.article,
+    clonedFrom: { edition: sourceEdition, slug: sourceSlug, type: source.templateType },
+  });
+});
+
 function readExpectedRevision(body: Record<string, unknown> | null): number | null {
   const v = body?.expectedRevision;
   return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null;
@@ -354,12 +573,6 @@ function readArticleRevisionPatch(body: Record<string, unknown> | null): Article
   }
   return patch;
 }
-
-/** Max body bytes for guide article PATCH — covers all fields + 100KB template payload. */
-const MAX_GUIDE_BODY_BYTES = 200_000;
-
-/** Max body bytes for fragment PATCH — single block edit. */
-const MAX_FRAGMENT_BODY_BYTES = 50_000;
 
 admin.put("/guides/:editionSlug/articles/:articleSlug", async (c) => {
   // Bounded streaming: abort as soon as limit is exceeded (never buffers full oversized body).
