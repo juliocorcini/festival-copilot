@@ -111,4 +111,137 @@ describe("useFocusRefetch", () => {
     window.dispatchEvent(new Event("focus"));
     expect(cb).toHaveBeenCalledOnce();
   });
+
+  // ═══════════════════════════════════════════════════════════════
+  // GAP-D staleness proofs (15s–72.5s): 7 timing tests that prove
+  // the stale guard works at every polling interval in the system
+  // ═══════════════════════════════════════════════════════════════
+
+  it("staleness proof: safety (15s) — fires at 15.001s, skips at 14.999s", () => {
+    setVisible("visible");
+    const cb = vi.fn();
+    const { result } = renderHook(() => useFocusRefetch(cb, true, 15_000));
+
+    // Trigger + mark
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(1);
+    act(() => result.current.markFetched());
+
+    // 14.999s — still fresh
+    vi.advanceTimersByTime(14_999);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(1);
+
+    // 15.001s — stale, fires
+    vi.advanceTimersByTime(2);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+
+  it("staleness proof: presence (30s) — fires at 30.001s, skips at 29.999s", () => {
+    setVisible("visible");
+    const cb = vi.fn();
+    const { result } = renderHook(() => useFocusRefetch(cb, true, 30_000));
+
+    document.dispatchEvent(new Event("visibilitychange"));
+    act(() => result.current.markFetched());
+
+    vi.advanceTimersByTime(29_999);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(2);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+
+  it("staleness proof: events/points (60s) — fires at 60.001s, skips at 59.999s", () => {
+    setVisible("visible");
+    const cb = vi.fn();
+    const { result } = renderHook(() => useFocusRefetch(cb, true, 60_000));
+
+    document.dispatchEvent(new Event("visibilitychange"));
+    act(() => result.current.markFetched());
+
+    vi.advanceTimersByTime(59_999);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(2);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+
+  it("staleness proof: 72.5s upper bound — skips at 72.499s, fires at 72.500s", () => {
+    setVisible("visible");
+    const cb = vi.fn();
+    const { result } = renderHook(() => useFocusRefetch(cb, true, 72_500));
+
+    document.dispatchEvent(new Event("visibilitychange"));
+    act(() => result.current.markFetched());
+
+    // 72.499s — still fresh (< staleMs)
+    vi.advanceTimersByTime(72_499);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(1);
+
+    // 72.500s — exactly at boundary: 72500 < 72500 is FALSE → stale, fires
+    vi.advanceTimersByTime(1);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+
+  it("staleness proof: immediate callback on enable (focus right after enable)", () => {
+    setVisible("visible");
+    const cb = vi.fn();
+
+    // Start disabled
+    const { rerender } = renderHook(
+      ({ enabled }) => useFocusRefetch(cb, enabled, 10_000),
+      { initialProps: { enabled: false } },
+    );
+
+    // Enable → focus should fire immediately (no prior markFetched)
+    rerender({ enabled: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(cb).toHaveBeenCalledTimes(1);
+  });
+
+  it("staleness proof: immediate on reconnect (window focus after background)", () => {
+    setVisible("visible");
+    const cb = vi.fn();
+    const { result } = renderHook(() => useFocusRefetch(cb, true, 10_000));
+
+    // Initial fetch
+    document.dispatchEvent(new Event("visibilitychange"));
+    act(() => result.current.markFetched());
+
+    // Simulate long background (> staleMs)
+    vi.advanceTimersByTime(60_000);
+
+    // Come back — stale, fires immediately
+    window.dispatchEvent(new Event("focus"));
+    expect(cb).toHaveBeenCalledTimes(2);
+  });
+
+  it("staleness proof: revocation on unmount (no callback after destroy)", () => {
+    setVisible("visible");
+    const cb = vi.fn();
+    const { result, unmount } = renderHook(() => useFocusRefetch(cb, true, 10_000));
+
+    // Fetch once
+    document.dispatchEvent(new Event("visibilitychange"));
+    act(() => result.current.markFetched());
+
+    // Unmount = revocation
+    unmount();
+
+    // Advance past staleMs
+    vi.advanceTimersByTime(20_000);
+
+    // Focus after unmount — MUST NOT fire
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    expect(cb).toHaveBeenCalledTimes(1); // only the first one
+  });
 });
