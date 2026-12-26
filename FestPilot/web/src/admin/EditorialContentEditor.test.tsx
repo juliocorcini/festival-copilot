@@ -37,6 +37,17 @@ describe("editorial content editor",()=>{
       expectedRevision:3,titleEn:"New title",titlePt:"Novo titulo",sourceIdsJson:'["s1","s2"]',relatedSlug:"another",summaryEn:"Old EN"
     });
   });
+  it("stages keyword and alias corrections with CAS, without changing title or fragment data",async()=>{
+    const reload=vi.fn();
+    render(<EditorialContentEditor article={{...article,aliases:["Old alias"]}} editionSlug="festival-test" sources={sources} busy={false} onReload={reload}/>);
+    fireEvent.click(screen.getByRole("button",{name:/Edit article text/}));
+    fireEvent.change(screen.getByLabelText("Keywords"),{target:{value:"updated keywords"}});
+    fireEvent.change(screen.getByLabelText("Aliases (one per line)"),{target:{value:"New alias\nOutra pergunta"}});
+    fireEvent.click(screen.getByRole("button",{name:"Save text for review"}));
+    await waitFor(()=>expect(reload).toHaveBeenCalledOnce());
+    expect(adminSend).toHaveBeenCalledWith("/guides/festival-test/articles/last-entry","PUT",
+      {expectedRevision:3,keywords:"updated keywords",aliasesJson:'["New alias","Outra pergunta"]',summaryEn:"Old EN"});
+  });
   it("edits precisely one existing fragment at original sort order, without replacing siblings",async()=>{
     const withBlocks={...article,blocks:[
       {id:"f1",sortOrder:4,kind:"official",status:"approved",heading:{en:"Old heading",pt:"Titulo antigo"},text:{en:"Wrong",pt:"Errado"},sourceIds:["s1"],validUntil:"2027-05-01",verifiedAt:"2026-12-01"},

@@ -42,6 +42,34 @@ describe("reviewed draft batches",()=>{
     expect(adminSend).toHaveBeenCalledTimes(3);
     expect((screen.getByRole("button",{name:"Create reviewed drafts"}) as HTMLButtonElement).disabled).toBe(true);
   });
+  it("preserves aliases, links, callout, validity and article source IDs in draft-only CAS metadata",async()=>{
+    const target={...finalCatalog.articles[0],slug:"existing-topic",status:"approved",blocks:[]};
+    const withTarget={...catalog,articles:[target]};
+    const callout={kind:"official",title:{en:"Note",pt:"Nota"},text:{en:"Check the source",pt:"Confira a fonte"}};
+    const extra={sourcePage:0 as const,aliases:["other title"],related:target.slug,next:null,callout,validUntil:"2099-01-01T00:00:00.000Z"};
+    const {sourceIdsJson,...aWithoutJson}=a;
+    const inData={edition,articles:[{article:{...aWithoutJson,sourceIds:["s1"],...extra},fragments:[f]}]};
+    const metadata={sourceIdsJson,keywords:a.keywords,aliasesJson:'["other title"]',relatedSlug:target.slug,nextSlug:null,
+      validUntil:extra.validUntil,calloutKind:callout.kind,calloutTitleEn:callout.title.en,calloutTitlePt:callout.title.pt,
+      calloutTextEn:callout.text.en,calloutTextPt:callout.text.pt};
+    vi.mocked(adminGet).mockResolvedValueOnce(withTarget).mockResolvedValueOnce({...finalCatalog,articles:[target,{...finalCatalog.articles[0],...extra}]});
+    vi.mocked(adminSend).mockResolvedValueOnce({article:created}).mockResolvedValueOnce({article:{...saved,...metadata}}).mockResolvedValueOnce({ok:true,revision:3,replayed:false,fragment:{...f,status:"review",sortOrder:0,articleSlug:a.slug,editionSlug:edition}});
+    render(<GuideDraftBatchEditor edition={edition} catalog={withTarget} onClose={vi.fn()}/>);
+    fireEvent.change(screen.getByLabelText("Paste draft batch JSON"),{target:{value:JSON.stringify(inData)}});
+    fireEvent.click(screen.getByRole("button",{name:"Validate and preview"}));
+    expect(screen.getByLabelText("Exact draft preview").textContent).toContain("Confira a fonte");
+    fireEvent.click(screen.getByRole("button",{name:"Create reviewed drafts"}));
+    await waitFor(()=>expect(screen.getByLabelText("Draft batch progress").textContent).toContain("complete"));
+    expect(adminSend).toHaveBeenNthCalledWith(2,"/guides/"+edition+"/articles/"+a.slug,"PUT",{expectedRevision:1,...metadata});
+    expect(adminSend).toHaveBeenCalledTimes(3);
+  });
+  it("permits sibling forward links, rejects unrelated targets and unsupported sourcePage/callout kind",()=>{
+    const forward={edition,articles:[{article:{...a,related:"later-topic"},fragments:[f]},{article:{...a,slug:"later-topic"},fragments:[{...f,id:"append_synthetic_0002"}]}]};
+    expect(parseDraftBatch(JSON.stringify(forward),catalog,edition).articles[0].article.related).toBe("later-topic");
+    expect(()=>parseDraftBatch(JSON.stringify({...input,articles:[{article:{...a,next:"unknown-topic"},fragments:[f]}]}),catalog,edition)).toThrow(/must target/);
+    expect(()=>parseDraftBatch(JSON.stringify({...input,articles:[{article:{...a,sourcePage:17},fragments:[f]}]}),catalog,edition)).toThrow(/non-zero page/);
+    expect(()=>parseDraftBatch(JSON.stringify({...input,articles:[{article:{...a,callout:{kind:"tip",title:{en:"Tip",pt:"Dica"},text:{en:"Text",pt:"Texto"}}},fragments:[f]}]}),catalog,edition)).toThrow(/unsupported/);
+  });
   it("stops before creating if another editor created the slug after preview",async()=>{
     vi.mocked(adminGet).mockResolvedValueOnce(finalCatalog);
     previewJson();fireEvent.click(screen.getByRole("button",{name:"Create reviewed drafts"}));

@@ -13,9 +13,11 @@ type Fragment = {
   textEn: string; textPt: string; sourceIdsJson: string;
   verifiedAtUtc: string | null; validUntil: string | null;
 };
+type DraftCallout = {kind:string; title:{en:string;pt:string};text:{en:string;pt:string}};
 type DraftArticle = {
   slug: string; categoryId: string; titleEn: string; titlePt: string; summaryEn: string; summaryPt: string;
   summaryKind: Kind; actionId: string; keywords?: string; sourceIdsJson: string;
+  aliases?:string[];related?:string|null;next?:string|null;callout?:DraftCallout|null;validUntil?:string|null;sourcePage?:0;
 };
 type Batch = {edition:string;articles:{article:DraftArticle;fragments:Fragment[]}[]};
 type Block = {
@@ -27,12 +29,14 @@ type CatalogArticle = {
   slug:string; categoryId?:string; category?:string; title:{en:string;pt:string}; summary:{en:string;pt:string};
   summaryKind:string; status:string; revision:number; action?:string; actionId?:string; keywords?:string|null;
   sourceIds:string[]; blocks:Block[];
+  aliases?:string[];related?:string|null;next?:string|null;callout?:DraftCallout|null;validUntil?:string|null;sourcePage?:number;
 };
 export type DraftBatchCatalog = {
   edition:string; categories:{id:string}[]; sources:Record<string,{url:string}>; articles:CatalogArticle[];
 };
 type ArticleResponse = {article:{slug:string; revision:number; summaryStatus:string; categoryId:string; titleEn:string; titlePt:string;
-  summaryEn:string;summaryPt:string;summaryKind:string;actionId:string;sourceIdsJson:string;keywords?:string|null}};
+  summaryEn:string;summaryPt:string;summaryKind:string;actionId:string;sourceIdsJson:string;keywords?:string|null;aliasesJson?:string;relatedSlug?:string|null;nextSlug?:string|null;
+  calloutKind?:string|null;calloutTitleEn?:string|null;calloutTitlePt?:string|null;calloutTextEn?:string|null;calloutTextPt?:string|null;validUntil?:string|null;sourcePage?:number}};
 type AppendResponse = {ok:boolean;revision:number;replayed:boolean;fragment:Fragment&{status:string;sortOrder:number;articleSlug:string;editionSlug:string}};
 type Progress = {slug:string; status:"pending"|"creating"|"created"|"complete"|"stopped"; verifiedFragments:number; detail?:string};
 type RecordLike = Record<string, unknown>;
@@ -53,9 +57,13 @@ function optionalText(o:RecordLike,k:string,at:string):string|null {
   return required(o,k,at);
 }
 function idsJson(o:RecordLike,k:string,at:string,cat:DraftBatchCatalog,official:boolean):string {
-  if(o[k]===undefined&&!official)return "[]";
-  if(typeof o[k]!=="string")return invalid(at+"."+k,"expected a JSON-encoded array of existing source IDs");
-  let ids:unknown;try{ids=JSON.parse(o[k] as string);}catch{return invalid(at+"."+k,"invalid JSON");}
+  if(o[k]!==undefined&&o.sourceIds!==undefined)return invalid(at,"provide sourceIds or sourceIdsJson, not both");
+  if(o[k]===undefined&&o.sourceIds===undefined&&!official)return "[]";
+  let ids:unknown=o.sourceIds;
+  if(o[k]!==undefined){
+    if(typeof o[k]!=="string")return invalid(at+"."+k,"expected JSON-encoded source IDs");
+    try{ids=JSON.parse(o[k] as string);}catch{return invalid(at+"."+k,"invalid JSON");}
+  }
   if(!Array.isArray(ids)||ids.length>50||ids.some(id=>typeof id!=="string"||!own(cat.sources,id))||
     new Set(ids).size!==ids.length||(official&&ids.length===0))return invalid(at+"."+k,"unknown, duplicate or missing official source");
   return JSON.stringify(ids);
@@ -73,13 +81,18 @@ export function parseDraftBatch(raw:string,cat:DraftBatchCatalog,edition:string)
   const root=object(parsed,["edition","articles"],"Batch");
   if(root.edition!==edition||cat.edition!==edition)return invalid("Edition","must match the selected edition");
   if(!Array.isArray(root.articles)||root.articles.length<1||root.articles.length>12)return invalid("Articles","expected 1–12 new articles");
+  // Links may point to non-retired articles or forward references to new drafts in this batch.
+  const targetSlugs=new Set(cat.articles.filter(a=>a.status!=="retired").map(a=>a.slug));
+  for(const rawRow of root.articles){
+    if(rawRow&&typeof rawRow==="object"&&"article" in rawRow&&rawRow.article&&typeof rawRow.article==="object"&&"slug" in rawRow.article&&typeof rawRow.article.slug==="string")targetSlugs.add(rawRow.article.slug.trim());
+  }
   const usedSlugs=new Set(cat.articles.map(a=>a.slug));
   const usedIds=new Set(cat.articles.flatMap(a=>a.blocks.map(b=>b.id).filter((id):id is string=>typeof id==="string")));
   let total=0;
   const articles=root.articles.map((row,index)=>{
     const at="Article "+(index+1);
     const item=object(row,["article","fragments"],at);
-    const a=object(item.article,["slug","categoryId","titleEn","titlePt","summaryEn","summaryPt","summaryKind","actionId","keywords","sourceIdsJson"],at);
+    const a=object(item.article,["slug","categoryId","titleEn","titlePt","summaryEn","summaryPt","summaryKind","actionId","keywords","sourceIdsJson","sourceIds","aliases","aliasesJson","related","next","callout","validUntil","sourcePage"],at);
     const slug=required(a,"slug",at,100);if(!slugPattern.test(slug)||usedSlugs.has(slug))return invalid(at+".slug","invalid or already exists");
     usedSlugs.add(slug);
     const categoryId=required(a,"categoryId",at,100);if(!cat.categories.some(c=>c.id===categoryId))return invalid(at+".categoryId","not in selected edition");
@@ -89,11 +102,45 @@ export function parseDraftBatch(raw:string,cat:DraftBatchCatalog,edition:string)
       summaryEn:required(a,"summaryEn",at),summaryPt:required(a,"summaryPt",at),summaryKind,actionId,
       sourceIdsJson:idsJson(a,"sourceIdsJson",at,cat,summaryKind==="official")};
     if(a.keywords!==undefined)article.keywords=required(a,"keywords",at,4000);
+    if(a.sourcePage!==undefined){
+      if(a.sourcePage!==0)return invalid(at+".sourcePage","non-zero page is not supported by the existing create or CAS API; retain the original page hint in the editorial manifest and explicitly use 0 for cross-source articles");
+      article.sourcePage=0;
+    }
+    if(a.validUntil!==undefined)article.validUntil=date(a,"validUntil",at);
+    if(a.aliases!==undefined&&a.aliasesJson!==undefined)return invalid(at,"provide aliases or aliasesJson, not both");
+    if(a.aliases!==undefined||a.aliasesJson!==undefined){
+      let aliases:unknown=a.aliases;
+      if(a.aliasesJson!==undefined){
+        if(typeof a.aliasesJson!=="string")return invalid(at+".aliasesJson","expected JSON string");
+        try{aliases=JSON.parse(a.aliasesJson);}catch{return invalid(at+".aliasesJson","invalid JSON");}
+      }
+      if(!Array.isArray(aliases)||aliases.length>50||aliases.some(v=>typeof v!=="string"||!v.trim()||v.length>300)||
+        new Set(aliases).size!==aliases.length)return invalid(at+".aliases","expected unique non-empty aliases (max 50)");
+      article.aliases=aliases;
+    }
+    for(const k of ["related","next"] as const){
+      if(a[k]===undefined)continue;
+      if(a[k]===null){article[k]=null;continue;}
+      const target=required(a,k,at,100);
+      if(!slugPattern.test(target)||target===slug||!targetSlugs.has(target))return invalid(at+"."+k,"must target another article in this edition or this batch");
+      article[k]=target;
+    }
+    if(a.callout!==undefined){
+      if(a.callout===null)article.callout=null;
+      else {
+        const c=object(a.callout,["kind","title","text"],at+".callout");
+        const kind=required(c,"kind",at+".callout",30);
+        if(!kinds.has(kind))return invalid(at+".callout.kind","unsupported by the CAS API; use an explicitly reviewed supported kind");
+        const title=object(c.title,["en","pt"],at+".callout.title"),body=object(c.text,["en","pt"],at+".callout.text");
+        article.callout={kind,title:{en:required(title,"en",at+".callout.title",1000),pt:required(title,"pt",at+".callout.title",1000)},
+          text:{en:required(body,"en",at+".callout.text"),pt:required(body,"pt",at+".callout.text")}};
+      }
+    }
     if(!Array.isArray(item.fragments)||item.fragments.length<1||item.fragments.length>20)return invalid(at+".fragments","expected 1–20 fragments");
     total+=item.fragments.length;if(total>60)return invalid("Batch","maximum 60 fragments");
     const fragments=item.fragments.map((row,j):Fragment=>{
       const ft=at+" fragment "+(j+1);
-      const f=object(row,["id","kind","headingEn","headingPt","textEn","textPt","sourceIdsJson","verifiedAtUtc","validUntil"],ft);
+      const f=object(row,["id","kind","headingEn","headingPt","textEn","textPt","sourceIdsJson","sourceIds","verifiedAtUtc","validUntil"],ft);
       const id=f.id===undefined?"append_"+crypto.randomUUID():required(f,"id",ft,80);
       if(!idPattern.test(id)||usedIds.has(id))return invalid(ft+".id","invalid or duplicate fragment ID");
       usedIds.add(id);
@@ -110,6 +157,25 @@ export function parseDraftBatch(raw:string,cat:DraftBatchCatalog,edition:string)
   });
   return {edition,articles};
 }
+function metadataPatch(a:DraftArticle):Record<string,unknown>{
+  const patch:Record<string,unknown>={sourceIdsJson:a.sourceIdsJson};
+  if(a.keywords!==undefined)patch.keywords=a.keywords;
+  if(a.aliases!==undefined)patch.aliasesJson=JSON.stringify(a.aliases);
+  if(a.related!==undefined)patch.relatedSlug=a.related;
+  if(a.next!==undefined)patch.nextSlug=a.next;
+  if(a.validUntil!==undefined)patch.validUntil=a.validUntil;
+  if(a.callout!==undefined){
+    patch.calloutKind=a.callout?.kind??null;
+    patch.calloutTitleEn=a.callout?.title.en??"";
+    patch.calloutTitlePt=a.callout?.title.pt??"";
+    patch.calloutTextEn=a.callout?.text.en??"";
+    patch.calloutTextPt=a.callout?.text.pt??"";
+  }
+  return patch;
+}
+function metadataMatches(actual:ArticleResponse["article"],patch:Record<string,unknown>):boolean{
+  return Object.entries(patch).every(([k,v])=>(actual as unknown as Record<string,unknown>)[k]===v);
+}
 function sameArticle(a:ArticleResponse["article"],expected:DraftArticle,revision:number):boolean {
   return a?.slug===expected.slug&&a.revision===revision&&a.summaryStatus==="draft"&&a.categoryId===expected.categoryId&&
     a.titleEn===expected.titleEn&&a.titlePt===expected.titlePt&&a.summaryEn===expected.summaryEn&&
@@ -124,7 +190,14 @@ function catalogMatches(fresh:DraftBatchCatalog,a:DraftArticle,fragments:Fragmen
   return !!item&&item.status==="draft"&&item.revision===rev&&(item.categoryId??item.category)===a.categoryId&&
     item.title.en===a.titleEn&&item.title.pt===a.titlePt&&item.summary.en===a.summaryEn&&item.summary.pt===a.summaryPt&&
     item.summaryKind===a.summaryKind&&(item.actionId??item.action)===a.actionId&&(item.keywords??"")===(a.keywords??"")&&
-    JSON.stringify(item.sourceIds)===a.sourceIdsJson&&item.blocks.length===fragments.length&&
+    JSON.stringify(item.sourceIds)===a.sourceIdsJson&&
+    (a.aliases===undefined||JSON.stringify(item.aliases??[])===JSON.stringify(a.aliases))&&
+    (a.related===undefined||(item.related??null)===a.related)&&
+    (a.next===undefined||(item.next??null)===a.next)&&
+    (a.validUntil===undefined||(item.validUntil??null)===a.validUntil)&&
+    (a.sourcePage===undefined||item.sourcePage===a.sourcePage)&&
+    (a.callout===undefined||JSON.stringify(item.callout??null)===JSON.stringify(a.callout))&&
+    item.blocks.length===fragments.length&&
     fragments.every((f,i)=>{const b=item.blocks[i];return b.id===f.id&&b.sortOrder===i&&b.status==="review"&&
       b.kind===f.kind&&(b.heading?.en??null)===f.headingEn&&(b.heading?.pt??null)===f.headingPt&&
       b.text.en===f.textEn&&b.text.pt===f.textPt&&JSON.stringify(b.sourceIds??[])===f.sourceIdsJson&&
@@ -156,15 +229,17 @@ export function GuideDraftBatchEditor({edition,catalog,onClose}:{edition:string;
         const {article:a,fragments}=verified.articles[index];
         const path=endpoint+"/articles/"+encodeURIComponent(a.slug);
         report(index,{status:"creating",detail:"Creating new draft only"});
-        const {keywords,sourceIdsJson,...body}=a;
+        const body={slug:a.slug,categoryId:a.categoryId,titleEn:a.titleEn,titlePt:a.titlePt,summaryEn:a.summaryEn,
+          summaryPt:a.summaryPt,summaryKind:a.summaryKind,actionId:a.actionId};
         const created=await adminSend<ArticleResponse>(endpoint+"/articles","POST",body);
         if(!sameArticle(created.article,a,1)||created.article.sourceIdsJson!=="[]")throw Error("Create response did not confirm the new draft");
         report(index,{status:"created",detail:"Draft created; fragments not yet verified"});
         let revision=1;
-        if(sourceIdsJson!=="[]"||keywords!==undefined){
-          const saved=await adminSend<ArticleResponse>(path,"PUT",{expectedRevision:revision,sourceIdsJson,...(keywords!==undefined?{keywords}:{})});
-          if(!sameArticle(saved.article,a,revision+1)||saved.article.sourceIdsJson!==sourceIdsJson||
-             (saved.article.keywords??"")!==(keywords??""))throw Error("Article metadata readback did not match");
+        const metadata=metadataPatch(a);
+        if(a.sourceIdsJson!=="[]"||Object.keys(metadata).length>1){
+          const saved=await adminSend<ArticleResponse>(path,"PUT",{expectedRevision:revision,...metadata});
+          if(!sameArticle(saved.article,a,revision+1)||!metadataMatches(saved.article,metadata))
+            throw Error("Article metadata readback did not match");
           revision++;
         }
         for(let j=0;j<fragments.length;j++){
