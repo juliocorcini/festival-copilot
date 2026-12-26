@@ -47,12 +47,12 @@ import {
 import { PROTOTYPES } from "../prototypes";
 import type { MapTransformDoc } from "./dto";
 
-interface TransformValidationError {
+export interface TransformValidationError {
   field: string;
   message: string;
 }
 
-function validateMapTransform(t: MapTransformDoc): TransformValidationError[] {
+export function validateMapTransform(t: MapTransformDoc): TransformValidationError[] {
   const errors: TransformValidationError[] = [];
   if (!t.canvas || !Number.isFinite(t.canvas.width) || t.canvas.width <= 0) {
     errors.push({ field: "canvas.width", message: `Canvas width must be positive (got ${t.canvas?.width})` });
