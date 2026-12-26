@@ -27,6 +27,7 @@ export type PreparePhase =
   | "idle"
   | "fetching-lineup"
   | "fetching-guide"
+  | "fetching-map"
   | "fetching-translations"
   | "writing-idb"
   | "priming-sw"
@@ -220,6 +221,46 @@ async function warmCriticalChunks(): Promise<void> {
   ]);
 }
 
+
+/**
+ * Defense-in-depth: validate a raster URL before fetching.
+ * Only same-origin relative paths and explicitly authorized hosts are allowed.
+ * Blocks javascript:, data:, blob: and arbitrary external hosts.
+ *
+ * IMPORTANT: We do NOT use *.r2.dev or *.pages.dev wildcards because any
+ * Cloudflare customer can create buckets/sites on those domains.
+ * Only the exact FestPilot hosts are authorized.
+ */
+const ALLOWED_ASSET_HOSTS = new Set([
+  // sw.js PHOTO_HOSTS (artist/CDN images — kept for consistency)
+  "artist-lineup-cdn.tomorrowland.com",
+  "images.tomorrowland.com",
+  "media.resources.festicket.com",
+  // FestPilot production hosts (exact, not wildcard)
+  "festpilot.pages.dev",
+  "festpilot.trippilot.workers.dev",
+]);
+
+function isAllowedRasterUrl(url: string): boolean {
+  if (!url) return false;
+  // Block dangerous schemes
+  if (/^(javascript|data|blob|vbscript):/i.test(url)) return false;
+  // Same-origin relative paths are always OK (but not protocol-relative "//host/...")
+  if (url.startsWith("/") && !url.startsWith("//")) return true;
+  // Absolute URLs: only allow known hosts (HTTPS only)
+  try {
+    const parsed = new URL(url, globalThis.location?.origin ?? "https://app.festpilot.com");
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (ALLOWED_ASSET_HOSTS.has(host)) return true;
+    // Same origin (covers dev and festpilot.pages.dev in prod)
+    if (typeof globalThis.location !== "undefined" && parsed.origin === globalThis.location.origin) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function useOfflinePrepare(): [PrepareState, PrepareActions] {
   const [state, setState] = useState<PrepareState>(INITIAL_STATE);
   const abortRef = useRef<AbortController | null>(null);
@@ -314,6 +355,79 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
         }
       }
       if (signal.aborted) return;
+
+      // 2b. Fetch map data for offline (DEC-030, map-cache IDB store).
+      // Non-fatal: if map API fails or raster is invalid, we continue
+      // without offline map — the user sees the online version.
+      if (opts.festivalId) {
+        setState((s) => ({ ...s, phase: "fetching-map", progress: 55 }));
+        try {
+          const mapUrl = `${opts.apiUrl}/api/festivals/${opts.festivalId}/map`;
+          const mapRes = await fetch(mapUrl, { signal });
+          if (mapRes.ok) {
+            const mapDto = await mapRes.json();
+            if (mapDto?.transform) {
+              // Validate raster URLs: same-origin or known hosts only.
+              const nightUrl: string = mapDto.baseNightUrl ?? "";
+              const dayUrl: string = mapDto.baseDayUrl ?? "";
+              let rasterValid = true;
+
+              for (const url of [nightUrl, dayUrl].filter(Boolean)) {
+                // Defense-in-depth: reject dangerous schemes and unknown hosts
+                if (!isAllowedRasterUrl(url)) {
+                  console.warn(
+                    `[offline-prepare] raster ${url} rejected — not in URL allowlist`,
+                  );
+                  rasterValid = false;
+                  break;
+                }
+                try {
+                  const check = await fetch(url, { method: "HEAD", signal });
+                  // Reject redirects to disallowed hosts
+                  if (check.redirected) {
+                    const finalUrl = check.url;
+                    if (!isAllowedRasterUrl(finalUrl)) {
+                      console.warn(
+                        `[offline-prepare] raster ${url} redirected to disallowed ${finalUrl}`,
+                      );
+                      rasterValid = false;
+                      break;
+                    }
+                  }
+                  const ct = check.headers.get("content-type") ?? "";
+                  if (!ct.startsWith("image/")) {
+                    console.warn(
+                      `[offline-prepare] raster ${url} → ${ct} (not image) — skip offline map`,
+                    );
+                    rasterValid = false;
+                    break;
+                  }
+                } catch {
+                  rasterValid = false;
+                  break;
+                }
+              }
+
+              if (rasterValid) {
+                const mapJson = JSON.stringify(mapDto);
+                byteEstimate += mapJson.length;
+                payload.map = {
+                  festivalId: opts.festivalId,
+                  transform: mapDto.transform,
+                  mapJson: mapDto,
+                  assetSlug: mapDto.assetSlug,
+                  baseNightUrl: nightUrl,
+                  baseDayUrl: dayUrl,
+                  revision: mapDto.revision,
+                };
+              }
+            }
+          }
+        } catch {
+          console.warn("[offline-prepare] map fetch failed — continuing without offline map");
+        }
+      }
+      if (signal.aborted) return;
       setState((s) => ({ ...s, phase: "fetching-translations", progress: 60 }));
 
       // 3. Skip translations for now (coordinator will add i18n subset)
@@ -334,7 +448,7 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
         contentFlags: {
           shell: false, // SW priming is coordinator work
           lineup: payload.lineupEntries.length > 0,
-          map: false, // map priming is coordinator work
+          map: !!payload.map, // set when map API + raster validation succeeded
           translations: false,
           guide: (payload.guideIndex?.length ?? 0) > 0,
         },

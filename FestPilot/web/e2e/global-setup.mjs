@@ -164,6 +164,44 @@ function seedGuideBrasil() {
   console.log("[global-setup] Guide e2e-brasil-2027 seeded (58 drafts + 1 approved)");
 }
 
+/**
+ * Seed 5 approved guide articles for the tomorrowland-brasil-2028 edition.
+ * Required by guide-e2e-public.spec.ts for cross-edition safety tests.
+ */
+function seedGuideBR28() {
+  const NOW = "2026-01-01T00:00:00Z";
+  const SLUG = "tomorrowland-brasil-2028";
+  const articles = [
+    { slug: "visa",    cat: "arrival-entry", titleEn: "Visa Requirements 2028", titlePt: "Requisitos de Visto 2028" },
+    { slug: "packing", cat: "practical",     titleEn: "Packing List 2028",      titlePt: "Lista de Bagagem 2028" },
+    { slug: "weather", cat: "arrival-entry", titleEn: "Weather 2028",           titlePt: "Clima 2028" },
+    { slug: "lineup",  cat: "music-friends", titleEn: "Lineup 2028",            titlePt: "Line-up 2028" },
+    { slug: "budget",  cat: "practical",     titleEn: "Budget 2028",            titlePt: "Orcamento 2028" },
+  ];
+  const stmts = [
+    `INSERT OR IGNORE INTO guide_edition (slug, origin, revision, created_at_utc, updated_at_utc) VALUES ('${SLUG}', 'e2e-seed', 1, '${NOW}', '${NOW}')`,
+    `INSERT OR IGNORE INTO guide_category (id, edition_slug, name_en, name_pt, sort_order) VALUES ('arrival-entry', '${SLUG}', 'Arrival & Entry', 'Chegada e Entrada', 0)`,
+    `INSERT OR IGNORE INTO guide_category (id, edition_slug, name_en, name_pt, sort_order) VALUES ('practical', '${SLUG}', 'Practical Info', 'Informacoes Praticas', 1)`,
+    `INSERT OR IGNORE INTO guide_category (id, edition_slug, name_en, name_pt, sort_order) VALUES ('music-friends', '${SLUG}', 'Music & Friends', 'Musica e Amigos', 2)`,
+  ];
+  for (let i = 0; i < articles.length; i++) {
+    const a = articles[i];
+    stmts.push(
+      `INSERT OR IGNORE INTO guide_article (slug, edition_slug, revision, category_id, title_en, title_pt, summary_en, summary_pt, summary_kind, summary_status, keywords, action_id, source_page, aliases_json, source_ids_json, created_at_utc, updated_at_utc) VALUES ('${a.slug}', '${SLUG}', 1, '${a.cat}', '${a.titleEn}', '${a.titlePt}', 'Guide for ${a.slug} 2028.', 'Guia para ${a.slug} 2028.', 'practical', 'approved', '${a.slug},2028', 'read', ${i}, '[]', '[]', '${NOW}', '${NOW}')`,
+    );
+  }
+  const batch = stmts.join("; ");
+  try {
+    execSync(
+      `docker exec -w /app/server festpilot-api npx wrangler d1 execute festpilot --local --command="${batch.replace(/"/g, '\\"')}"`,
+      { stdio: "pipe", timeout: 15_000 },
+    );
+    console.log("[global-setup] Guide tomorrowland-brasil-2028 seeded (5 approved)");
+  } catch (err) {
+    console.warn(`[global-setup] Could not seed BR28 guide: ${err.message}`);
+  }
+}
+
 export default async function globalSetup() {
   const apiUrl = process.env.VITE_API_URL || "http://127.0.0.1:8787";
 
@@ -172,6 +210,7 @@ export default async function globalSetup() {
   seedGuideTestFestival();
   seedFestivalBrasil();
   seedGuideBrasil();
+  seedGuideBR28();
 
   // Admin token: guide-p0-local.spec.ts reads from FP_ADMIN_TOKEN env var only.
   // The gate runner must set this env var. Never write tokens to files.

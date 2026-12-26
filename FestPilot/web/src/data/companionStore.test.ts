@@ -22,6 +22,10 @@ import {
   removeArticleSlug,
   clearStorageError,
   __resetStorageError,
+  setJourneyMode,
+  setJourneyPersona,
+  setJourneyPosition,
+  setJourneyPersonaDone,
   type CompanionStore,
   type EditionProgress,
 } from "./companionStore";
@@ -454,5 +458,75 @@ describe("[FP02-STORE] storage blocked", () => {
     const result = loadCompanionStore();
     expect(result).toEqual(EMPTY_COMPANION);
     localStorage.getItem = original;
+  });
+});
+
+// ---------------------------------------------------------------------------
+// [JOURNEY] Journey Mode store extensions
+// ---------------------------------------------------------------------------
+
+describe("[JOURNEY] Journey Mode reducers", () => {
+  it("setJourneyMode sets mode on edition progress", () => {
+    let store = setEditionProgress(EMPTY_COMPANION, TML_ID, { ...EMPTY_PROGRESS });
+    store = setJourneyMode(store, TML_ID, "essential");
+    expect(progressOf(store, TML_ID).journeyMode).toBe("essential");
+  });
+
+  it("setJourneyMode toggles between essential and complete", () => {
+    let store = setEditionProgress(EMPTY_COMPANION, TML_ID, { ...EMPTY_PROGRESS });
+    store = setJourneyMode(store, TML_ID, "essential");
+    store = setJourneyMode(store, TML_ID, "complete");
+    expect(progressOf(store, TML_ID).journeyMode).toBe("complete");
+  });
+
+  it("setJourneyMode does not change store when mode is same", () => {
+    let store = setEditionProgress(EMPTY_COMPANION, TML_ID, { ...EMPTY_PROGRESS });
+    store = setJourneyMode(store, TML_ID, "essential");
+    const before = store;
+    store = setJourneyMode(store, TML_ID, "essential");
+    expect(store).toBe(before);
+  });
+
+  it("setJourneyPersona sets persona and marks done", () => {
+    let store = setEditionProgress(EMPTY_COMPANION, TML_ID, { ...EMPTY_PROGRESS });
+    const persona = { accommodation: "hotel" as const, transport: "flight" as const, otherCities: "no" as const, spPeriod: "festival-only" as const };
+    store = setJourneyPersona(store, TML_ID, persona);
+    const p = progressOf(store, TML_ID);
+    expect(p.journeyPersona).toEqual(persona);
+    expect(p.journeyPersonaDone).toBe(true);
+  });
+
+  it("setJourneyPosition saves chapter and scroll", () => {
+    let store = setEditionProgress(EMPTY_COMPANION, TML_ID, { ...EMPTY_PROGRESS });
+    store = setJourneyPosition(store, TML_ID, { chapterId: "dreamville", scrollY: 450 });
+    const p = progressOf(store, TML_ID);
+    expect(p.journeyPosition?.chapterId).toBe("dreamville");
+    expect(p.journeyPosition?.scrollY).toBe(450);
+  });
+
+  it("setJourneyPersonaDone marks without persona data", () => {
+    let store = setEditionProgress(EMPTY_COMPANION, TML_ID, { ...EMPTY_PROGRESS });
+    store = setJourneyPersonaDone(store, TML_ID, true);
+    expect(progressOf(store, TML_ID).journeyPersonaDone).toBe(true);
+  });
+
+  it("journey state is per-edition isolated", () => {
+    let store = setEditionProgress(EMPTY_COMPANION, TML_ID, { ...EMPTY_PROGRESS });
+    store = setEditionProgress(store, RIR_ID, { ...EMPTY_PROGRESS });
+    store = setJourneyMode(store, TML_ID, "essential");
+    store = setJourneyMode(store, RIR_ID, "complete");
+    expect(progressOf(store, TML_ID).journeyMode).toBe("essential");
+    expect(progressOf(store, RIR_ID).journeyMode).toBe("complete");
+  });
+
+  it("clearEditionData resets journey state", () => {
+    let store = setEditionProgress(EMPTY_COMPANION, TML_ID, { ...EMPTY_PROGRESS });
+    store = setJourneyMode(store, TML_ID, "complete");
+    store = setJourneyPersonaDone(store, TML_ID, true);
+    store = clearEditionData(store, TML_ID);
+    const p = progressOf(store, TML_ID);
+    expect(p.journeyMode).toBeUndefined();
+    expect(p.journeyPersonaDone).toBeUndefined();
+    expect(p.journeyPersona).toBeUndefined();
   });
 });

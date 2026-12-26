@@ -203,6 +203,13 @@ export interface FestivalMapInput {
   baseDayKey: string;
   transform: MapTransformDoc;
   revision?: number;
+  /**
+   * Optimistic locking — drives the CAS mode:
+   *   null    → first save (INSERT ON CONFLICT DO NOTHING)
+   *   number  → update existing row (UPDATE WHERE revision = X)
+   *   undefined → legacy auto-increment (backward compat)
+   */
+  expectedRevision?: number | null;
 }
 export const fetchFestivalMap = (id: string, signal?: AbortSignal): Promise<{ map: FestivalMapDto | null }> =>
   adminGet<{ map: FestivalMapDto | null }>(`/festivals/${id}/map`, signal);

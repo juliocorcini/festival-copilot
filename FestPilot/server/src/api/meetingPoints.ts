@@ -7,7 +7,7 @@
 import { ulid } from "../db/ids";
 import { getGroupRawFixes, getStageCoords } from "./presence";
 import { listMembers } from "./groups";
-import { listStages } from "./repo";
+import { getFestivalMap, listStages } from "./repo";
 import { coarsenPresence, metersBetween, type StageCoord } from "../domain/presence";
 import {
   clampGraceMinutes,
@@ -73,13 +73,13 @@ interface MemberRow {
   updatedAt: string;
 }
 
-/** Stage-name lookup + coords for one festival, fetched once per read (label + future ETA reuse). */
+/** Stage-name lookup + coords + optional radii for one festival, fetched once per read. */
 async function venueLabelContext(
   db: D1Database,
   festivalId: string
-): Promise<{ coords: StageCoord[]; nameById: Map<string, string> }> {
-  const [coords, stages] = await Promise.all([getStageCoords(db, festivalId), listStages(db, festivalId)]);
-  return { coords, nameById: new Map(stages.map((s) => [s.id, s.name])) };
+): Promise<{ coords: StageCoord[]; nameById: Map<string, string>; radii?: import("../domain/presence").PresenceRadii | null }> {
+  const [coords, stages, mapRow] = await Promise.all([getStageCoords(db, festivalId), listStages(db, festivalId), getFestivalMap(db, festivalId)]);
+  return { coords, nameById: new Map(stages.map((s) => [s.id, s.name])), radii: mapRow?.transform?.presenceRadii ?? null };
 }
 
 function memberDto(row: MemberRow, meId: string): MeetingPointMemberDto {
@@ -127,12 +127,12 @@ async function loadMembers(db: D1Database, mpIds: string[]): Promise<Map<string,
 function assembleDto(
   row: MeetingPointRow,
   members: MeetingPointMemberDto[],
-  ctx: { coords: StageCoord[]; nameById: Map<string, string> },
+  ctx: { coords: StageCoord[]; nameById: Map<string, string>; radii?: import("../domain/presence").PresenceRadii | null },
   meId: string,
   nowMs: number,
   drifted = false
 ): MeetingPointDto {
-  const coarse = coarsenPresence({ lat: row.lat, lng: row.lng }, ctx.coords, row.accuracyMeters);
+  const coarse = coarsenPresence({ lat: row.lat, lng: row.lng }, ctx.coords, row.accuracyMeters, ctx.radii);
   const goingCount = members.filter((m) => m.status === "going").length;
   const hereCount = members.filter((m) => m.status === "arrived").length;
   const lifecycle = meetingLifecycle({

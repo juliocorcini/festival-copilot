@@ -142,6 +142,9 @@ export interface PublicArticle {
   blocks: {
     heading?: { en: string; pt: string };
     text: { en: string; pt: string };
+    /** Admin-only stable identity and actual sort order. */
+    id?: string;
+    sortOrder?: number;
     /** Admin-only: fragment kind (official|julio|community|historical|practical). */
     kind?: string;
     /** Admin-only: fragment review status (draft|review|approved|retired). */
@@ -526,6 +529,100 @@ export async function upsertArticle(
     ).run();
 }
 
+/**
+ * INSERT-only article creation — ON CONFLICT DO NOTHING.
+ * Returns true if the row was inserted, false if a duplicate (slug, edition_slug) already existed.
+ * Eliminates the TOCTOU race of getArticle() + upsertArticle().
+ */
+export async function insertArticleOnly(
+  db: D1Database,
+  article: GuideArticle,
+): Promise<boolean> {
+  const result = await db.prepare(`INSERT INTO guide_article
+    (slug, edition_slug, revision, category_id, title_en, title_pt, summary_en, summary_pt,
+     summary_kind, summary_status, keywords, related_slug, next_slug, action_id, source_page,
+     aliases_json, source_ids_json, callout_kind, callout_title_en, callout_title_pt,
+     callout_text_en, callout_text_pt, page_content_en, page_content_pt, created_at_utc, updated_at_utc,
+     valid_until, template_type, template_payload)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(slug, edition_slug) DO NOTHING`)
+    .bind(
+      article.slug, article.editionSlug, article.revision, article.categoryId,
+      article.titleEn, article.titlePt, article.summaryEn, article.summaryPt,
+      article.summaryKind, article.summaryStatus, article.keywords,
+      article.relatedSlug, article.nextSlug, article.actionId, article.sourcePage,
+      article.aliasesJson, article.sourceIdsJson,
+      article.calloutKind, article.calloutTitleEn, article.calloutTitlePt,
+      article.calloutTextEn, article.calloutTextPt,
+      article.pageContentEn, article.pageContentPt,
+      article.createdAtUtc, article.updatedAtUtc, article.validUntil,
+      article.templateType ?? null, article.templatePayload ?? null,
+    ).run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * Check if a category exists for a given edition.
+ * Returns true if found, false otherwise.
+ */
+export async function categoryExistsForEdition(
+  db: D1Database,
+  editionSlug: string,
+  categoryId: string,
+): Promise<boolean> {
+  const row = await db
+    .prepare("SELECT 1 FROM guide_category WHERE id = ? AND edition_slug = ?")
+    .bind(categoryId, editionSlug)
+    .first();
+  return row !== null;
+}
+
+/**
+ * Ensure a "general" category exists for an edition (used for virgin editions).
+ * INSERT ON CONFLICT DO NOTHING — safe for concurrent calls.
+ */
+export async function ensureDefaultCategory(
+  db: D1Database,
+  editionSlug: string,
+): Promise<void> {
+  await db.prepare(
+    `INSERT INTO guide_category (id, edition_slug, name_en, name_pt, sort_order)
+     VALUES ('general', ?, 'General', 'Geral', 0)
+     ON CONFLICT(id, edition_slug) DO NOTHING`,
+  ).bind(editionSlug).run();
+}
+
+/**
+ * Ensure guide_edition row exists (INSERT ON CONFLICT DO NOTHING).
+ * Does NOT bump revision — that's a separate step after article insert succeeds.
+ */
+export async function ensureGuideEdition(
+  db: D1Database,
+  slug: string,
+  origin: string,
+  nowIso: string,
+): Promise<void> {
+  await db.prepare(
+    `INSERT INTO guide_edition (slug, origin, revision, source_hash, created_at_utc, updated_at_utc)
+     VALUES (?, ?, 1, NULL, ?, ?)
+     ON CONFLICT(slug) DO NOTHING`,
+  ).bind(slug, origin, nowIso, nowIso).run();
+}
+
+/**
+ * Bump edition revision only (UPDATE, no INSERT). Used after a successful article insert.
+ * Preserves source_hash from ingest — admin edits don't overwrite it.
+ */
+export async function bumpEditionRevision(
+  db: D1Database,
+  slug: string,
+  nowIso: string,
+): Promise<void> {
+  await db.prepare(
+    "UPDATE guide_edition SET revision = revision + 1, updated_at_utc = ? WHERE slug = ?",
+  ).bind(nowIso, slug).run();
+}
+
 export async function listArticles(
   db: D1Database,
   editionSlug: string,
@@ -648,6 +745,12 @@ export async function updateArticleRevision(
     const sourceValidation = await validateSourceIdsJson(db, editionSlug, data.sourceIdsJson);
     if (!sourceValidation.ok) return { ok: false, reason: "invalid_transition" };
   }
+  for(const field of ["pageContentEn","pageContentPt"] as const) {
+    if(data[field]!==undefined && data[field]!==null) {
+      try { const v=JSON.parse(data[field]!); if(!Array.isArray(v)||!v.every((x:unknown)=>typeof x==="string")) return {ok:false,reason:"invalid_transition"}; }
+      catch { return {ok:false,reason:"invalid_transition"}; }
+    }
+  }
   if (data.aliasesJson !== undefined) {
     try { JSON.parse(data.aliasesJson); } catch { return { ok: false, reason: "invalid_transition" }; }
   }
@@ -719,9 +822,12 @@ export async function updateArticleRevision(
   // WHERE clause enforces CAS: row must still be at expectedRevision.
   binds.push(editionSlug, articleSlug, expectedRevision);
 
-  const result = await db.prepare(
+  const [result] = await db.batch([db.prepare(
     `UPDATE guide_article SET ${sets.join(", ")} WHERE edition_slug = ? AND slug = ? AND revision = ?`,
-  ).bind(...binds).run();
+  ).bind(...binds),
+    db.prepare("UPDATE guide_edition SET revision=revision+1,updated_at_utc=? WHERE slug=? AND changes()=1")
+      .bind(nowIso,editionSlug),
+  ]);
 
   if (!result.meta.changes || result.meta.changes === 0) {
     const existing = await getArticle(db, editionSlug, articleSlug);
@@ -755,12 +861,15 @@ export async function setArticleStatus(
   const fromPlaceholders = rule.from.map(() => "?").join(",");
 
   // Atomic: WHERE checks revision AND current status in one statement.
-  const result = await db.prepare(
+  const [result] = await db.batch([db.prepare(
     `UPDATE guide_article
      SET summary_status = ?, revision = revision + 1, updated_at_utc = ?
      WHERE edition_slug = ? AND slug = ? AND revision = ?
        AND summary_status IN (${fromPlaceholders})`,
-  ).bind(rule.to, nowIso, editionSlug, articleSlug, expectedRevision, ...rule.from).run();
+  ).bind(rule.to, nowIso, editionSlug, articleSlug, expectedRevision, ...rule.from),
+    db.prepare("UPDATE guide_edition SET revision=revision+1,updated_at_utc=? WHERE slug=? AND changes()=1")
+      .bind(nowIso,editionSlug),
+  ]);
 
   if (!result.meta.changes || result.meta.changes === 0) {
     const existing = await getArticle(db, editionSlug, articleSlug);
@@ -796,6 +905,132 @@ function mapArticleRow(r: ArticleRow): GuideArticle {
 // ---------------------------------------------------------------------------
 // Fragments
 // ---------------------------------------------------------------------------
+
+/** Append a review-only fragment using a caller-generated stable idempotency ID.
+ * The CAS, insert, article + edition revision changes are one D1 transaction.
+ * Never accepts a publication status or sort order from a caller.
+ */
+export interface AppendFragmentInput {
+  id: string;
+  headingEn: string | null;
+  headingPt: string | null;
+  textEn: string;
+  textPt: string;
+  kind: FactKind;
+  sourceIdsJson: string;
+  verifiedAtUtc: string | null;
+  validUntil: string | null;
+}
+
+export type AppendFragmentResult =
+  | { ok: true; revision: number; fragment: GuideFragment; replayed: boolean }
+  | { ok: false; reason: "not_found" | "conflict" | "invalid_transition" };
+
+export async function appendFragment(
+  db: D1Database, editionSlug: string, articleSlug: string, input: AppendFragmentInput,
+  expectedRevision: number, nowIso: string,
+): Promise<AppendFragmentResult> {
+  let sourceIds: unknown;
+  try { sourceIds = JSON.parse(input.sourceIdsJson); } catch { return { ok: false, reason: "invalid_transition" }; }
+  const validDate = (v: string | null) => v === null || (typeof v === "string" && Number.isFinite(Date.parse(v)) && new Date(v).toISOString() === v);
+  if (!/^append_[A-Za-z0-9_-]{12,72}$/.test(input.id) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1 ||
+      typeof input.textEn !== "string" || !input.textEn.trim() ||
+      typeof input.textPt !== "string" || !input.textPt.trim() ||
+      (input.headingEn !== null && (typeof input.headingEn !== "string" || !input.headingEn.trim())) ||
+      (input.headingPt !== null && (typeof input.headingPt !== "string" || !input.headingPt.trim())) ||
+      (input.headingEn === null) !== (input.headingPt === null) ||
+      !VALID_FACT_KINDS.has(input.kind) || !Array.isArray(sourceIds) || sourceIds.length > 50 ||
+      (input.kind === "official" && sourceIds.length === 0) ||
+      !validDate(input.verifiedAtUtc) || !validDate(input.validUntil) ||
+      (input.validUntil !== null && input.validUntil <= nowIso) ||
+      !(await validateSourceIdsJson(db, editionSlug, input.sourceIdsJson)).ok) {
+    return { ok: false, reason: "invalid_transition" };
+  }
+  // Canonical JSON permits replay across equivalent formatting.
+  const sources = JSON.stringify(sourceIds);
+  const findById = async (): Promise<GuideFragment | null> =>
+    (await listFragments(db, editionSlug, articleSlug)).find((f) => f.id === input.id) ?? null;
+  const same = (f: GuideFragment) => f.status !== "retired" && f.headingEn === input.headingEn &&
+    f.headingPt === input.headingPt && f.textEn === input.textEn && f.textPt === input.textPt &&
+    f.kind === input.kind && f.sourceIdsJson === sources &&
+    f.verifiedAtUtc === input.verifiedAtUtc && f.validUntil === input.validUntil;
+  const replay = async (): Promise<AppendFragmentResult | null> => {
+    const existing = await findById();
+    if (!existing) return null;
+    const article = await getArticle(db, editionSlug, articleSlug);
+    if (!article || !same(existing)) return { ok: false, reason: "conflict" };
+    return { ok: true, revision: article.revision, fragment: existing, replayed: true };
+  };
+  const previous = await replay();
+  if (previous) return previous;
+  // changes() refers to the immediately preceding write in the D1 batch.
+  // Thus a stale revision, duplicate id, or a missing/retired article cannot bump either revision.
+  const insert = db.prepare(`
+    INSERT INTO guide_fragment
+      (id, article_slug, edition_slug, sort_order, kind, status, heading_en, heading_pt,
+       text_en, text_pt, source_ids_json, verified_at_utc, valid_until)
+    SELECT ?, a.slug, a.edition_slug,
+      COALESCE((SELECT MAX(f.sort_order) FROM guide_fragment f
+        WHERE f.article_slug=a.slug AND f.edition_slug=a.edition_slug), -1)+1,
+      ?, 'review', ?, ?, ?, ?, ?, ?, ?
+    FROM guide_article a
+    WHERE a.slug=? AND a.edition_slug=? AND a.revision=? AND a.summary_status<>'retired'
+    AND NOT EXISTS(SELECT 1 FROM guide_fragment WHERE id=?)
+    AND (SELECT COUNT(*) FROM guide_evidence e WHERE e.edition_slug=a.edition_slug
+      AND e.id IN (SELECT value FROM json_each(?))) = ?
+  `).bind(input.id,input.kind,input.headingEn,input.headingPt,input.textEn,input.textPt,
+    sources,input.verifiedAtUtc,input.validUntil,articleSlug,editionSlug,expectedRevision,input.id,
+    sources,sourceIds.length);
+  const bumpArticle = db.prepare(`
+    UPDATE guide_article SET revision=revision+1, updated_at_utc=?,
+      summary_status=CASE WHEN summary_status='approved' THEN 'review' ELSE summary_status END
+    WHERE slug=? AND edition_slug=? AND revision=? AND changes()=1
+      AND EXISTS(SELECT 1 FROM guide_fragment WHERE id=? AND article_slug=? AND edition_slug=?)
+  `).bind(nowIso,articleSlug,editionSlug,expectedRevision,input.id,articleSlug,editionSlug);
+  const bumpEdition = db.prepare(`
+    UPDATE guide_edition SET revision=revision+1,updated_at_utc=?
+    WHERE slug=? AND changes()=1
+  `).bind(nowIso,editionSlug);
+  const results = await db.batch([insert,bumpArticle,bumpEdition]);
+  if (results.some((r) => r.meta.changes !== 1)) {
+    const retried = await replay();
+    if (retried) return retried;
+    const article = await getArticle(db,editionSlug,articleSlug);
+    return { ok: false, reason: !article ? "not_found" : article.summaryStatus === "retired" ? "invalid_transition" : "conflict" };
+  }
+  const fragment = await findById();
+  if (!fragment) throw new Error("appendFragment committed but readback failed");
+  return { ok:true, revision:expectedRevision+1, fragment, replayed:false };
+}
+
+/** Undo an unpublished append, by stable identity. Retired tombstones prevent
+ * a delayed duplicate POST from re-creating an explicitly rolled-back fragment.
+ * Parent article stays in its existing state; reapproval is an explicit act.
+ */
+export async function rollbackAppendedFragment(
+  db: D1Database, editionSlug: string, articleSlug: string, id: string,
+  expectedRevision: number, nowIso: string,
+): Promise<FragmentPatchResult> {
+  if (!/^append_[A-Za-z0-9_-]{12,72}$/.test(id)) return { ok:false,reason:"invalid_transition" };
+  const retire = db.prepare(`
+    UPDATE guide_fragment SET status='retired'
+    WHERE id=? AND article_slug=? AND edition_slug=? AND status='review'
+      AND EXISTS(SELECT 1 FROM guide_article WHERE slug=? AND edition_slug=? AND revision=?)
+  `).bind(id,articleSlug,editionSlug,articleSlug,editionSlug,expectedRevision);
+  const bumpArticle = db.prepare(`
+    UPDATE guide_article SET revision=revision+1,updated_at_utc=?
+    WHERE slug=? AND edition_slug=? AND revision=? AND changes()=1
+  `).bind(nowIso,articleSlug,editionSlug,expectedRevision);
+  const bumpEdition = db.prepare(`
+    UPDATE guide_edition SET revision=revision+1,updated_at_utc=? WHERE slug=? AND changes()=1
+  `).bind(nowIso,editionSlug);
+  const results = await db.batch([retire,bumpArticle,bumpEdition]);
+  if (results.every((r) => r.meta.changes===1)) return { ok:true,revision:expectedRevision+1 };
+  const article = await getArticle(db,editionSlug,articleSlug);
+  const fragment = (await listFragments(db,editionSlug,articleSlug)).find((f)=>f.id===id);
+  if (!article || !fragment) return { ok:false,reason:"not_found" };
+  return { ok:false,reason:article.revision!==expectedRevision?"conflict":"invalid_transition" };
+}
 
 export async function replaceFragments(
   db: D1Database,
@@ -1015,7 +1250,10 @@ export async function patchFragment(
     nowIso, articleSlug, editionSlug, expectedRevision, articleSlug, editionSlug, sortOrder,
   );
 
-  const [fragRes, artRes] = await db.batch([fragUpdate, artBump]);
+  const [fragRes, artRes] = await db.batch([fragUpdate, artBump,
+    db.prepare("UPDATE guide_edition SET revision=revision+1,updated_at_utc=? WHERE slug=? AND changes()=1")
+      .bind(nowIso,editionSlug),
+  ]);
 
   if (!artRes.meta.changes || artRes.meta.changes === 0) {
     return { ok: false, reason: "conflict" };
@@ -1261,7 +1499,10 @@ export async function buildPublicCatalog(
         heading: f.headingEn || f.headingPt ? { en: f.headingEn ?? "", pt: f.headingPt ?? "" } : undefined,
         text: { en: f.textEn, pt: f.textPt },
       };
+      for (const id of JSON.parse(f.sourceIdsJson || "[]") as string[]) usedSourceIds.add(id);
       if (!publicOnly) {
+        block.id = f.id;
+        block.sortOrder = f.sortOrder;
         block.kind = f.kind;
         block.status = f.status;
         block.sourceIds = JSON.parse(f.sourceIdsJson || "[]");
@@ -1319,6 +1560,6 @@ export async function buildPublicCatalog(
     revision: edition.revision,
     categories: categories.map((c) => ({ id: c.id, name: { en: c.nameEn, pt: c.namePt } })),
     articles: publicArticles,
-    sources: filteredSources,
+    sources: publicOnly ? filteredSources : sourceMap,
   };
 }

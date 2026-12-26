@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppHeader } from "../app/AppHeader";
+import { EditionSwitcher } from "../app/EditionSwitcher";
 import { useT } from "../i18n";
 import { api } from "../data/api";
 import { useBoard } from "../data/board";
@@ -66,7 +67,7 @@ function EmptySquad({ hasProfile }: { hasProfile: boolean }): JSX.Element {
 
   return (
     <>
-      <AppHeader eyebrow={t("squad.together")} title={t("squad.title")} />
+      <AppHeader eyebrow={<EditionSwitcher festivalName={t("squad.together")} />} title={t("squad.title")} />
       <div className="squad-empty">
         <div className="squad-hero">
           <div className="squad-hero-orb">

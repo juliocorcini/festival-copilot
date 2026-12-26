@@ -26,6 +26,7 @@ import type { TemplateType } from "../../domain/guideTemplates";
 import { useEditionProgress } from "../../data/companionStore";
 import { useGuideFocusRestore } from "./useGuideFocusRestore";
 import { GUIDE_PHASES, phaseForCategory } from "../../domain/guidePhases";
+import { contextualAssetForSlug } from "../../domain/journeyAssets";
 import {
   VISUAL_SLUGS, isLegacyVisualEdition, TemperatureTable, BrazilSchematicMap, MetroDiagram,
   PhraseCards, PackingChecklist, PlugDiagram, OfflineChecklist,
@@ -247,6 +248,30 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
             <span className="ms" aria-hidden="true" style={{ color: "var(--accent)", fontSize: 18 }}>festival</span>
             <div>{t("guide.publicBanner")}</div>
           </button>
+        )}
+
+        {/* Journey Mode entry point */}
+        {hasContent && (
+          <Link
+            to={`/f/${slug}/journey`}
+            className="glass accent"
+            style={{
+              display: "flex", alignItems: "center", gap: 10, padding: "12px 16px",
+              marginBottom: 14, textDecoration: "none", cursor: "pointer",
+            }}
+            data-testid="guide-journey-banner"
+          >
+            <span className="ms" aria-hidden="true" style={{ color: "var(--accent)", fontSize: 22 }}>auto_stories</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 14, color: "var(--ink)" }}>
+                {t("journey.title")}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
+                {lang === "pt" ? "Sua jornada personalizada em 8 capítulos" : "Your personalized journey in 8 chapters"}
+              </div>
+            </div>
+            <span className="ms" aria-hidden="true" style={{ color: "var(--accent)", fontSize: 20 }}>chevron_right</span>
+          </Link>
         )}
 
         {/* Search — always visible, global (independent of phase) */}
@@ -554,6 +579,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
     return (
       <>
         <StackHeader title={article.title[lang] || article.title.en} backTo={`/f/${slug}/guide`} />
+        <ArticleHeroImage editionSlug={slug} articleSlug={articleSlug} lang={lang} />
         <div ref={containerRef} tabIndex={-1} className="screen" style={{ padding: 16, outline: "none" }} data-testid="guide-article-detail">
           {/* Draft preview banner */}
           {isPreview && (
@@ -831,6 +857,39 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Article hero image — contextual asset at the top of Q&A pages
+// Only shown when the article has a mapped contextual asset.
+// Uses the same edition-scoped journeyAssets registry.
+// ---------------------------------------------------------------------------
+
+function ArticleHeroImage({ editionSlug, articleSlug, lang }: { editionSlug: string; articleSlug: string; lang: string }): JSX.Element | null {
+  const asset = contextualAssetForSlug(articleSlug, editionSlug);
+  if (!asset) return null;
+
+  const alt = asset.informative
+    ? (lang === "pt" ? asset.altPt : asset.altEn)
+    : "";
+
+  return (
+    <div className="guide-article-hero-img">
+      <img
+        src={`/assets/journey/${asset.file}`}
+        alt={alt}
+        loading="eager"
+        width={640}
+        height={213}
+        style={{
+          width: "100%",
+          maxHeight: 180,
+          objectFit: "cover",
+          display: "block",
+        }}
+      />
+    </div>
+  );
+}
 
 function fallbackCopy(text: string): void {
   const ta = document.createElement("textarea");

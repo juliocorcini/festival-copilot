@@ -54,11 +54,20 @@ export function AdminMapEditorScreen(): JSX.Element {
   const [controls, setControls] = useState<ControlPoint[]>([]);
   const [stages, setStages] = useState<EditStage[]>([]);
   const [mode, setMode] = useState<ClickMode>({ kind: "idle" });
+  const [dragging, setDragging] = useState<{ kind: "control"; id: string } | { kind: "stage"; name: string } | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ tone: "ok" | "warn" | "info"; icon: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [knownRevision, setKnownRevision] = useState<number | null>(null);
+  const [presenceRadii, setPresenceRadii] = useState<{
+    atRadiusM: number | null;
+    nearRadiusM: number | null;
+    betweenMaxM: number | null;
+    farNearM: number | null;
+  }>({ atRadiusM: null, nearRadiusM: null, betweenMaxM: null, farNearM: null });
 
   const load = useCallback(
     async (signal?: AbortSignal): Promise<void> => {
@@ -107,6 +116,17 @@ export function AdminMapEditorScreen(): JSX.Element {
             };
           })
         );
+        setKnownRevision(map?.revision ?? null);
+        if (map?.transform?.presenceRadii) {
+          setPresenceRadii({
+            atRadiusM: map.transform.presenceRadii.atRadiusM ?? null,
+            nearRadiusM: map.transform.presenceRadii.nearRadiusM ?? null,
+            betweenMaxM: map.transform.presenceRadii.betweenMaxM ?? null,
+            farNearM: map.transform.presenceRadii.farNearM ?? null,
+          });
+        } else {
+          setPresenceRadii({ atRadiusM: null, nearRadiusM: null, betweenMaxM: null, farNearM: null });
+        }
         setError(null);
       } catch (err) {
         if (!signal?.aborted) setError(err instanceof AdminError ? `Couldn't load the map (${err.status}).` : "Couldn't load the map.");
@@ -135,7 +155,8 @@ export function AdminMapEditorScreen(): JSX.Element {
     () => controls.filter((c) =>
       Number.isFinite(c.x) && Number.isFinite(c.y) &&
       c.lng !== null && c.lng !== 0 &&
-      c.lat !== null && c.lat !== 0
+      c.lat !== null && c.lat !== 0 &&
+      Math.abs(c.lng) <= 180 && Math.abs(c.lat) <= 90
     ),
     [controls]
   );
@@ -149,11 +170,25 @@ export function AdminMapEditorScreen(): JSX.Element {
 
   const placedStages = useMemo(() => stages.filter((s) => s.lng !== null && s.lat !== null), [stages]);
 
+  /** Convert a pointer/mouse event's client coords into SVG viewBox coords. */
+  function toSvg(e: { clientX: number; clientY: number; currentTarget?: EventTarget | null }): [number, number] | null {
+    if (!canvas) return null;
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    return [
+      ((e.clientX - rect.left) / rect.width) * canvas.width,
+      ((e.clientY - rect.top) / rect.height) * canvas.height,
+    ];
+  }
+
   function onCanvasClick(e: React.MouseEvent<SVGSVGElement>): void {
+    // Suppress click after a drag — the pointerUp already committed the position.
+    if (dragging) return;
     if (!canvas || mode.kind === "idle") return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
-    const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+    const pt = toSvg(e);
+    if (!pt) return;
+    const [x, y] = pt;
     if (mode.kind === "control") {
       setControls((cs) => [...cs, { id: newId(), x: round(x, 1), y: round(y, 1), lng: null, lat: null }]);
       setBanner({ tone: "info", icon: "place", message: "Control point dropped — type its real lng/lat." });
@@ -176,6 +211,45 @@ export function AdminMapEditorScreen(): JSX.Element {
       const name = mode.name;
       setStages((ss) => ss.map((s) => (s.name === name ? { ...s, iconLng: round(geo[0], 7), iconLat: round(geo[1], 7) } : s)));
       setBanner({ tone: "ok", icon: "check", message: `Icon for "${name}" positioned.` });
+    }
+  }
+
+  function onDragStart(target: { kind: "control"; id: string } | { kind: "stage"; name: string }, e: React.PointerEvent): void {
+    e.stopPropagation();
+    e.preventDefault();
+    // Pointer capture ensures move/up fire even if the cursor leaves the element.
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    setDragging(target);
+  }
+
+  function onDragMove(e: React.PointerEvent<SVGSVGElement>): void {
+    if (!dragging || !canvas) return;
+    const pt = toSvg(e);
+    if (!pt) return;
+    const [x, y] = pt;
+    if (dragging.kind === "control") {
+      const id = dragging.id;
+      setControls((cs) => cs.map((c) => (c.id === id ? { ...c, x: round(x, 1), y: round(y, 1) } : c)));
+    } else if (dragging.kind === "stage" && affine) {
+      const geo = svgToGeo(affine, x, y);
+      if (!geo) return;
+      const name = dragging.name;
+      setStages((ss) => ss.map((s) => (s.name === name ? { ...s, lng: round(geo[0], 7), lat: round(geo[1], 7) } : s)));
+    }
+  }
+
+  function onDragEnd(e: React.PointerEvent): void {
+    if (dragging) {
+      (e.target as Element).releasePointerCapture?.(e.pointerId);
+      setDragging(null);
+    }
+  }
+
+  /** Handle browser-initiated pointer cancellation (e.g. system gesture takes over). */
+  function onDragCancel(e: React.PointerEvent): void {
+    if (dragging) {
+      (e.target as Element).releasePointerCapture?.(e.pointerId);
+      setDragging(null);
     }
   }
 
@@ -206,6 +280,12 @@ export function AdminMapEditorScreen(): JSX.Element {
       setBanner({ tone: "warn", icon: "warning", message: "A night base image is required." });
       return;
     }
+    // Confirmation dialog — prevents accidental overwrites of published transform.
+    const stageCount = placedStages.length;
+    const confirmed = globalThis.confirm(
+      `Save map transform with ${stageCount} stage${stageCount === 1 ? "" : "s"} and ${controls.length} control point${controls.length === 1 ? "" : "s"}?\n\nThis will replace the currently published map for this festival.`,
+    );
+    if (!confirmed) return;
     setSaving(true);
     setBanner(null);
     const lngs = placedStages.map((s) => s.lng!);
@@ -243,13 +323,34 @@ export function AdminMapEditorScreen(): JSX.Element {
           lng: c.lng,
           lat: c.lat,
         })),
+        ...(presenceRadii.atRadiusM != null || presenceRadii.nearRadiusM != null ||
+            presenceRadii.betweenMaxM != null || presenceRadii.farNearM != null
+          ? {
+              presenceRadii: {
+                ...(presenceRadii.atRadiusM != null ? { atRadiusM: presenceRadii.atRadiusM } : {}),
+                ...(presenceRadii.nearRadiusM != null ? { nearRadiusM: presenceRadii.nearRadiusM } : {}),
+                ...(presenceRadii.betweenMaxM != null ? { betweenMaxM: presenceRadii.betweenMaxM } : {}),
+                ...(presenceRadii.farNearM != null ? { farNearM: presenceRadii.farNearM } : {}),
+              },
+            }
+          : {}),
       },
     };
+    // Optimistic locking: always send expectedRevision for CAS.
+    // null → "first save, no row should exist" (server INSERT ON CONFLICT DO NOTHING)
+    // number → "row exists at this revision" (server UPDATE WHERE revision = X)
+    // undefined / absent → legacy auto-increment (backward compat for scripts)
+    input.expectedRevision = knownRevision;
     try {
       const r = await saveFestivalMap(festivalId, input);
+      setKnownRevision(r.revision);
       setBanner({ tone: "ok", icon: "check_circle", message: `Map saved (revision ${r.revision}). ${placedStages.length} stages placed.` });
     } catch (err) {
-      setBanner({ tone: "warn", icon: "error", message: err instanceof AdminError ? err.message : "Couldn't save the map." });
+      if (err instanceof AdminError && err.status === 409) {
+        setBanner({ tone: "warn", icon: "sync_problem", message: "Conflict — the map was modified by another editor. Reload to get the latest version." });
+      } else {
+        setBanner({ tone: "warn", icon: "error", message: err instanceof AdminError ? err.message : "Couldn't save the map." });
+      }
     } finally {
       setSaving(false);
     }
@@ -295,15 +396,25 @@ export function AdminMapEditorScreen(): JSX.Element {
             </div>
             {baseNightUrl && canvas ? (
               <svg
-                className="map-editor-svg"
+                ref={svgRef}
+                className={`map-editor-svg${dragging ? " dragging" : ""}`}
                 viewBox={`0 0 ${canvas.width} ${canvas.height}`}
                 onClick={onCanvasClick}
+                onPointerMove={onDragMove}
+                onPointerUp={onDragEnd}
+                onPointerLeave={onDragEnd}
+                onPointerCancel={onDragCancel}
                 role="img"
                 aria-label="map canvas"
               >
                 <image href={baseNightUrl} x={0} y={0} width={canvas.width} height={canvas.height} />
                 {controls.map((c) => (
-                  <g key={c.id} className="map-cp">
+                  <g
+                    key={c.id}
+                    className={`map-cp${dragging?.kind === "control" && dragging.id === c.id ? " dragging" : ""}`}
+                    style={{ cursor: mode.kind === "idle" ? "grab" : undefined, ...(mode.kind === "idle" ? { touchAction: "none" } : {}) }}
+                    onPointerDown={(e) => mode.kind === "idle" && onDragStart({ kind: "control", id: c.id }, e)}
+                  >
                     <circle cx={c.x} cy={c.y} r={Math.max(6, canvas.width / 110)} />
                     <line x1={c.x - 14} y1={c.y} x2={c.x + 14} y2={c.y} />
                     <line x1={c.x} y1={c.y - 14} x2={c.x} y2={c.y + 14} />
@@ -329,7 +440,11 @@ export function AdminMapEditorScreen(): JSX.Element {
                               className="map-editor-stage-icon"
                             />
                           )}
-                          <g className={`map-pin${(mode.kind === "stage" || mode.kind === "stage-icon") && mode.name === s.name ? " on" : ""}`}>
+                          <g
+                            className={`map-pin${(mode.kind === "stage" || mode.kind === "stage-icon") && mode.name === s.name ? " on" : ""}${dragging?.kind === "stage" && dragging.name === s.name ? " dragging" : ""}`}
+                            style={{ cursor: mode.kind === "idle" ? "grab" : undefined, ...(mode.kind === "idle" ? { touchAction: "none" } : {}) }}
+                            onPointerDown={(e) => mode.kind === "idle" && onDragStart({ kind: "stage", name: s.name }, e)}
+                          >
                             <circle cx={px} cy={py} r={r} />
                             <text x={px} y={py - r - 4} textAnchor="middle">
                               {s.name}
@@ -380,6 +495,7 @@ export function AdminMapEditorScreen(): JSX.Element {
               onChange={(name, patch) => setStages((ss) => ss.map((s) => (s.name === name ? { ...s, ...patch } : s)))}
               onBanner={setBanner}
             />
+            <PresenceRadiiPanel radii={presenceRadii} onChange={setPresenceRadii} />
           </div>
         </div>
       )}
@@ -503,7 +619,10 @@ function ControlsPanel({
           </tr>
         </thead>
         <tbody>
-          {controls.map((c) => (
+          {controls.map((c) => {
+            const lngOob = c.lng !== null && Math.abs(c.lng) > 180;
+            const latOob = c.lat !== null && Math.abs(c.lat) > 90;
+            return (
             <tr key={c.id}>
               <td>
                 <NumCell value={c.x} onChange={(v) => onChange(c.id, { x: v ?? 0 })} />
@@ -513,9 +632,11 @@ function ControlsPanel({
               </td>
               <td>
                 <NumCell value={c.lng} step="any" onChange={(v) => onChange(c.id, { lng: v })} />
+                {lngOob && <span className="admin-inline-error" title="Longitude must be between -180 and 180">⚠️</span>}
               </td>
               <td>
                 <NumCell value={c.lat} step="any" onChange={(v) => onChange(c.id, { lat: v })} />
+                {latOob && <span className="admin-inline-error" title="Latitude must be between -90 and 90">⚠️</span>}
               </td>
               <td>
                 <button className="btn btn-ghost btn-sm" type="button" onClick={() => onRemove(c.id)} title="Remove">
@@ -523,7 +644,8 @@ function ControlsPanel({
                 </button>
               </td>
             </tr>
-          ))}
+            );
+          })}
           {controls.length === 0 ? (
             <tr>
               <td colSpan={5} className="admin-empty-cell">
@@ -700,6 +822,71 @@ function StagesPanel({
   );
 }
 
+const RADII_LIMITS = {
+  atRadiusM: { min: 10, max: 500, default: 70, label: "At radius (m)", hint: "Inside → 'at STAGE'" },
+  nearRadiusM: { min: 50, max: 1000, default: 220, label: "Near radius (m)", hint: "Closest stage → 'near STAGE'" },
+  betweenMaxM: { min: 100, max: 2000, default: 450, label: "Between max (m)", hint: "Ambiguous → 'between A and B'" },
+  farNearM: { min: 200, max: 3000, default: 700, label: "Far-near radius (m)", hint: "Far but closest → 'near (low)'" },
+} as const;
+
+function PresenceRadiiPanel({
+  radii,
+  onChange,
+}: {
+  radii: { atRadiusM: number | null; nearRadiusM: number | null; betweenMaxM: number | null; farNearM: number | null };
+  onChange: (r: typeof radii) => void;
+}): JSX.Element {
+  function update(key: keyof typeof radii, raw: string): void {
+    if (raw === "") { onChange({ ...radii, [key]: null }); return; }
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return;
+    const lim = RADII_LIMITS[key];
+    if (n < lim.min || n > lim.max) return;
+    onChange({ ...radii, [key]: n });
+  }
+  return (
+    <section className="card admin-panel map-editor-section">
+      <div className="admin-section">
+        <span className="ms">radar</span> Presence radii
+      </div>
+      <p className="admin-muted-p">
+        Override the default presence zone thresholds for this festival.
+        Leave blank for the server defaults (70 / 220 / 450 / 700 m).
+      </p>
+      <table className="admin-table">
+        <thead>
+          <tr><th>Zone</th><th>Radius (m)</th><th>Default</th></tr>
+        </thead>
+        <tbody>
+          {(Object.keys(RADII_LIMITS) as Array<keyof typeof RADII_LIMITS>).map((key) => {
+            const lim = RADII_LIMITS[key];
+            const val = radii[key];
+            const oob = val !== null && (val < lim.min || val > lim.max);
+            return (
+              <tr key={key}>
+                <td title={lim.hint}>{lim.label}</td>
+                <td>
+                  <input
+                    className="field selectable map-editor-num"
+                    type="number"
+                    min={lim.min}
+                    max={lim.max}
+                    value={val === null ? "" : val}
+                    onChange={(e) => update(key, e.target.value)}
+                    placeholder={String(lim.default)}
+                  />
+                  {oob && <span className="admin-inline-error" title={`Must be ${lim.min}–${lim.max}`}>⚠️</span>}
+                </td>
+                <td className="admin-muted">{lim.default}m</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function NumCell({
   value,
   onChange,
@@ -715,7 +902,13 @@ function NumCell({
       type="number"
       step={step}
       value={value === null ? "" : value}
-      onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+      onChange={(e) => {
+        if (e.target.value === "") { onChange(null); return; }
+        const n = Number(e.target.value);
+        // Reject NaN and Infinity client-side — server also validates, but fast feedback is better.
+        if (!Number.isFinite(n)) return;
+        onChange(n);
+      }}
     />
   );
 }

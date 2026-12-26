@@ -21,6 +21,8 @@ import { useSearchParams } from "react-router-dom";
 import { adminGet, adminSend } from "./adminApi";
 import { AdminHeader, AdminLoading } from "./AdminUi";
 import { AdminGuideTemplateEditor } from "./AdminGuideTemplateEditor";
+import { TEMPLATE_TYPES, TEMPLATE_REGISTRY, type TemplateType } from "../domain/guideTemplates";
+import { defaultPayload } from "./TemplateFieldEditors";
 
 // --- Types matching the server PublicGuideCatalog shape (with drafts included) ---
 
@@ -32,6 +34,8 @@ interface GuideBlock {
   heading?: { en: string; pt: string };
   text: { en: string; pt: string };
   // Admin-only fragment metadata (from includeAll)
+  id?: string;
+  sortOrder?: number;
   kind?: string;
   status?: string;
   sourceIds?: string[];
@@ -50,7 +54,7 @@ interface GuideArticle {
   action: string;
   blocks: GuideBlock[];
   callout?: { kind: string; title: { en: string; pt: string }; text: { en: string; pt: string } };
-  pageContent?: { en: string; pt: string };
+  pageContent?: { en: string[]; pt: string[] };
   sourceIds: string[];
   related: string | null;
   next: string | null;
@@ -114,6 +118,7 @@ export function AdminGuideScreen(): JSX.Element {
   const [filterKind, setFilterKind] = useState<string | null>(null);
   const [filterValidity, setFilterValidity] = useState<"all" | "expired" | "permanent" | "seasonal">("all");
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   // Load available editions on mount
   useEffect(() => {
@@ -243,6 +248,11 @@ export function AdminGuideScreen(): JSX.Element {
     }
   };
 
+  const handleArticleCreated = useCallback((slug: string) => {
+    setShowCreateDialog(false);
+    void loadCatalog().then(() => setSelectedSlug(slug));
+  }, [loadCatalog]);
+
   // Resilient rendering: edition selector always visible, error/loading shown inline
   const hasArticles = canonicalArticles.length > 0;
 
@@ -262,6 +272,15 @@ export function AdminGuideScreen(): JSX.Element {
                 setLang(cycle[(cycle.indexOf(lang) + 1) % cycle.length]);
               }}>
                 {lang === "en" ? "🇬🇧 EN" : lang === "pt" ? "🇧🇷 PT" : "🇬🇧/🇧🇷 Both"}
+              </button>
+            )}
+            {edition && (
+              <button
+                className="btn btn-sm"
+                style={{ background: "#2a8", color: "#fff", fontWeight: 600 }}
+                onClick={() => setShowCreateDialog(true)}
+              >
+                + New article
               </button>
             )}
             <button className="btn btn-ghost btn-sm" onClick={() => void loadCatalog()}>↻ Refresh</button>
@@ -403,6 +422,15 @@ export function AdminGuideScreen(): JSX.Element {
             </div>
           )}
 
+          {showCreateDialog && (
+            <CreateArticleDialog
+              editionSlug={edition}
+              categories={catalog?.categories ?? []}
+              onCreated={handleArticleCreated}
+              onClose={() => setShowCreateDialog(false)}
+            />
+          )}
+
           {filtered.length > 0 && filtered.length < canonicalArticles.length && (
             <div style={{ fontSize: 11, color: "var(--ink-sub)", marginBottom: 6 }}>Showing {filtered.length} of {canonicalArticles.length}</div>
           )}
@@ -456,6 +484,7 @@ export function AdminGuideScreen(): JSX.Element {
             {/* Detail panel */}
             {selected && (
               <ArticleDetail
+                key={edition+":"+selected.slug+":"+selected.revision}
                 article={selected}
                 lang={lang}
                 sources={catalog!.sources}
@@ -498,7 +527,7 @@ function ArticleDetail({
   const [validInput, setValidInput] = useState(a.validUntil?.substring(0, 10) ?? "");
   const cat = catMap.get(a.category);
   const badge = STATUS_BADGE[a.status] ?? STATUS_BADGE.draft;
-  const t = (bi: { en: string; pt: string }) => (lang === "pt" ? bi.pt : lang === "en" ? bi.en : bi.en);
+  const t = <T,>(bi: { en: T; pt: T }) => (lang === "pt" ? bi.pt : lang === "en" ? bi.en : bi.en);
   const isBoth = lang === "both";
 
   return (
@@ -627,20 +656,22 @@ function ArticleDetail({
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
             <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.08)", fontSize: 13 }}>
               <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Page content (EN)</div>
-              <div style={{ whiteSpace: "pre-wrap" }}>{a.pageContent.en}</div>
+              <div style={{ whiteSpace: "pre-wrap" }}>{a.pageContent.en.join("\n")}</div>
             </div>
             <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.08)", fontSize: 13 }}>
               <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Page content (PT)</div>
-              <div style={{ whiteSpace: "pre-wrap" }}>{a.pageContent.pt}</div>
+              <div style={{ whiteSpace: "pre-wrap" }}>{a.pageContent.pt.join("\n")}</div>
             </div>
           </div>
         ) : (
           <div style={{ padding: 10, borderRadius: 6, background: "rgba(0,0,0,0.08)", marginBottom: 10, fontSize: 13 }}>
             <div style={{ fontWeight: 600, fontSize: 11, textTransform: "uppercase", color: "var(--ink-sub)", marginBottom: 4 }}>Page content ({lang.toUpperCase()})</div>
-            <div style={{ whiteSpace: "pre-wrap" }}>{t(a.pageContent)}</div>
+            <div style={{ whiteSpace: "pre-wrap" }}>{t(a.pageContent).join("\n")}</div>
           </div>
         )
       )}
+
+      <EditorialContentEditor article={a} editionSlug={editionSlug} sources={sources} busy={busy} onReload={onReload} />
 
       {/* Template editor */}
       <AdminGuideTemplateEditor
@@ -686,6 +717,380 @@ function ArticleDetail({
             ↺ Restore to draft
           </button>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Explicit CAS editor: never publishes on save, never retries with a new revision,
+ * and uses the existing authenticated admin API without accessing the token.
+ */
+export function EditorialContentEditor({article:a,editionSlug,sources,busy,onReload}:{
+  article:GuideArticle;editionSlug:string;sources:Record<string,GuideSource>;busy:boolean;onReload:()=>void;
+}):JSX.Element {
+  const [open,setOpen]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const [notice,setNotice]=useState("");
+  const initial={
+    summaryEn:a.summary.en, summaryPt:a.summary.pt,
+    calloutTitleEn:a.callout?.title.en??"", calloutTitlePt:a.callout?.title.pt??"",
+    calloutTextEn:a.callout?.text.en??"", calloutTextPt:a.callout?.text.pt??"",
+    pageContentEn:a.pageContent?.en.join("\n")??"", pageContentPt:a.pageContent?.pt.join("\n")??"",
+  };
+  const [content,setContent]=useState(initial);
+  const [fragment,setFragment]=useState({headingEn:"",headingPt:"",textEn:"",textPt:"",kind:"official",sourceIds:[] as string[]});
+  // Stable across ambiguous network failures; new revision remounts this editor.
+  const [fragmentId]=useState(()=>`append_${crypto.randomUUID()}`);
+  const path=`/guides/${encodeURIComponent(editionSlug)}/articles/${encodeURIComponent(a.slug)}`;
+  const disabled=busy||saving;
+  const pair=(en:string,pt:string)=>!!en.trim()===!!pt.trim();
+  const validContent=!!content.summaryEn.trim()&&!!content.summaryPt.trim()&&
+    pair(content.calloutTitleEn,content.calloutTitlePt)&&pair(content.calloutTextEn,content.calloutTextPt)&&
+    pair(content.pageContentEn,content.pageContentPt);
+  const changed=Object.keys(initial).some(k=>initial[k as keyof typeof initial]!==content[k as keyof typeof content]);
+  const validFragment=!!fragment.textEn.trim()&&!!fragment.textPt.trim()&&pair(fragment.headingEn,fragment.headingPt)&&
+    (fragment.kind!=="official"||fragment.sourceIds.length>0);
+  const mutate=async(method:string,url:string,data:Record<string,unknown>,message:string)=>{
+    setSaving(true);setNotice("");
+    try {
+      await adminSend(url,method,{...data,expectedRevision:a.revision});
+      setNotice(message);onReload();
+    } catch(err:unknown) {
+      setNotice(`Not saved: ${err instanceof Error?err.message:"request failed"}. Reload before retrying a revision conflict.`);
+    } finally {setSaving(false);}
+  };
+  const saveContent=()=>{
+    const patch:Record<string,unknown>={};
+    for(const k of Object.keys(content) as (keyof typeof content)[]) {
+      if(content[k]===initial[k]) continue;
+      patch[k]=k.startsWith("pageContent")?JSON.stringify(content[k].split("\n").map(x=>x.trim()).filter(Boolean)):content[k];
+    }
+    void mutate("PUT",path,patch,"Saved for review. Approve separately after checking both languages.");
+  };
+  const add=()=>void mutate("POST",path+"/fragments",{
+    id:fragmentId,headingEn:fragment.headingEn.trim()||null,headingPt:fragment.headingPt.trim()||null,
+    textEn:fragment.textEn,textPt:fragment.textPt,kind:fragment.kind,sourceIdsJson:JSON.stringify(fragment.sourceIds),
+  },"Fragment saved for review; not public.");
+  const fieldStyle={display:"block",width:"100%",minHeight:70,boxSizing:"border-box" as const,marginTop:4,marginBottom:8};
+  return <section aria-label="Editorial content editor" style={{marginTop:12,border:"1px solid var(--border)",borderRadius:8,padding:10}}>
+    <button className="btn btn-ghost btn-sm" onClick={()=>setOpen(!open)} aria-expanded={open}>Edit article text / add fragment</button>
+    {open&&<div>
+      <p style={{fontSize:12}}>Save uses revision {a.revision}. Content changes require review; no automatic publication. Page content is one paragraph per line.</p>
+      {(["summaryEn","summaryPt","calloutTitleEn","calloutTitlePt","calloutTextEn","calloutTextPt","pageContentEn","pageContentPt"] as const).map(k=>
+        <label key={k} style={{display:"block",fontSize:12}}>{k.replace(/([A-Z])/g," $1")}
+          <textarea style={fieldStyle} value={content[k]} disabled={disabled} onChange={e=>setContent({...content,[k]:e.target.value})}/>
+        </label>)}
+      <button className="btn btn-sm" disabled={disabled||!changed||!validContent} onClick={saveContent}>Save text for review</button>
+      {!validContent&&<p role="alert">Provide both languages for every populated field and non-empty summaries.</p>}
+      <hr/>
+      <h4>Add new fragment</h4>
+      {(["headingEn","headingPt","textEn","textPt"] as const).map(k=>
+        <label key={k} style={{display:"block",fontSize:12}}>{k.replace(/([A-Z])/g," $1")}
+          <textarea style={fieldStyle} value={fragment[k]} disabled={disabled} onChange={e=>setFragment({...fragment,[k]:e.target.value})}/>
+        </label>)}
+      <label>Kind <select value={fragment.kind} disabled={disabled} onChange={e=>setFragment({...fragment,kind:e.target.value})}>
+        {Object.keys(KIND_EMOJI).map(k=><option key={k}>{k}</option>)}
+      </select></label>
+      <details><summary>Sources ({fragment.sourceIds.length})</summary>
+        <div style={{maxHeight:180,overflow:"auto"}}>
+          {Object.entries(sources).map(([id,source])=><label key={id} style={{display:"block",fontSize:12,overflowWrap:"anywhere"}}>
+            <input type="checkbox" checked={fragment.sourceIds.includes(id)} disabled={disabled} onChange={e=>setFragment({...fragment,sourceIds:e.target.checked?[...fragment.sourceIds,id]:fragment.sourceIds.filter(x=>x!==id)})}/>
+            {id} · {source.url}
+          </label>)}
+        </div>
+      </details>
+      <button className="btn btn-sm" disabled={disabled||!validFragment} onClick={add}>Add fragment for review</button>
+      {a.blocks.filter(b=>b.status==="review"||b.status==="draft").map(b=>
+        <div key={b.id} style={{marginTop:8}}>
+          <div style={{fontSize:12,overflowWrap:"anywhere"}}>{b.heading?.en??b.text.en} / {b.heading?.pt??b.text.pt}</div>
+          {b.sortOrder!==undefined&&<button disabled={disabled} className="btn btn-ghost btn-sm"
+            onClick={()=>{if(window.confirm("Approve only this fragment? Review both languages and sources first."))void mutate("PUT",path+"/fragments/"+b.sortOrder,{status:"approved"},"Fragment approved. Article approval remains separate.");}}>Approve this fragment</button>}
+          {b.status==="review"&&b.id?.startsWith("append_")&&<button disabled={disabled} className="btn btn-ghost btn-sm"
+            onClick={()=>{if(window.confirm("Roll back this unpublished fragment?"))void mutate("POST",path+"/fragments/"+b.id+"/rollback",{},"Fragment retired.");}}>Rollback unpublished fragment</button>}
+        </div>)}
+    </div>}
+    {notice&&<p role="status">{notice}</p>}
+  </section>;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Create Article Dialog
+// ═══════════════════════════════════════════════════════════════════
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .substring(0, 100);
+}
+
+interface CreateArticleDialogProps {
+  editionSlug: string;
+  categories: { id: string; name: { en: string; pt: string } }[];
+  onCreated: (slug: string) => void;
+  onClose: () => void;
+}
+
+function CreateArticleDialog({
+  editionSlug,
+  categories,
+  onCreated,
+  onClose,
+}: CreateArticleDialogProps): JSX.Element {
+  const [slug, setSlug] = useState("");
+  const [titleEn, setTitleEn] = useState("");
+  const [titlePt, setTitlePt] = useState("");
+  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
+  const [summaryEn, setSummaryEn] = useState("");
+  const [summaryPt, setSummaryPt] = useState("");
+  const [summaryKind, setSummaryKind] = useState("practical");
+  const [templateType, setTemplateType] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [autoSlug, setAutoSlug] = useState(true);
+
+  const handleTitleEnChange = useCallback((val: string) => {
+    setTitleEn(val);
+    if (autoSlug) setSlug(slugify(val));
+  }, [autoSlug]);
+
+  const slugValid = useMemo(() => {
+    if (!slug) return false;
+    return /^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/.test(slug);
+  }, [slug]);
+
+  const canSave = slugValid && titleEn.trim() && titlePt.trim() && categoryId && !saving;
+
+  const handleCreate = useCallback(async () => {
+    if (!canSave) return;
+    setSaving(true);
+    setError(null);
+
+    const body: Record<string, unknown> = {
+      slug,
+      titleEn: titleEn.trim(),
+      titlePt: titlePt.trim(),
+      categoryId,
+      summaryEn: summaryEn.trim(),
+      summaryPt: summaryPt.trim(),
+      summaryKind,
+    };
+
+    if (templateType) {
+      body.templateType = templateType;
+      const payload = defaultPayload(templateType as TemplateType, editionSlug, slug);
+      body.templatePayload = JSON.stringify(payload);
+    }
+
+    try {
+      await adminSend(`/guides/${editionSlug}/articles`, "POST", body);
+      onCreated(slug);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Creation failed");
+    } finally {
+      setSaving(false);
+    }
+  }, [canSave, slug, titleEn, titlePt, categoryId, summaryEn, summaryPt, summaryKind, templateType, editionSlug, onCreated]);
+
+  return (
+    <div
+      style={{
+        position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", zIndex: 1000,
+        display: "flex", alignItems: "center", justifyContent: "center",
+      }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div style={{
+        background: "var(--bg, #1a1a1a)", border: "1px solid var(--border)",
+        borderRadius: 12, padding: 24, maxWidth: 560, width: "95%", maxHeight: "85vh", overflowY: "auto",
+      }}>
+        <h3 style={{ margin: "0 0 16px", fontSize: 16 }}>
+          Create new article
+          <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-sub)", marginLeft: 8 }}>
+            in {editionSlug}
+          </span>
+        </h3>
+
+        {/* Slug */}
+        <div style={{ marginBottom: 12 }}>
+          <label style={{ fontSize: 11, fontWeight: 600, display: "block", marginBottom: 2 }}>
+            Slug
+            <span style={{ fontWeight: 400, color: "var(--ink-sub)", marginLeft: 4 }}>
+              (URL identifier — lowercase, hyphens only)
+            </span>
+          </label>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <input
+              type="text"
+              value={slug}
+              onChange={(e) => { setAutoSlug(false); setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "")); }}
+              placeholder="my-article-slug"
+              style={{
+                flex: 1, padding: "6px 8px", borderRadius: 6, fontSize: 13,
+                border: `1px solid ${slug && !slugValid ? "#c33" : "var(--border)"}`,
+                background: "var(--glass)", color: "var(--ink)",
+              }}
+            />
+            <label style={{ fontSize: 11, cursor: "pointer", color: "var(--ink-sub)", whiteSpace: "nowrap" }}>
+              <input
+                type="checkbox"
+                checked={autoSlug}
+                onChange={(e) => setAutoSlug(e.target.checked)}
+                style={{ marginRight: 3 }}
+              />
+              Auto
+            </label>
+          </div>
+          {slug && !slugValid && (
+            <div style={{ fontSize: 11, color: "#c33", marginTop: 2 }}>
+              Must be 2-100 chars, start/end with letter or number
+            </div>
+          )}
+        </div>
+
+        {/* Title EN / PT */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+          <div>
+            <label style={{ fontSize: 11, fontWeight: 600, display: "block", marginBottom: 2 }}>
+              Title (EN) <span style={{ color: "#c33" }}>*</span>
+            </label>
+            <input
+              type="text"
+              value={titleEn}
+              onChange={(e) => handleTitleEnChange(e.target.value)}
+              placeholder="Article title in English"
+              style={{ width: "100%", padding: "6px 8px", borderRadius: 6, fontSize: 13, border: "1px solid var(--border)", background: "var(--glass)", color: "var(--ink)" }}
+            />
+          </div>
+          <div>
+            <label style={{ fontSize: 11, fontWeight: 600, display: "block", marginBottom: 2 }}>
+              Title (PT) <span style={{ color: "#c33" }}>*</span>
+            </label>
+            <input
+              type="text"
+              value={titlePt}
+              onChange={(e) => setTitlePt(e.target.value)}
+              placeholder="Título do artigo em português"
+              style={{ width: "100%", padding: "6px 8px", borderRadius: 6, fontSize: 13, border: "1px solid var(--border)", background: "var(--glass)", color: "var(--ink)" }}
+            />
+          </div>
+        </div>
+
+        {/* Category + Kind */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+          <div>
+            <label style={{ fontSize: 11, fontWeight: 600, display: "block", marginBottom: 2 }}>
+              Category <span style={{ color: "#c33" }}>*</span>
+            </label>
+            <select
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              style={{ width: "100%", padding: "6px 8px", borderRadius: 6, fontSize: 13, border: "1px solid var(--border)", background: "var(--glass)", color: "var(--ink)" }}
+            >
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>{c.name.en} / {c.name.pt}</option>
+              ))}
+              {categories.length === 0 && <option value="">No categories available</option>}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: 11, fontWeight: 600, display: "block", marginBottom: 2 }}>Kind</label>
+            <select
+              value={summaryKind}
+              onChange={(e) => setSummaryKind(e.target.value)}
+              style={{ width: "100%", padding: "6px 8px", borderRadius: 6, fontSize: 13, border: "1px solid var(--border)", background: "var(--glass)", color: "var(--ink)" }}
+            >
+              <option value="practical">🔧 Practical</option>
+              <option value="official">🏛 Official</option>
+              <option value="community">👥 Community</option>
+              <option value="historical">📜 Historical</option>
+              <option value="julio">👤 Julio</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Summary EN / PT */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
+          <div>
+            <label style={{ fontSize: 11, fontWeight: 600, display: "block", marginBottom: 2 }}>Summary (EN)</label>
+            <textarea
+              value={summaryEn}
+              onChange={(e) => setSummaryEn(e.target.value)}
+              placeholder="Brief English summary (optional)"
+              rows={3}
+              style={{ width: "100%", padding: "6px 8px", borderRadius: 6, fontSize: 13, border: "1px solid var(--border)", background: "var(--glass)", color: "var(--ink)", resize: "vertical" }}
+            />
+          </div>
+          <div>
+            <label style={{ fontSize: 11, fontWeight: 600, display: "block", marginBottom: 2 }}>Summary (PT)</label>
+            <textarea
+              value={summaryPt}
+              onChange={(e) => setSummaryPt(e.target.value)}
+              placeholder="Resumo breve em português (opcional)"
+              rows={3}
+              style={{ width: "100%", padding: "6px 8px", borderRadius: 6, fontSize: 13, border: "1px solid var(--border)", background: "var(--glass)", color: "var(--ink)", resize: "vertical" }}
+            />
+          </div>
+        </div>
+
+        {/* Template type */}
+        <div style={{ marginBottom: 16 }}>
+          <label style={{ fontSize: 11, fontWeight: 600, display: "block", marginBottom: 2 }}>
+            Template type
+            <span style={{ fontWeight: 400, color: "var(--ink-sub)", marginLeft: 4 }}>
+              (optional — adds visual template with defaults)
+            </span>
+          </label>
+          <select
+            value={templateType}
+            onChange={(e) => setTemplateType(e.target.value)}
+            style={{ width: "100%", padding: "6px 8px", borderRadius: 6, fontSize: 13, border: "1px solid var(--border)", background: "var(--glass)", color: "var(--ink)" }}
+          >
+            <option value="">— None (text-only article) —</option>
+            {TEMPLATE_TYPES.map((t) => {
+              const reg = TEMPLATE_REGISTRY[t];
+              return (
+                <option key={t} value={t}>
+                  {reg.icon} {reg.label.en} ({t})
+                  {!reg.editorReady ? " [code-only]" : ""}
+                </option>
+              );
+            })}
+          </select>
+        </div>
+
+        {error && (
+          <div style={{
+            padding: "8px 12px", marginBottom: 12, borderRadius: 6, fontSize: 12,
+            background: "rgba(204,51,51,0.15)", color: "#c33",
+          }}>
+            ✗ {error}
+          </div>
+        )}
+
+        <div style={{
+          padding: "8px 12px", marginBottom: 12, borderRadius: 6, fontSize: 11,
+          background: "rgba(42,136,66,0.1)", color: "#2a8", border: "1px solid rgba(42,136,66,0.3)",
+        }}>
+          Created articles start as <b>draft</b> (not visible to users).
+          No evidence or sources are auto-generated.
+          Use the template editor and editorial review after creation.
+        </div>
+
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button className="btn btn-ghost btn-sm" onClick={onClose} disabled={saving}>Cancel</button>
+          <button
+            className="btn btn-sm"
+            style={{ background: "#2a8", color: "#fff", fontWeight: 700 }}
+            disabled={!canSave}
+            onClick={() => void handleCreate()}
+          >
+            {saving ? "Creating…" : "Create article"}
+          </button>
+        </div>
       </div>
     </div>
   );

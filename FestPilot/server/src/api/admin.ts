@@ -11,16 +11,29 @@ import {
   listFestivalSuggestions,
   updateSuggestionStatus,
 } from "./festivalSuggestions";
-import { getFestivalMap, upsertFestivalMap, type FestivalMapInput } from "./repo";
+import { getFestivalMap, upsertFestivalMap, casUpdateFestivalMap, casInsertFestivalMap, type FestivalMapInput } from "./repo";
 import {
   buildPublicCatalog,
+  bumpEditionRevision,
+  categoryExistsForEdition,
+  ensureDefaultCategory,
+  ensureGuideEdition,
+  getArticle,
   getGuideEdition,
+  insertArticleOnly,
   listGuideEditions,
   patchFragment,
+  appendFragment,
+  rollbackAppendedFragment,
   setArticleStatus,
   updateArticleRevision,
   type ArticleRevisionPatch,
+  type FactKind,
+  type GuideArticle,
 } from "./guideRepo";
+import { isValidTemplateType } from "../../../shared/guideTemplateConstants";
+import { validateTemplatePayload } from "../../../shared/guideTemplateValidation";
+import { validatePayloadSize } from "./guidePayloadSecurity";
 import { etagMatches } from "./etagUtil";
 import { readBoundedBody } from "./boundedBody";
 import { MAX_MAP_BASE_BYTES, MEDIA_CONTENT_TYPES, putImage } from "../media/store";
@@ -88,6 +101,42 @@ export function validateMapTransform(t: MapTransformDoc): TransformValidationErr
       if (!Number.isFinite(s.lng) || !Number.isFinite(s.lat)) {
         errors.push({ field: `stages[${s.name}]`, message: `Non-finite coordinates` });
       }
+    }
+  }
+  // Validate presenceRadii — independent of client UI, server-authoritative limits.
+  // Defaults: at=70, near=220, between=450, far=700 — must stay monotonic (at < near < between < far).
+  if (t.presenceRadii) {
+    const rLimits: Record<string, { min: number; max: number }> = {
+      atRadiusM: { min: 10, max: 500 },
+      nearRadiusM: { min: 50, max: 1000 },
+      betweenMaxM: { min: 100, max: 2000 },
+      farNearM: { min: 200, max: 3000 },
+    };
+    for (const [key, lim] of Object.entries(rLimits)) {
+      const val = (t.presenceRadii as Record<string, unknown>)[key];
+      if (val !== undefined && val !== null) {
+        if (typeof val !== "number" || !Number.isFinite(val)) {
+          errors.push({ field: `presenceRadii.${key}`, message: `Must be a finite number (got ${val})` });
+        } else if (val < lim.min || val > lim.max) {
+          errors.push({ field: `presenceRadii.${key}`, message: `Must be ${lim.min}–${lim.max} (got ${val})` });
+        }
+      }
+    }
+    // Monotonic constraint: at < near < between < far (using defaults for omitted fields)
+    const resolved = {
+      at: (typeof t.presenceRadii.atRadiusM === "number" && Number.isFinite(t.presenceRadii.atRadiusM)) ? t.presenceRadii.atRadiusM : 70,
+      near: (typeof t.presenceRadii.nearRadiusM === "number" && Number.isFinite(t.presenceRadii.nearRadiusM)) ? t.presenceRadii.nearRadiusM : 220,
+      between: (typeof t.presenceRadii.betweenMaxM === "number" && Number.isFinite(t.presenceRadii.betweenMaxM)) ? t.presenceRadii.betweenMaxM : 450,
+      far: (typeof t.presenceRadii.farNearM === "number" && Number.isFinite(t.presenceRadii.farNearM)) ? t.presenceRadii.farNearM : 700,
+    };
+    if (resolved.at >= resolved.near) {
+      errors.push({ field: "presenceRadii", message: `at (${resolved.at}) must be < near (${resolved.near})` });
+    }
+    if (resolved.near >= resolved.between) {
+      errors.push({ field: "presenceRadii", message: `near (${resolved.near}) must be < between (${resolved.between})` });
+    }
+    if (resolved.between >= resolved.far) {
+      errors.push({ field: "presenceRadii", message: `between (${resolved.between}) must be < far (${resolved.far})` });
     }
   }
   return errors;
@@ -297,6 +346,264 @@ admin.get("/guides/:editionSlug", async (c) => {
   return c.json({ categories: [], articles: [], sources: {} });
 });
 
+// ---------------------------------------------------------------------------
+// Create a new guide article (Patch A — DEC-xxx)
+// ---------------------------------------------------------------------------
+
+/** Max body bytes for guide article PUT/POST — covers all fields + 100KB template payload. */
+const MAX_GUIDE_BODY_BYTES = 200_000;
+
+/** Max body bytes for fragment PATCH — single block edit. */
+const MAX_FRAGMENT_BODY_BYTES = 50_000;
+
+// Slug format: lowercase alphanumeric + hyphens, starts/ends with alphanumeric, 2-100 chars.
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/;
+const VALID_SUMMARY_KINDS = new Set(["official", "julio", "community", "historical", "practical"]);
+
+/** Create a new guide article — always starts as draft, never auto-published. */
+admin.post("/guides/:editionSlug/articles", async (c) => {
+  const editionSlug = c.req.param("editionSlug");
+  const bounded = await readBoundedBody(c.req.raw, MAX_GUIDE_BODY_BYTES);
+  if (!bounded.ok) return c.json({ error: "request body too large" }, 413);
+
+  const body = (() => {
+    try { return JSON.parse(bounded.body) as Record<string, unknown>; }
+    catch { return null; }
+  })();
+  if (!body) return c.json({ error: "invalid JSON body" }, 400);
+
+  // --- Read and validate required fields ---
+  const str = (k: string): string | undefined =>
+    typeof body[k] === "string" ? (body[k] as string).trim() : undefined;
+
+  const slug = str("slug");
+  const titleEn = str("titleEn");
+  const titlePt = str("titlePt");
+  const categoryId = str("categoryId");
+
+  if (!slug) return c.json({ error: "slug is required" }, 400);
+  if (!titleEn) return c.json({ error: "titleEn is required" }, 400);
+  if (!titlePt) return c.json({ error: "titlePt is required" }, 400);
+  if (!categoryId) return c.json({ error: "categoryId is required" }, 400);
+
+  if (slug.length < 2 || !SLUG_RE.test(slug)) {
+    return c.json({
+      error: "invalid slug: must be 2-100 chars, lowercase a-z/0-9/hyphens, start and end with alphanumeric",
+    }, 400);
+  }
+
+  // --- Read optional fields with safe defaults ---
+  const summaryEn = str("summaryEn") ?? "";
+  const summaryPt = str("summaryPt") ?? "";
+  const summaryKind = str("summaryKind") ?? "practical";
+  const actionId = str("actionId") ?? "read";
+
+  if (!VALID_SUMMARY_KINDS.has(summaryKind)) {
+    return c.json({ error: `invalid summaryKind: must be one of ${[...VALID_SUMMARY_KINDS].join(", ")}` }, 400);
+  }
+
+  // --- Optional template (validated if provided) ---
+  const templateType = body.templateType === null ? null
+    : typeof body.templateType === "string" ? body.templateType.trim() || null
+    : null;
+  const templatePayload = body.templatePayload === null ? null
+    : typeof body.templatePayload === "string" ? body.templatePayload.trim() || null
+    : null;
+
+  if (templateType && !templatePayload) {
+    return c.json({ error: "templatePayload is required when templateType is set" }, 400);
+  }
+  if (!templateType && templatePayload) {
+    return c.json({ error: "templateType is required when templatePayload is set" }, 400);
+  }
+  if (templateType) {
+    if (!isValidTemplateType(templateType)) {
+      return c.json({ error: `invalid templateType: "${templateType}"` }, 400);
+    }
+    if (templatePayload) {
+      const sizeCheck = validatePayloadSize(templatePayload);
+      if (!sizeCheck.ok) return c.json({ error: "template payload too large" }, 400);
+      if (templateType !== "custom") {
+        const domainResult = validateTemplatePayload(templateType, templatePayload);
+        if (!domainResult.ok) {
+          return c.json({
+            error: "invalid template payload",
+            details: domainResult.errors,
+          }, 400);
+        }
+      }
+    }
+  }
+
+  // --- Atomic create: ensure edition → validate category → INSERT ONLY ---
+  const nowIso = new Date().toISOString();
+
+  // 1. Ensure guide_edition exists (INSERT ON CONFLICT DO NOTHING → safe for concurrent calls).
+  //    Must happen BEFORE article INSERT to satisfy FK constraint.
+  try {
+    await ensureGuideEdition(c.env.DB, editionSlug, "admin", nowIso);
+  } catch (err: unknown) {
+    console.error("[admin] ensureGuideEdition error:", err instanceof Error ? err.message : String(err));
+    return c.json({ error: "failed to initialize edition" }, 500);
+  }
+
+  // 2. Validate category exists for this edition.
+  //    For virgin editions, bootstrap a "General" category first.
+  const catExists = await categoryExistsForEdition(c.env.DB, editionSlug, categoryId);
+  if (!catExists) {
+    if (categoryId === "general") {
+      await ensureDefaultCategory(c.env.DB, editionSlug);
+    } else {
+      return c.json({
+        error: `category "${categoryId}" does not exist for edition "${editionSlug}"`,
+      }, 400);
+    }
+  }
+
+  // 3. INSERT-only (ON CONFLICT DO NOTHING) — eliminates TOCTOU race.
+  const article: GuideArticle = {
+    slug,
+    editionSlug,
+    revision: 1,
+    categoryId,
+    titleEn,
+    titlePt,
+    summaryEn,
+    summaryPt,
+    summaryKind: summaryKind as FactKind,
+    summaryStatus: "draft",
+    keywords: null,
+    relatedSlug: null,
+    nextSlug: null,
+    actionId,
+    sourcePage: 0,
+    aliasesJson: "[]",
+    sourceIdsJson: "[]",
+    calloutKind: null,
+    calloutTitleEn: null,
+    calloutTitlePt: null,
+    calloutTextEn: null,
+    calloutTextPt: null,
+    pageContentEn: null,
+    pageContentPt: null,
+    createdAtUtc: nowIso,
+    updatedAtUtc: nowIso,
+    validUntil: null,
+    templateType: templateType ?? null,
+    templatePayload: templatePayload ?? null,
+  };
+
+  let inserted: boolean;
+  try {
+    inserted = await insertArticleOnly(c.env.DB, article);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[admin] insertArticleOnly error:", msg);
+    return c.json({ error: "failed to create article" }, 500);
+  }
+
+  if (!inserted) {
+    return c.json({ error: `article "${slug}" already exists in edition "${editionSlug}"` }, 409);
+  }
+
+  // 4. Bump edition revision only after successful insert.
+  //    Preserves source_hash from ingest (admin edits don't overwrite it).
+  try {
+    await bumpEditionRevision(c.env.DB, editionSlug, nowIso);
+  } catch {
+    console.error("[admin] edition revision bump failed for", editionSlug);
+  }
+
+  return c.json({ article }, 201);
+});
+
+// ---------------------------------------------------------------------------
+// Clone template from another edition's article (Patch B — DEC-xxx)
+// ---------------------------------------------------------------------------
+
+/** Clone ONLY templateType + templatePayload from a source article to a target.
+ *  Does NOT copy: title, summary, evidence, sources, dates, status, or any factual content.
+ *  Target stays at its current status (but content-field edit demotes approved → review). */
+admin.post("/guides/:editionSlug/articles/:articleSlug/clone-template", async (c) => {
+  const targetEdition = c.req.param("editionSlug");
+  const targetSlug = c.req.param("articleSlug");
+
+  const bounded = await readBoundedBody(c.req.raw, 2_000);
+  if (!bounded.ok) return c.json({ error: "request body too large" }, 413);
+
+  const body = (() => {
+    try { return JSON.parse(bounded.body) as Record<string, unknown>; }
+    catch { return null; }
+  })();
+  if (!body) return c.json({ error: "invalid JSON body" }, 400);
+
+  const sourceEdition = typeof body.sourceEdition === "string" ? body.sourceEdition.trim() : null;
+  const sourceSlug = typeof body.sourceSlug === "string" ? body.sourceSlug.trim() : null;
+  const expectedRevision = typeof body.expectedRevision === "number" && Number.isInteger(body.expectedRevision) && body.expectedRevision > 0
+    ? body.expectedRevision : null;
+
+  if (!sourceEdition) return c.json({ error: "sourceEdition is required" }, 400);
+  if (!sourceSlug) return c.json({ error: "sourceSlug is required" }, 400);
+  if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
+
+  // Fetch source article
+  const source = await getArticle(c.env.DB, sourceEdition, sourceSlug);
+  if (!source) return c.json({ error: `source article "${sourceSlug}" not found in edition "${sourceEdition}"` }, 404);
+
+  // Source must have a template to clone
+  if (!source.templateType || !source.templatePayload) {
+    return c.json({ error: "source article has no template to clone" }, 400);
+  }
+
+  // Cross-edition safety: refuse to clone from non-approved source (draft/review may contain
+  // unverified facts). Only approved or retired articles have been editorially reviewed.
+  if (sourceEdition !== targetEdition) {
+    const safeStatuses = new Set(["approved", "retired"]);
+    if (!safeStatuses.has(source.summaryStatus)) {
+      return c.json({
+        error: `cross-edition clone requires approved source (source is "${source.summaryStatus}")`,
+      }, 400);
+    }
+  }
+
+  // Rekey storageKey in checklist payloads to prevent cross-edition localStorage collisions.
+  // The storageKey in the source payload embeds the source edition slug — replace with target.
+  let clonedPayload = source.templatePayload;
+  if (source.templateType === "checklist") {
+    try {
+      const parsed = JSON.parse(source.templatePayload) as { storageKey?: string; [k: string]: unknown };
+      if (parsed.storageKey) {
+        // Replace source edition prefix with target edition in storageKey
+        const targetKey = `${targetEdition}-${targetSlug}`;
+        clonedPayload = JSON.stringify({ ...parsed, storageKey: targetKey });
+      }
+    } catch {
+      // If payload is unparseable, clone as-is (validation on the target update will catch issues)
+    }
+  }
+
+  // Apply ONLY templateType + cloned templatePayload to target via existing CAS update
+  const result = await updateArticleRevision(
+    c.env.DB,
+    targetEdition,
+    targetSlug,
+    { templateType: source.templateType, templatePayload: clonedPayload },
+    expectedRevision,
+    new Date().toISOString(),
+  );
+
+  if (!result.ok) {
+    if (result.reason === "not_found") return c.json({ error: "target article not found" }, 404);
+    if (result.reason === "conflict") return c.json({ error: "revision conflict", expectedRevision }, 409);
+    return c.json({ error: "invalid transition" }, 400);
+  }
+
+  return c.json({
+    article: result.article,
+    clonedFrom: { edition: sourceEdition, slug: sourceSlug, type: source.templateType },
+  });
+});
+
 function readExpectedRevision(body: Record<string, unknown> | null): number | null {
   const v = body?.expectedRevision;
   return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null;
@@ -354,12 +661,6 @@ function readArticleRevisionPatch(body: Record<string, unknown> | null): Article
   }
   return patch;
 }
-
-/** Max body bytes for guide article PATCH — covers all fields + 100KB template payload. */
-const MAX_GUIDE_BODY_BYTES = 200_000;
-
-/** Max body bytes for fragment PATCH — single block edit. */
-const MAX_FRAGMENT_BODY_BYTES = 50_000;
 
 admin.put("/guides/:editionSlug/articles/:articleSlug", async (c) => {
   // Bounded streaming: abort as soon as limit is exceeded (never buffers full oversized body).
@@ -426,6 +727,55 @@ admin.put("/guides/:editionSlug/articles/:articleSlug/fragments/:sortOrder", asy
     return c.json({ error: "revision conflict", expectedRevision }, 409);
   }
   return c.json({ ok: true, revision: result.revision });
+});
+
+// Append-only, authenticated and idempotent editorial staging. Keep this route
+// above the generic :operation route so "fragments" is not treated as an operation.
+admin.post("/guides/:editionSlug/articles/:articleSlug/fragments", async (c) => {
+  const bounded = await readBoundedBody(c.req.raw, MAX_FRAGMENT_BODY_BYTES);
+  if (!bounded.ok) return c.json({ error:"request body too large" },413);
+  const body = (() => { try { return JSON.parse(bounded.body) as Record<string,unknown>; } catch { return null; } })();
+  const expectedRevision = readExpectedRevision(body);
+  if (!body || Array.isArray(body) || expectedRevision === null) return c.json({ error:"expectedRevision is required" },400);
+  const fields = new Set(["id","expectedRevision","kind","textEn","textPt","headingEn","headingPt","sourceIdsJson","verifiedAtUtc","validUntil"]);
+  if (Object.keys(body).some((k)=>!fields.has(k))) return c.json({ error:"unknown or prohibited field" },400);
+  const optional = (k:string) => body[k]===undefined || body[k]===null || typeof body[k] === "string";
+  if (typeof body.id !== "string" || typeof body.kind !== "string" ||
+      typeof body.textEn !== "string" || typeof body.textPt !== "string" ||
+      typeof body.sourceIdsJson !== "string" ||
+      !["headingEn","headingPt","verifiedAtUtc","validUntil"].every(optional)) {
+    return c.json({ error:"invalid fragment fields" },400);
+  }
+  const result = await appendFragment(c.env.DB,c.req.param("editionSlug"),c.req.param("articleSlug"),{
+    id:body.id,kind:body.kind as FactKind,textEn:body.textEn,textPt:body.textPt,
+    headingEn:(body.headingEn as string | null | undefined) ?? null,
+    headingPt:(body.headingPt as string | null | undefined) ?? null,
+    sourceIdsJson:body.sourceIdsJson,
+    verifiedAtUtc:(body.verifiedAtUtc as string | null | undefined) ?? null,
+    validUntil:(body.validUntil as string | null | undefined) ?? null,
+  },expectedRevision,new Date().toISOString());
+  if (!result.ok) {
+    if (result.reason==="not_found") return c.json({ error:"article not found" },404);
+    if (result.reason==="invalid_transition") return c.json({ error:"invalid fragment fields or sources" },422);
+    return c.json({ error:"revision or idempotency conflict",expectedRevision },409);
+  }
+  return c.json(result,result.replayed?200:201);
+});
+
+admin.post("/guides/:editionSlug/articles/:articleSlug/fragments/:id/rollback", async (c) => {
+  const bounded = await readBoundedBody(c.req.raw,MAX_FRAGMENT_BODY_BYTES);
+  if (!bounded.ok) return c.json({ error:"request body too large" },413);
+  const body = (()=>{try{return JSON.parse(bounded.body) as Record<string,unknown>;}catch{return null;}})();
+  const expectedRevision=readExpectedRevision(body);
+  const id=c.req.param("id");
+  if (expectedRevision===null || !/^append_[A-Za-z0-9_-]{12,72}$/.test(id)) return c.json({ error:"invalid rollback request" },400);
+  const result=await rollbackAppendedFragment(c.env.DB,c.req.param("editionSlug"),c.req.param("articleSlug"),id,expectedRevision,new Date().toISOString());
+  if (!result.ok) {
+    if (result.reason==="not_found") return c.json({ error:"fragment not found" },404);
+    if (result.reason==="invalid_transition") return c.json({ error:"only review fragments can be rolled back" },422);
+    return c.json({ error:"revision conflict",expectedRevision },409);
+  }
+  return c.json(result);
 });
 
 const GUIDE_OPS = new Set(["approve", "retire", "restore"]);
@@ -495,11 +845,57 @@ admin.post("/festivals/:id/map", async (c) => {
   if (transformErrors.length > 0) {
     return c.json({ error: "Transform validation failed", details: transformErrors }, 400);
   }
-  // Auto-bump the revision on each publish unless the caller pins one (the local publish step pins
-  // a revision; the in-product editor just increments so re-saves don't reset it to 1).
+  // Optimistic locking: if the client sends expectedRevision, use CAS to prevent lost updates.
+  // Without expectedRevision, fall back to auto-increment (backward compatible with scripts/CLI).
   const current = await getFestivalMap(c.env.DB, festivalId);
+  const nowIso = new Date().toISOString();
+
+  // CAS paths: expectedRevision distinguishes null / number / undefined
+  // null  → "first save, no row should exist" (INSERT ON CONFLICT DO NOTHING)
+  // number → "row exists at exactly this revision" (UPDATE WHERE revision = X)
+  // undefined → legacy auto-increment (backward compat for scripts/CLI)
+
+  if (body.expectedRevision === null) {
+    // First-save path: client loaded a blank editor, expects no row.
+    if (current) {
+      return c.json({
+        error: "conflict",
+        message: `Map was created by another editor (revision ${current.revision}). Reload and retry.`,
+        currentRevision: current.revision,
+      }, 409);
+    }
+    const inserted = await casInsertFestivalMap(c.env.DB, festivalId, body, nowIso);
+    if (!inserted) {
+      // Ultra-tight race: row appeared between the SELECT and INSERT — re-read and 409.
+      const fresh = await getFestivalMap(c.env.DB, festivalId);
+      return c.json({
+        error: "conflict",
+        message: `Map was created by another editor (revision ${fresh?.revision ?? 1}). Reload and retry.`,
+        currentRevision: fresh?.revision ?? 1,
+      }, 409);
+    }
+    return c.json({ ok: true, festivalId, revision: 1 });
+  }
+
+  if (typeof body.expectedRevision === "number") {
+    // CAS update: row must exist and match this exact revision.
+    const newRevision = body.expectedRevision + 1;
+    const applied = current
+      ? await casUpdateFestivalMap(c.env.DB, festivalId, body, body.expectedRevision, newRevision, nowIso)
+      : false;
+    if (!applied) {
+      return c.json({
+        error: "conflict",
+        message: `Map was modified (expected revision ${body.expectedRevision}, current is ${current?.revision ?? "unknown"}). Reload and retry.`,
+        currentRevision: current?.revision ?? null,
+      }, 409);
+    }
+    return c.json({ ok: true, festivalId, revision: newRevision });
+  }
+
+  // Legacy path: auto-increment (no CAS)
   const revision = body.revision ?? (current?.revision ?? 0) + 1;
-  await upsertFestivalMap(c.env.DB, festivalId, { ...body, revision }, new Date().toISOString());
+  await upsertFestivalMap(c.env.DB, festivalId, { ...body, revision }, nowIso);
   return c.json({ ok: true, festivalId, revision });
 });
 
