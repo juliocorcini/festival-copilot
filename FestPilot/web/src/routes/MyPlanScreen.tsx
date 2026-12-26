@@ -7,12 +7,12 @@
  * (`domain/plan.ts`); blocks + travel choices persist locally (DEC-041) and never reach the squad.
  */
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { AppHeader } from "../app/AppHeader";
 import { EditionSwitcher } from "../app/EditionSwitcher";
 import { useFavorites, useOnboarding, usePlan } from "../data/localStore";
 import { useTravelPref } from "../app/settings";
-import { useLineupLegacy as useLineup } from "../data/useLineup";
+import { useLineupLegacy as useLineup, type LineupState } from "../data/useLineup";
 import { festivalDataState } from "../domain/dataState";
 import {
   buildPlanTimeline,
@@ -99,7 +99,14 @@ interface InsertContext {
 }
 
 export function MyPlanScreen(): JSX.Element {
-  const { status, lineup, error, reload } = useLineup();
+  const [params] = useSearchParams();
+  const lineupState = useLineup();
+  if (params.get("section") === "trip") return <Navigate to="/trip" replace />;
+  const scope = JSON.stringify([lineupState.lineup?.festival.id, params.get("day")]);
+  return <MyPlanBody key={scope} lineupState={lineupState} />;
+}
+function MyPlanBody({ lineupState }: { lineupState: LineupState }): JSX.Element {
+  const { status, lineup, error, reload } = lineupState;
   const navigate = useNavigate();
   const t = useT();
   const locale = useLocale();
@@ -107,12 +114,6 @@ export function MyPlanScreen(): JSX.Element {
   const [params, setParams] = useSearchParams();
   const { onboarding } = useOnboarding();
 
-  // Trip section: full TripSection when ?section=trip, redirects to /trip standalone route.
-  const section = params.get("section");
-  if (section === "trip") {
-    navigate("/trip", { replace: true });
-    return <></>;
-  }
   const { keys: favKeys } = useFavorites(lineup?.festival.id);
   const travel = useTravelMatrix(lineup);
   const { travelPref } = useTravelPref();
@@ -133,7 +134,8 @@ export function MyPlanScreen(): JSX.Element {
     return picked.length > 0 ? allDays.filter((d) => picked.includes(d.key)) : allDays;
   }, [allDays, onboarding?.dayKeys]);
 
-  const dayKey = params.get("day") ?? days[0]?.key ?? null;
+  const requestedDay = params.get("day");
+  const dayKey = days.find(d => d.key === requestedDay)?.key ?? days[0]?.key ?? null;
   const day = days.find((d) => d.key === dayKey) ?? null;
   const plan = usePlan(lineup?.festival.id, dayKey ?? undefined);
 
@@ -182,10 +184,7 @@ export function MyPlanScreen(): JSX.Element {
   // P1/DEC-052: redirect to lineup when timetable is not published (no real set times to plan with).
   // Plans are preserved — the user can return when timetable arrives.
   const planDataState = festivalDataState(lineup.hasLineup, lineup.hasTimetable);
-  if (planDataState !== "timetable") {
-    navigate("/lineup", { replace: true });
-    return <LoadingState />;
-  }
+  if (planDataState !== "timetable") return <Navigate to="/lineup" replace />;
 
   const title = day ? `${day.weekdayLong} ${dayOfMonth(day.startMs, tz)}` : t("plan.title");
   const hasPlan = timeline.setCount > 0;

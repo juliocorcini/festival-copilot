@@ -92,7 +92,8 @@ export function LineupScreen(): JSX.Element {
   const { openArtist } = useArtistSheet();
 
   const [query, setQuery] = useState("");
-  const [dayFilter, setDayFilter] = useState<string | "all">("all");
+  const [daySelection, setDaySelection] = useState<{ festivalId: string | undefined; key: string } | null>(null);
+  const setDayFilter = (key: string): void => setDaySelection({ festivalId, key });
   const [favOnly, setFavOnly] = useState(false);
   const [cols, setColsState] = useState<Cols>(loadCols);
   const setCols = (c: Cols): void => {
@@ -127,6 +128,8 @@ export function LineupScreen(): JSX.Element {
   );
 
   const days = useMemo<DayInfo[]>(() => (lineup ? daysForWeekends(lineup, weekendIds, locale) : []), [lineup, weekendIds, locale]);
+  const dayFilter = daySelection?.festivalId === festivalId && days.some(d => d.key === daySelection?.key)
+    ? daySelection!.key : "all";
   const tz = lineup?.festival.timezone ?? "UTC";
   const favByDay = useMemo(
     () => countFavoritesPerDay(scopedPerformances, favorites.keys, days),
