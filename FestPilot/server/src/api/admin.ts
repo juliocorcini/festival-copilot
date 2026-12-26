@@ -21,6 +21,7 @@ import {
   updateArticleRevision,
   type ArticleRevisionPatch,
 } from "./guideRepo";
+import { etagMatches } from "./etagUtil";
 import { MAX_MAP_BASE_BYTES, MEDIA_CONTENT_TYPES, putImage } from "../media/store";
 import { getDataSource, readDataSourceInput, upsertDataSource } from "./dataSource";
 import { listPois, readPoiInputs, replacePois } from "./poiRepo";
@@ -282,7 +283,7 @@ admin.get("/guides/:editionSlug", async (c) => {
   // only revision matters. Draft edits bump revision.
   if (edition) {
     const etag = `"admin-guide-${editionSlug}-r${edition.revision}"`;
-    if (c.req.header("if-none-match") === etag) {
+    if (etagMatches(c.req.header("if-none-match"), etag)) {
       return new Response(null, { status: 304 });
     }
     const catalog = await buildPublicCatalog(c.env.DB, editionSlug, { includeAll: true, edition });

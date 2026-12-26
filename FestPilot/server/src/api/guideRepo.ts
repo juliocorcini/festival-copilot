@@ -7,6 +7,7 @@
  */
 
 import { ulid } from "../db/ids";
+import { validatePayloadSize } from "./guidePayloadSecurity";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -285,6 +286,121 @@ export function buildGuideEtag(
   return tag + '"';
 }
 
+// ---------------------------------------------------------------------------
+// ISO normalization (V2 validity guard)
+// ---------------------------------------------------------------------------
+
+/**
+ * ISO timestamp without milliseconds for consistent string comparison.
+ * "2027-01-15T00:00:00.000Z" → "2027-01-15T00:00:00Z"
+ * Ensures `validUntil > now` is false when they represent the same second.
+ */
+function normalizeIsoNow(): string {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+// ---------------------------------------------------------------------------
+// Validity guards for ETag freshness (D1 optimization V2)
+// ---------------------------------------------------------------------------
+
+/**
+ * Quick validity check for a single article (1 PK read).
+ * Returns whether the article is currently public and its next expiry.
+ * Used by the single-article endpoint to guard 304 responses.
+ *
+ * EXPLAIN: SEARCH guide_article USING autoindex (slug, edition_slug).
+ */
+export async function getArticleValidityForEtag(
+  db: D1Database,
+  editionSlug: string,
+  articleSlug: string,
+): Promise<{ isPublic: boolean; nextExpiry: string | null } | null> {
+  const now = normalizeIsoNow();
+  const row = await db
+    .prepare(
+      "SELECT summary_status, valid_until FROM guide_article WHERE slug = ? AND edition_slug = ?",
+    )
+    .bind(articleSlug, editionSlug)
+    .first<{ summary_status: string; valid_until: string | null }>();
+  if (!row) return null;
+  const isPublic =
+    PUBLIC_STATUSES.includes(row.summary_status as ReviewStatus) &&
+    (!row.valid_until || row.valid_until > now);
+  return {
+    isPublic,
+    nextExpiry: row.valid_until && row.valid_until > now ? row.valid_until : null,
+  };
+}
+
+/**
+ * Next fragment expiry for a single article (1 D1 call, ~8 rows).
+ * Used to include fragment validity in the single-article ETag.
+ *
+ * EXPLAIN: SEARCH guide_fragment USING idx_guide_fragment_edition_order
+ *          (edition_slug, article_slug).
+ */
+export async function getFragmentNextExpiry(
+  db: D1Database,
+  editionSlug: string,
+  articleSlug: string,
+): Promise<string | null> {
+  const now = normalizeIsoNow();
+  const row = await db
+    .prepare(
+      `SELECT MIN(valid_until) AS next_expiry FROM guide_fragment
+       WHERE edition_slug = ? AND article_slug = ?
+       AND status IN (${PUBLIC_STATUSES.map(() => "?").join(",")})
+       AND valid_until IS NOT NULL AND valid_until > ?`,
+    )
+    .bind(editionSlug, articleSlug, ...PUBLIC_STATUSES, now)
+    .first<{ next_expiry: string | null }>();
+  return row?.next_expiry ?? null;
+}
+
+/**
+ * Edition-level cache stats: public article count + earliest future expiry
+ * across articles, fragments, and evidence. Single D1 call using indexed params.
+ *
+ * - articleCount: included in catalog ETag, changes when article expires.
+ * - nextExpiry: MIN across 3 tables, used for max-age cap and ETag epoch.
+ *
+ * EXPLAIN: all subqueries use SEARCH (idx_guide_article_edition,
+ *          idx_guide_fragment_edition_order, idx_guide_evidence_edition_id).
+ */
+export async function getEditionCacheStats(
+  db: D1Database,
+  editionSlug: string,
+): Promise<{ articleCount: number; nextExpiry: string | null }> {
+  const now = normalizeIsoNow();
+  const row = await db
+    .prepare(
+      `SELECT
+        (SELECT COUNT(*) FROM guide_article
+         WHERE edition_slug = ?1
+         AND summary_status IN ('approved')
+         AND (valid_until IS NULL OR valid_until > ?2)) AS article_count,
+        (SELECT MIN(min_exp) FROM (
+          SELECT MIN(valid_until) AS min_exp FROM guide_article
+          WHERE edition_slug = ?1 AND summary_status IN ('approved')
+          AND valid_until IS NOT NULL AND valid_until > ?2
+          UNION ALL
+          SELECT MIN(valid_until) FROM guide_fragment
+          WHERE edition_slug = ?1 AND status IN ('approved')
+          AND valid_until IS NOT NULL AND valid_until > ?2
+          UNION ALL
+          SELECT MIN(valid_until) FROM guide_evidence
+          WHERE edition_slug = ?1
+          AND valid_until IS NOT NULL AND valid_until > ?2
+        )) AS next_expiry`,
+    )
+    .bind(editionSlug, now)
+    .first<{ article_count: number; next_expiry: string | null }>();
+  return {
+    articleCount: row?.article_count ?? 0,
+    nextExpiry: row?.next_expiry ?? null,
+  };
+}
+
 export async function upsertGuideEdition(
   db: D1Database,
   edition: { slug: string; origin: string; sourceHash: string | null },
@@ -538,7 +654,8 @@ export async function updateArticleRevision(
     }
   }
   if (data.templatePayload !== undefined && data.templatePayload !== null) {
-    try { JSON.parse(data.templatePayload); } catch { return { ok: false, reason: "invalid_transition" }; }
+    const sizeCheck = validatePayloadSize(data.templatePayload);
+    if (!sizeCheck.ok) return { ok: false, reason: "invalid_transition" };
   }
 
   // Build atomic UPDATE with SET clause from patch fields.

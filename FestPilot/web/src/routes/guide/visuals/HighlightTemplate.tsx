@@ -6,6 +6,7 @@
  * Shows a featured item with icon, description, feature list, optional link/note.
  */
 import type { HighlightPayload, BilingualText } from "../../../domain/guideTemplates";
+import { safeHref } from "../../../domain/safeHref";
 
 interface Props { data: HighlightPayload; lang: "en" | "pt" }
 
@@ -44,9 +45,9 @@ export function HighlightTemplate({ data, lang }: Props): JSX.Element {
           </div>
         )}
 
-        {data.link && (
+        {safeHref(data.link) && (
           <a
-            href={data.link}
+            href={safeHref(data.link)!}
             target="_blank"
             rel="noopener noreferrer"
             style={{

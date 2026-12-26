@@ -8,6 +8,7 @@
  * Visual reference: PDF page 22.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useParams } from "react-router-dom";
 
 // ---------------------------------------------------------------------------
 // Checklist data — extracted from approved packing.json fragment texts
@@ -72,19 +73,31 @@ const CATEGORIES: CheckCategory[] = [
   },
 ];
 
-const STORAGE_KEY = "festpilot-packing-checked";
+const STORAGE_PREFIX = "fp.checklist.packing.";
 
-function loadChecked(): Set<string> {
+function storageKey(editionSlug: string): string {
+  return `${STORAGE_PREFIX}${editionSlug}`;
+}
+
+function loadChecked(editionSlug: string): Set<string> {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return new Set(JSON.parse(raw));
+    // Try edition-scoped key first, then migrate from global key
+    const scoped = localStorage.getItem(storageKey(editionSlug));
+    if (scoped) return new Set(JSON.parse(scoped));
+    const global = localStorage.getItem("festpilot-packing-checked");
+    if (global) {
+      const set = new Set<string>(JSON.parse(global));
+      saveChecked(editionSlug, set);
+      localStorage.removeItem("festpilot-packing-checked");
+      return set;
+    }
   } catch { /* ignore */ }
   return new Set();
 }
 
-function saveChecked(checked: Set<string>): void {
+function saveChecked(editionSlug: string, checked: Set<string>): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...checked]));
+    localStorage.setItem(storageKey(editionSlug), JSON.stringify([...checked]));
   } catch { /* ignore */ }
 }
 
@@ -97,11 +110,13 @@ interface Props {
 }
 
 export function PackingChecklist({ lang }: Props): JSX.Element {
-  const [checked, setChecked] = useState<Set<string>>(loadChecked);
+  const { slug } = useParams<{ slug: string }>();
+  const editionSlug = slug ?? "unknown";
+  const [checked, setChecked] = useState<Set<string>>(() => loadChecked(editionSlug));
 
   useEffect(() => {
-    saveChecked(checked);
-  }, [checked]);
+    saveChecked(editionSlug, checked);
+  }, [checked, editionSlug]);
 
   const totalItems = useMemo(() => CATEGORIES.reduce((sum, c) => sum + c.items.length, 0), []);
   const checkedCount = checked.size;

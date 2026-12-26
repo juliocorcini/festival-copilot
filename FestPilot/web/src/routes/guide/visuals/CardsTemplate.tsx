@@ -6,6 +6,7 @@
  * AccommodationCards, BudgetCards, AccessibilityCards, FoodCards, etc.
  */
 import type { CardsPayload, BilingualText } from "../../../domain/guideTemplates";
+import { safeHref } from "../../../domain/safeHref";
 
 interface Props { data: CardsPayload; lang: "en" | "pt" }
 
@@ -104,10 +105,10 @@ function CardItem({ card, lang, isGrid }: CardItemProps): JSX.Element {
     </div>
   );
 
-  if (card.link) {
+  if (safeHref(card.link)) {
     return (
       <a
-        href={card.link}
+        href={safeHref(card.link)!}
         target="_blank"
         rel="noopener noreferrer"
         style={{ textDecoration: "none", color: "inherit" }}
