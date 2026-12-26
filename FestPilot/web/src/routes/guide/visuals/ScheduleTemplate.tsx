@@ -1,9 +1,7 @@
 /**
- * Schedule template renderer — data-driven timeline / schedule display.
- * Candidate file: web/src/routes/guide/visuals/ScheduleTemplate.tsx
- *
- * Covers patterns from: EntryTimes, FestivalSchedule, TravelSchedule.
- * Vertical timeline with date markers and optional highlights.
+ * ScheduleTemplate — a11y patched candidate.
+ * Changes: semantic <ol>/<li>, <time> elements, aria-label on highlighted entries.
+ * Candidate: replace web/src/routes/guide/visuals/ScheduleTemplate.tsx
  */
 import type { SchedulePayload, BilingualText } from "../../../domain/guideTemplates";
 
@@ -14,14 +12,17 @@ function t(bi: BilingualText, lang: "en" | "pt"): string { return lang === "pt" 
 export function ScheduleTemplate({ data, lang }: Props): JSX.Element {
   return (
     <div className="guide-visual schedule-template">
-      <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
+      <ol style={{ display: "flex", flexDirection: "column", gap: 0, listStyle: "none", padding: 0, margin: 0 }} aria-label={lang === "pt" ? "Cronograma" : "Schedule"}>
         {data.entries.map((entry, i) => {
           const isHighlight = entry.highlight === true;
           const isLast = i === data.entries.length - 1;
           return (
-            <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-              {/* Timeline column */}
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0, width: 32 }}>
+            <li
+              key={i}
+              aria-label={`${t(entry.label, lang)}${entry.time ? ` — ${entry.time}` : ""}${isHighlight ? ` (${lang === "pt" ? "destaque" : "highlighted"})` : ""}`}
+              style={{ display: "flex", alignItems: "flex-start", gap: 12 }}
+            >
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0, width: 32 }} aria-hidden="true">
                 <div
                   style={{
                     width: 12,
@@ -38,7 +39,6 @@ export function ScheduleTemplate({ data, lang }: Props): JSX.Element {
                 )}
               </div>
 
-              {/* Content */}
               <div
                 className={isHighlight ? "glass" : undefined}
                 style={{
@@ -51,11 +51,11 @@ export function ScheduleTemplate({ data, lang }: Props): JSX.Element {
                 }}
               >
                 <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-                  <span style={{ fontSize: 14, fontWeight: 700, color: isHighlight ? "#e74c3c" : "var(--ink)" }}>
+                  <span style={{ fontSize: 14, fontWeight: 700, color: isHighlight ? "#e74c3c" : "var(--ink)" }} lang={lang}>
                     {t(entry.label, lang)}
                   </span>
                   {entry.date && (
-                    <span
+                    <time
                       style={{
                         fontSize: 11,
                         fontWeight: 600,
@@ -65,31 +65,31 @@ export function ScheduleTemplate({ data, lang }: Props): JSX.Element {
                       }}
                     >
                       {entry.date}
-                    </span>
+                    </time>
                   )}
                 </div>
                 {(entry.time || entry.endTime) && (
                   <div style={{ fontSize: 20, fontWeight: 800, fontFamily: "'Oswald', sans-serif", color: isHighlight ? "#e74c3c" : "var(--accent)", margin: "2px 0" }}>
-                    {entry.time}
-                    {entry.endTime && <span style={{ fontSize: 14, color: "var(--muted)", fontWeight: 400 }}> → {entry.endTime}</span>}
+                    <time>{entry.time}</time>
+                    {entry.endTime && <span style={{ fontSize: 14, color: "var(--muted)", fontWeight: 400 }}> → <time>{entry.endTime}</time></span>}
                   </div>
                 )}
                 {entry.description && (
-                  <p style={{ fontSize: 12, color: "var(--muted)", margin: "4px 0 0", lineHeight: 1.4 }}>
+                  <p style={{ fontSize: 12, color: "var(--muted)", margin: "4px 0 0", lineHeight: 1.4 }} lang={lang}>
                     {t(entry.description, lang)}
                   </p>
                 )}
               </div>
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ol>
       {data.footnote && (
-        <div className="glass" style={{ padding: "10px 14px", borderRadius: 10, marginTop: 10, borderLeft: "3px solid var(--accent)" }}>
-          <p style={{ fontSize: 12, color: "var(--muted)", margin: 0, lineHeight: 1.4, fontStyle: "italic" }}>
+        <aside className="glass" style={{ padding: "10px 14px", borderRadius: 10, marginTop: 10, borderLeft: "3px solid var(--accent)" }}>
+          <p style={{ fontSize: 12, color: "var(--muted)", margin: 0, lineHeight: 1.4, fontStyle: "italic" }} lang={lang}>
             {t(data.footnote, lang)}
           </p>
-        </div>
+        </aside>
       )}
     </div>
   );

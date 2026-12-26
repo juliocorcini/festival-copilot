@@ -404,6 +404,9 @@ export function MapView({ festivalId }: Props): JSX.Element {
                   aria-label={p.name ? `${label}: ${p.name}` : label}
                   {...poiTap(p)}
                 >
+                  {/* Invisible hit circle for touch accessibility (UX-02).
+                      r scales inversely with pinScale to maintain ≥44px viewport diameter. */}
+                  <circle r={Math.max(22, 22 / pinScale)} fill="transparent" stroke="none" />
                   <ellipse className="poi-pin-shadow" cx="0" cy="2.6" rx="4.4" ry="1.6" />
                   <circle className="poi-pin-disc" r="5.2" style={{ fill: meta.color }} />
                   <text className="poi-pin-glyph" y="2.1" textAnchor="middle">{meta.glyph}</text>
@@ -427,8 +430,9 @@ export function MapView({ festivalId }: Props): JSX.Element {
                   aria-label={live ? tr("map.stageLive", { stage: s.name, name: live.label }) : s.name}
                   {...stageTap(s)}
                 >
-                  {/* Invisible 44px hit circle for touch accessibility (UX-02). */}
-                  <circle r="22" fill="transparent" stroke="none" />
+                  {/* Invisible hit circle for touch accessibility (UX-02).
+                      r scales inversely with pinScale to maintain ≥44px viewport diameter. */}
+                  <circle r={Math.max(22, 22 / pinScale)} fill="transparent" stroke="none" />
                   {/* Amber-Glass label pill (DEC-076). Flips left when near right canvas edge (UX-02). */}
                   <rect
                     className="stage-label-bg"

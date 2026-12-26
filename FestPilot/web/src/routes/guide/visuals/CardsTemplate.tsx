@@ -1,9 +1,7 @@
 /**
- * Cards template renderer — data-driven info/emergency/venue cards.
- * Candidate file: web/src/routes/guide/visuals/CardsTemplate.tsx
- *
- * Covers patterns from: EmergencyCards, NightlifeCards, TransportCards,
- * AccommodationCards, BudgetCards, AccessibilityCards, FoodCards, etc.
+ * CardsTemplate — a11y patched candidate.
+ * Changes: role="list"/listitem, aria-label on linked cards, lang on text.
+ * Candidate: replace web/src/routes/guide/visuals/CardsTemplate.tsx
  */
 import type { CardsPayload, BilingualText } from "../../../domain/guideTemplates";
 import { safeHref } from "../../../domain/safeHref";
@@ -18,6 +16,8 @@ export function CardsTemplate({ data, lang }: Props): JSX.Element {
   return (
     <div className="guide-visual cards-template">
       <div
+        role="list"
+        aria-label={lang === "pt" ? "Lista de cartões" : "Card list"}
         style={{
           display: isGrid ? "grid" : "flex",
           gridTemplateColumns: isGrid ? "repeat(auto-fit, minmax(140px, 1fr))" : undefined,
@@ -30,7 +30,7 @@ export function CardsTemplate({ data, lang }: Props): JSX.Element {
         ))}
       </div>
       {data.footnote && (
-        <div
+        <aside
           className="glass"
           style={{
             padding: "10px 14px",
@@ -39,10 +39,10 @@ export function CardsTemplate({ data, lang }: Props): JSX.Element {
             borderLeft: "3px solid var(--accent)",
           }}
         >
-          <p style={{ fontSize: 12, color: "var(--muted)", margin: 0, lineHeight: 1.4, fontStyle: "italic" }}>
+          <p style={{ fontSize: 12, color: "var(--muted)", margin: 0, lineHeight: 1.4, fontStyle: "italic" }} lang={lang}>
             {t(data.footnote, lang)}
           </p>
-        </div>
+        </aside>
       )}
     </div>
   );
@@ -55,9 +55,11 @@ interface CardItemProps {
 }
 
 function CardItem({ card, lang, isGrid }: CardItemProps): JSX.Element {
+  const heading = t(card.heading, lang);
   const content = (
     <div
       className="glass"
+      role="listitem"
       style={{
         borderRadius: 12,
         padding: isGrid ? 14 : "12px 14px",
@@ -71,6 +73,7 @@ function CardItem({ card, lang, isGrid }: CardItemProps): JSX.Element {
     >
       <span
         className="ms"
+        aria-hidden="true"
         style={{
           fontSize: isGrid ? 28 : 24,
           color: card.color ?? "var(--accent)",
@@ -82,8 +85,8 @@ function CardItem({ card, lang, isGrid }: CardItemProps): JSX.Element {
         {card.icon}
       </span>
       <div style={{ flex: isGrid ? undefined : 1 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: "var(--ink)" }}>
-          {t(card.heading, lang)}
+        <div style={{ fontSize: 14, fontWeight: 700, color: "var(--ink)" }} lang={lang}>
+          {heading}
         </div>
         {card.metric && (
           <div
@@ -98,7 +101,7 @@ function CardItem({ card, lang, isGrid }: CardItemProps): JSX.Element {
             {card.metric}
           </div>
         )}
-        <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.4 }}>
+        <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.4 }} lang={lang}>
           {t(card.text, lang)}
         </div>
       </div>
@@ -111,6 +114,7 @@ function CardItem({ card, lang, isGrid }: CardItemProps): JSX.Element {
         href={safeHref(card.link)!}
         target="_blank"
         rel="noopener noreferrer"
+        aria-label={`${heading} — ${lang === "pt" ? "abre em nova aba" : "opens in new tab"}`}
         style={{ textDecoration: "none", color: "inherit" }}
       >
         {content}

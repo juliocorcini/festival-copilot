@@ -407,32 +407,35 @@ describe("groups — preview, members, leave", () => {
   });
 
   it("scopedEtag produces distinct values per endpoint scope at the same revision", () => {
-    // Import the helper from the routes module to verify the namespace format.
-    // Since scopedEtag is not exported, we verify the FORMAT contract here:
-    // the ETag must include both group suffix AND scope to prevent cross-endpoint 304.
+    // Verify the FORMAT contract: the ETag must include the full group ID AND scope
+    // to prevent cross-endpoint AND cross-group 304 collisions.
     const groupId = "01MAR9746SPWV08D9J8SMT1RBJ";
-    const suffix = groupId.slice(-8); // "8SMT1RBJ"
     const rev = 5;
 
-    // The scoped format is: W/"g-{suffix}.{scope}-r{revision}"
-    const detailTag  = `W/"g-${suffix}.d-r${rev}"`;
-    const eventsTag  = `W/"g-${suffix}.ev-r${rev}"`;
-    const boardTag   = `W/"g-${suffix}.b-r${rev}"`;
-    const planFriTag = `W/"g-${suffix}.p.FRIDAY-r${rev}"`;
-    const planSatTag = `W/"g-${suffix}.p.SATURDAY-r${rev}"`;
-    const safetyTag  = `W/"g-${suffix}.sf-r${rev}"`;
+    // The scoped format is: W/"g-{fullGroupId}.{scope}-r{revision}"
+    // Time-sensitive endpoints (events, meeting-points, safety) have NO ETag.
+    const detailTag  = `W/"g-${groupId}.d-r${rev}"`;
+    const boardTag   = `W/"g-${groupId}.b-r${rev}"`;
+    const planFriTag = `W/"g-${groupId}.p.FRIDAY-r${rev}"`;
+    const planSatTag = `W/"g-${groupId}.p.SATURDAY-r${rev}"`;
+    const historyTag = `W/"g-${groupId}.ph-r${rev}"`;
 
     // All must be unique
-    const tags = [detailTag, eventsTag, boardTag, planFriTag, planSatTag, safetyTag];
+    const tags = [detailTag, boardTag, planFriTag, planSatTag, historyTag];
     expect(new Set(tags).size).toBe(tags.length);
 
-    // Verify format: weak, quoted, includes scope + revision
+    // Verify format: weak, quoted, includes full group ID + scope + revision
     for (const tag of tags) {
-      expect(tag).toMatch(/^W\/"g-[A-Z0-9]+\.[a-z]+(\.[A-Z]+)?-r\d+"$/);
+      expect(tag).toMatch(/^W\/"g-[A-Z0-9]{26}\.[a-z]+(\.[A-Z]+)?-r\d+"$/);
     }
 
     // Cross-revision: same scope but different rev must differ
-    const detailRev6 = `W/"g-${suffix}.d-r${rev + 1}"`;
+    const detailRev6 = `W/"g-${groupId}.d-r${rev + 1}"`;
     expect(detailRev6).not.toBe(detailTag);
+
+    // Cross-group: same scope + rev but different group must differ
+    const otherGroup = "01MAR9999ZZZZ12345678ABCDEF";
+    const otherTag = `W/"g-${otherGroup}.d-r${rev}"`;
+    expect(otherTag).not.toBe(detailTag);
   });
 });

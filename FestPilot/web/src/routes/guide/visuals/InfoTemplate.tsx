@@ -1,9 +1,13 @@
 /**
  * Info template renderer — info blocks with icon + heading + text.
- * Candidate file: web/src/routes/guide/visuals/InfoTemplate.tsx
+ * A11y-patched candidate (NOT production).
  *
- * Covers patterns from: AtmGuide, VisaCheck, PaymentMethods.
- * Flexible info blocks with optional color accent per block.
+ * Changes vs original:
+ * 1. Semantic <ul> for block list
+ * 2. <li> with role="listitem" for each block
+ * 3. aria-hidden="true" on decorative icons
+ * 4. <h3> for block headings (semantic hierarchy)
+ * 5. lang attribute on bilingual text
  */
 import type { InfoPayload, BilingualText } from "../../../domain/guideTemplates";
 
@@ -14,10 +18,15 @@ function t(bi: BilingualText, lang: "en" | "pt"): string { return lang === "pt" 
 export function InfoTemplate({ data, lang }: Props): JSX.Element {
   return (
     <div className="guide-visual info-template">
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <ul
+        role="list"
+        aria-label={lang === "pt" ? "Informações" : "Information"}
+        style={{ display: "flex", flexDirection: "column", gap: 8, listStyle: "none", margin: 0, padding: 0 }}
+      >
         {data.blocks.map((block, i) => (
-          <div
+          <li
             key={i}
+            role="listitem"
             className="glass"
             style={{
               borderRadius: 12,
@@ -26,17 +35,29 @@ export function InfoTemplate({ data, lang }: Props): JSX.Element {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-              <span className="ms" style={{ fontSize: 22, color: "var(--accent)" }}>{block.icon}</span>
-              <div style={{ fontSize: 14, fontWeight: 700, color: "var(--ink)" }}>
+              <span
+                className="ms"
+                style={{ fontSize: 22, color: "var(--accent)" }}
+                aria-hidden="true"
+              >
+                {block.icon}
+              </span>
+              <h3
+                style={{ fontSize: 14, fontWeight: 700, color: "var(--ink)", margin: 0 }}
+                lang={lang}
+              >
                 {t(block.heading, lang)}
-              </div>
+              </h3>
             </div>
-            <p style={{ fontSize: 13, color: "var(--ink)", margin: 0, lineHeight: 1.5, paddingLeft: 30 }}>
+            <p
+              style={{ fontSize: 13, color: "var(--ink)", margin: 0, lineHeight: 1.5, paddingLeft: 30 }}
+              lang={lang}
+            >
               {t(block.text, lang)}
             </p>
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

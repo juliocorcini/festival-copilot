@@ -110,17 +110,20 @@ function readStringArray(v: unknown, max: number): string[] {
 
 /** Build a scoped weak ETag that is unique per group + endpoint + sub-resource.
  *
- * Format: `W/"g-<id8>.<scope>-r<revision>"`
+ * Format: `W/"g-<fullGroupId>.<scope>-r<revision>"`
  * Examples:
- *   detail  → W/"g-M8FX8TKQ.d-r3"
- *   plan    → W/"g-M8FX8TKQ.p.FRIDAY-r3"
- *   events  → W/"g-M8FX8TKQ.ev-r3"
- *   mp/:id  → W/"g-M8FX8TKQ.mp.ABC-r3"
+ *   detail  → W/"g-01MAR9746SPWV08D9J8SMT1RBJ.d-r3"
+ *   plan    → W/"g-01MAR9746SPWV08D9J8SMT1RBJ.p.FRIDAY-r3"
+ *   events  → W/"g-01MAR9746SPWV08D9J8SMT1RBJ.ev-r3"
+ *
+ * Uses the FULL group ID (26-char ULID) to eliminate collision risk between
+ * groups. No secrets are exposed — the group ID is already visible in every
+ * API response and URL path the authenticated member sees.
  *
  * This prevents cross-endpoint collisions: a 304 for /events will NEVER match
  * an If-None-Match from /board, even at the same revision. */
 function scopedEtag(groupId: string, scope: string, revision: number): string {
-  return `W/"g-${groupId.slice(-8)}.${scope}-r${revision}"`;
+  return `W/"g-${groupId}.${scope}-r${revision}"`;
 }
 
 /** Check if a revision-based ETag matches the client's If-None-Match.
@@ -206,12 +209,16 @@ groups.post("/", async (c) => {
 });
 
 // Resolve an invite link/QR to its group (the pre-join card #23.6). No membership needed.
+// private, no-store: invite token is a capability — never cache.
 groups.get("/invite/:token", async (c) => {
   const user = await caller(c);
   if (!user) return c.json({ error: "unauthorized" }, 401);
   const preview = await invitePreview(c.env.DB, c.req.param("token"), user.id);
   if (!preview) return c.json({ error: "invite not found" }, 404);
-  return c.json({ invite: preview });
+  return new Response(JSON.stringify({ invite: preview }), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store" },
+  });
 });
 
 // Join by invite token (link + QR). Token is the capability, so no group id needed in the path.
@@ -478,11 +485,13 @@ groups.post("/:id/ping/:pingId/dismiss", async (c) => {
 groups.get("/:id/meeting-points", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
-  const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev, "mp");
-  if (cached) return cached;
+  // No ETag: result depends on current time (expired/active filtering).
+  // Same revision at different times yields different data.
   const points = await listMeetingPoints(c.env.DB, m.group.festivalId, m.group.id, m.user.id, new Date().toISOString());
-  return jsonWithEtag(c, { meetingPoints: points }, m.group.id, rev, "mp");
+  return new Response(JSON.stringify({ meetingPoints: points }), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store" },
+  });
 });
 
 // Drop a meeting point (B4.2). Body: { lat, lng, accuracyMeters?, title?, note?, meetAtUtc?, expiryMinutes? }.
@@ -527,27 +536,26 @@ groups.post("/:id/meeting-points", async (c) => {
 groups.get("/:id/safety", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
-  // Safety points are time-sensitive (like presence) but revision-gated mutations
-  // still benefit from 304 when no one created/ended a safety point between requests.
-  const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev, "sf");
-  if (cached) return cached;
+  // No ETag: safety points are time-sensitive (expiry, lifecycle transitions).
+  // Same revision at different times yields different data.
   const points = await listActiveSafetyPoints(c.env.DB, m.group.festivalId, m.group.id, m.user.id, new Date().toISOString());
-  return jsonWithEtag(c, { safetyPoints: points }, m.group.id, rev, "sf");
+  return new Response(JSON.stringify({ safetyPoints: points }), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store" },
+  });
 });
 
 // One meeting point with the full convergence roster + live ETAs + lifecycle (Gate 6.2, #26.3).
 groups.get("/:id/meeting-points/:mpId", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
-  const mpId = c.req.param("mpId");
-  const mpScope = `mp.${mpId.slice(-8)}`;
-  const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev, mpScope);
-  if (cached) return cached;
-  const point = await getMeetingPoint(c.env.DB, m.group.festivalId, m.group.id, mpId, m.user.id, new Date().toISOString());
+  // No ETag: meeting point has time-sensitive lifecycle (convergence, expiry, ETAs).
+  const point = await getMeetingPoint(c.env.DB, m.group.festivalId, m.group.id, c.req.param("mpId"), m.user.id, new Date().toISOString());
   if (!point) return c.json({ error: "not found" }, 404);
-  return jsonWithEtag(c, { meetingPoint: point }, m.group.id, rev, mpScope);
+  return new Response(JSON.stringify({ meetingPoint: point }), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store" },
+  });
 });
 
 // Set my own status on a point: going / arrived / not_going (the going/here/can't loop, #26.3).
@@ -590,9 +598,7 @@ groups.post("/:id/meeting-points/:mpId/end", async (c) => {
 groups.get("/:id/events", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
-  const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev, "ev");
-  if (cached) return cached;
+  // No ETag: events are time-sensitive (ended/live filtering depends on current time).
   const events = await listGroupEvents(
     c.env.DB,
     m.group.festivalId,
@@ -601,7 +607,10 @@ groups.get("/:id/events", async (c) => {
     m.group.role === "owner",
     new Date().toISOString()
   );
-  return jsonWithEtag(c, { events }, m.group.id, rev, "ev");
+  return new Response(JSON.stringify({ events }), {
+    status: 200,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store" },
+  });
 });
 
 // Create an event (any member, Q6). Body: { title, startsAtUtc, endsAtUtc?, stageId?, note? }.

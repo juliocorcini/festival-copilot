@@ -19,7 +19,6 @@ import {
   clearAllOfflineData,
   rollbackManifest,
   updateManifestShellFlag,
-  updateManifestMapFlag,
   markManifestFailed,
 } from "./offlineStore";
 import type { OfflineManifest, SnapshotPayload } from "./types";
@@ -388,12 +387,13 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
         throw new Error("empty_manifest");
       }
 
-      // 6. Update shell + map flags if SW prime succeeded, then activate.
-      // Map static assets (images, transform) are part of the SW SHELL list,
-      // so they're cached whenever shell priming succeeds.
+      // 6. Update shell flag in IDB if SW prime succeeded, then activate.
+      // Map flag stays false: SW SHELL caches De Schorre (Belgium) map assets,
+      // but that doesn't mean the ACTIVE EDITION's map is available. BR edition
+      // has no offline map snapshot. Only set map=true when the edition's own
+      // map data (transform, POIs, stage positions) is in the IDB snapshot.
       if (swResult === "ok") {
         await updateManifestShellFlag(manifest.id, true);
-        await updateManifestMapFlag(manifest.id, true);
       }
       const activated = await activateManifest(manifest.id);
 

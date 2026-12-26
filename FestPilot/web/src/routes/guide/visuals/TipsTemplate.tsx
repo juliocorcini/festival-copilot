@@ -1,9 +1,7 @@
 /**
- * Tips template renderer — data-driven priority-tagged tips.
- * Candidate file: web/src/routes/guide/visuals/TipsTemplate.tsx
- *
- * Covers patterns from: SafetyTips, HealthTips.
- * Tips are colored by priority level (high=red, medium=accent, low=green).
+ * TipsTemplate — a11y patched candidate.
+ * Changes: role="list"/listitem, aria-label with priority, lang on text.
+ * Candidate: replace web/src/routes/guide/visuals/TipsTemplate.tsx
  */
 import type { TipsPayload, BilingualText } from "../../../domain/guideTemplates";
 
@@ -26,13 +24,16 @@ const LEVEL_LABELS: Record<string, { en: string; pt: string }> = {
 export function TipsTemplate({ data, lang }: Props): JSX.Element {
   return (
     <div className="guide-visual tips-template">
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <ul role="list" aria-label={lang === "pt" ? "Lista de dicas" : "Tips list"} style={{ display: "flex", flexDirection: "column", gap: 10, listStyle: "none", padding: 0, margin: 0 }}>
         {data.tips.map((tip, i) => {
           const color = LEVEL_COLORS[tip.level] ?? "var(--accent)";
           const levelLabel = LEVEL_LABELS[tip.level];
+          const levelText = levelLabel ? t(levelLabel, lang) : "";
           return (
-            <div
+            <li
               key={i}
+              role="listitem"
+              aria-label={`${levelText}: ${t(tip.heading, lang)}`}
               className="glass"
               style={{
                 borderRadius: 12,
@@ -41,14 +42,15 @@ export function TipsTemplate({ data, lang }: Props): JSX.Element {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                <span className="ms" style={{ fontSize: 20, color }}>{tip.icon}</span>
+                <span className="ms" aria-hidden="true" style={{ fontSize: 20, color }}>{tip.icon}</span>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: "var(--ink)" }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: "var(--ink)" }} lang={lang}>
                     {t(tip.heading, lang)}
                   </div>
                 </div>
                 {levelLabel && (
                   <span
+                    aria-label={levelText}
                     style={{
                       fontSize: 10,
                       fontWeight: 600,
@@ -65,13 +67,13 @@ export function TipsTemplate({ data, lang }: Props): JSX.Element {
                   </span>
                 )}
               </div>
-              <p style={{ fontSize: 13, color: "var(--ink)", margin: 0, lineHeight: 1.5, paddingLeft: 28 }}>
+              <p style={{ fontSize: 13, color: "var(--ink)", margin: 0, lineHeight: 1.5, paddingLeft: 28 }} lang={lang}>
                 {t(tip.text, lang)}
               </p>
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </div>
   );
 }
