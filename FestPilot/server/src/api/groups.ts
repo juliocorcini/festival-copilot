@@ -108,25 +108,25 @@ export async function createGroup(
   nowIso: string
 ): Promise<GroupDto> {
   const id = ulid();
-  await db
-    .prepare(
-      `INSERT INTO app_group (id, festival_id, name, emoji, created_by_user_id, created_at_utc)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    )
-    .bind(id, input.festivalId, input.name, input.emoji, ownerId, nowIso)
-    .run();
-  await db
-    .prepare(
-      `INSERT INTO group_member (group_id, user_id, role, joined_at_utc) VALUES (?, ?, 'owner', ?)`
-    )
-    .bind(id, ownerId, nowIso)
-    .run();
-  await db
-    .prepare(
-      `INSERT INTO group_invite (id, group_id, token, created_by_user_id) VALUES (?, ?, ?, ?)`
-    )
-    .bind(ulid(), id, inviteToken(), ownerId)
-    .run();
+  // Batch all 3 INSERTs atomically — prevents partial state (group without owner/invite).
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO app_group (id, festival_id, name, emoji, created_by_user_id, created_at_utc)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .bind(id, input.festivalId, input.name, input.emoji, ownerId, nowIso),
+    db
+      .prepare(
+        `INSERT INTO group_member (group_id, user_id, role, joined_at_utc) VALUES (?, ?, 'owner', ?)`
+      )
+      .bind(id, ownerId, nowIso),
+    db
+      .prepare(
+        `INSERT INTO group_invite (id, group_id, token, created_by_user_id) VALUES (?, ?, ?, ?)`
+      )
+      .bind(ulid(), id, inviteToken(), ownerId),
+  ]);
   return (await getGroupForUser(db, id, ownerId))!;
 }
 
