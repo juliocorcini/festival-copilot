@@ -1,42 +1,52 @@
-# D1 Row Instrumentation — Measured ETag Savings
+# D1 Row Instrumentation — ETag Savings Report
 
-**SHA:** `e949b2a`
-**Date:** 2026-12-26 04:24 UTC
+**SHA:** `458bdda` (scoped ETags)
+**Date:** 2026-12-26 04:24-04:35 UTC
 **Method:** curl against local Miniflare D1 (Docker festpilot-api)
 **Token:** Synthetic anonymous (`anon.<ULID>`)
 
-## Measured Response Times (local, 10 reps each)
+## ⚠️ HONEST LIMITATION: D1 rows_read NOT measured
+
+Miniflare local D1 does NOT expose per-request `rows_read` counters like
+production Cloudflare Workers. What was measured is **local response latency**
+(curl time_total). Real D1 rows can only be measured in production via:
+- Cloudflare Workers analytics dashboard (rows_read per request)
+- `ctx.waitUntil()` logging of `cf.d1_rows_read` in production workers
+
+The row estimates below are **static analysis** of the code path, NOT measurements.
+
+## Local Latency (not D1 rows — measured, 10 reps each)
 
 ### Group Detail (`GET /api/groups/:id`)
 
-| Response | Avg (ms) | D1 Rows (estimated) |
-|----------|----------|---------------------|
+| Response | Avg latency (ms) | D1 Rows (code analysis, NOT measured) |
+|----------|------------------|---------------------------------------|
 | **200** | 8.6 | ~5 (auth:1 + membership:1 + revision:1 + listMembers:N) |
 | **304** | 6.1 | 3 (auth:1 + membership:1 + revision:1) |
-| **Saving** | **29%** | **~2 rows saved** per 304 hit |
+| **Saving** | **29% latency** | **~2 rows saved** (code-path difference) |
 
 ### Other Endpoints (3 reps each)
 
-| Endpoint | 200 (ms) | 304 (ms) | Saving % |
-|----------|----------|----------|----------|
-| `/events` | 7.7 | 6.0 | **22%** |
-| `/meeting-points` | 7.9 | 6.5 | **18%** |
-| `/safety` | 7.8 | 5.6 | **28%** |
-| `/board` | 7.6 | 6.4 | **16%** |
-| `/presence` | 7.1 | — | No ETag (volatile) |
+| Endpoint | 200 latency | 304 latency | Saving % |
+|----------|-------------|-------------|----------|
+| `/events` | 7.7ms | 6.0ms | **22%** |
+| `/meeting-points` | 7.9ms | 6.5ms | **18%** |
+| `/safety` | 7.8ms | 5.6ms | **28%** |
+| `/board` | 7.6ms | 6.4ms | **16%** |
+| `/presence` | 7.1ms | — | No ETag (volatile) |
 
-### Production Estimate
+### Row Estimates (code analysis — NOT measured)
 
-In production, each D1 query adds ~2ms network latency. Expected savings:
+| Endpoint | 200 rows (est) | 304 rows (est) | Rows saved (est) |
+|----------|----------------|-----------------|-------------------|
+| `/:id` | 5+ | 3 | 2+ |
+| `/events` | 4+ | 3 | 1+ |
+| `/meeting-points` | 4+ | 3 | 1+ |
+| `/safety` | 4+ | 3 | 1+ |
+| `/board` | 4+ | 3 | 1+ |
+| `/plan?day=` | 5-20 | 3 | 2-17 |
 
-| Endpoint | 200 D1 rows | 304 D1 rows | Rows saved | Time saved (est) |
-|----------|-------------|-------------|------------|-----------------|
-| `/:id` | 5+ | 3 | 2+ | ~4ms+ |
-| `/events` | 4+ | 3 | 1+ | ~2ms+ |
-| `/meeting-points` | 4+ | 3 | 1+ | ~2ms+ |
-| `/safety` | 4+ | 3 | 1+ | ~2ms+ |
-| `/board` | 4+ | 3 | 1+ | ~2ms+ |
-| `/plan?day=` | 5-20 | 3 | 2-17 | ~4-34ms |
+**To get real measurements:** deploy to staging/prod and read `cf.d1_rows_read`.
 
 ## Mutation + Invalidation Verified
 
