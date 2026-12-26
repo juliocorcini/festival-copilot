@@ -278,19 +278,19 @@ admin.get("/guides/:editionSlug", async (c) => {
   const edition = await getGuideEdition(c.env.DB, editionSlug);
 
   // ETag allows 304 on admin refresh (1 query instead of 5).
+  // Admin shows ALL articles (includeAll), so expiry bucketing is not needed —
+  // only revision matters. Draft edits bump revision.
   if (edition) {
     const etag = `"admin-guide-${editionSlug}-r${edition.revision}"`;
     if (c.req.header("if-none-match") === etag) {
       return new Response(null, { status: 304 });
     }
     const catalog = await buildPublicCatalog(c.env.DB, editionSlug, { includeAll: true, edition });
-    // no-store prevents intermediary caching — correct for admin (draft content).
     c.header("Cache-Control", "no-store, no-cache, must-revalidate");
     c.header("ETag", etag);
     return c.json(catalog ?? { categories: [], articles: [], sources: {} });
   }
 
-  // Edition not found — return empty catalog.
   c.header("Cache-Control", "no-store, no-cache, must-revalidate");
   return c.json({ categories: [], articles: [], sources: {} });
 });

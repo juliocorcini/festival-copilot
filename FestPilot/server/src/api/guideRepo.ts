@@ -224,6 +224,62 @@ export async function getGuideEdition(db: D1Database, slug: string): Promise<Gui
   return { slug: row.slug, origin: row.origin, revision: row.revision, sourceHash: row.source_hash, createdAtUtc: row.created_at_utc, updatedAtUtc: row.updated_at_utc };
 }
 
+/**
+ * Returns the nearest future valid_until from approved articles in this edition.
+ * Used to make the ETag time-aware: when an article expires, the ETag changes
+ * even though the edition revision hasn't bumped. Returns null if no articles have
+ * a valid_until in the future.
+ */
+export async function getNextArticleExpiry(
+  db: D1Database,
+  editionSlug: string,
+  nowIso: string,
+): Promise<string | null> {
+  const row = await db
+    .prepare(
+      `SELECT MIN(valid_until) AS next_expiry FROM guide_article
+       WHERE edition_slug = ? AND summary_status IN ('approved')
+         AND valid_until IS NOT NULL AND valid_until > ?`
+    )
+    .bind(editionSlug, nowIso)
+    .first<{ next_expiry: string | null }>();
+  return row?.next_expiry ?? null;
+}
+
+/**
+ * Build a time-aware ETag for guide endpoints. Includes:
+ * - Edition revision (changes on content edits)
+ * - Next article expiry truncated to 5-min bucket of current time
+ *
+ * When nextExpiry is non-null, the ETag includes a time-bucket derived from nowIso
+ * (truncated to 5-min intervals). When a bucket boundary is crossed and the article
+ * has expired, the ETag changes — preventing stale 304 responses.
+ *
+ * The bucket is of `now`, not of the expiry. This ensures that two requests within
+ * the same 5-min window get the same ETag (stable for caching), and that the ETag
+ * changes at most every 5 minutes (which is well within the max-age=60 window).
+ */
+export function buildGuideEtag(
+  prefix: string,
+  editionSlug: string,
+  revision: number,
+  nextExpiry: string | null,
+  nowIso: string,
+): string {
+  let tag = `"${prefix}-${editionSlug}-r${revision}`;
+
+  if (nextExpiry) {
+    // Bucket now to 5-min intervals so ETags are stable within a window.
+    // When the article actually expires, getNextArticleExpiry returns a different
+    // value (or null), which changes the ETag.
+    const BUCKET_MS = 5 * 60_000;
+    const nowBucket = Math.floor(new Date(nowIso).getTime() / BUCKET_MS);
+    tag += `-e${nowBucket}`;
+  }
+
+  return tag + '"';
+}
+
 export async function upsertGuideEdition(
   db: D1Database,
   edition: { slug: string; origin: string; sourceHash: string | null },

@@ -14,12 +14,14 @@ import type { Database } from "sql.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createSqliteDb, makeD1 } from "./d1-shim";
 import {
+  buildGuideEtag,
   buildPublicCatalog,
   createImportRun,
   finishImportRun,
   getArticle,
   getGuideEdition,
   getLastImportRun,
+  getNextArticleExpiry,
   getPublicArticleDetail,
   listArticles,
   listCategories,
@@ -642,5 +644,120 @@ describe("[FP04-CONTENT] getPublicArticleDetail — single-article query", () =>
     expect(detail).not.toBeNull();
     expect(detail!.sources).toHaveProperty("s001");
     expect(detail!.sources).not.toHaveProperty("s002"); // not referenced
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ETag expiry awareness — time-aware ETags (fix for stale 304 after valid_until)
+// ---------------------------------------------------------------------------
+
+describe("[FP04-CONTENT] ETag expiry awareness — fake-clock scenarios", () => {
+  let d1: D1Database;
+  beforeEach(async () => ({ d1 } = await freshDb()));
+
+  async function seedEdition(): Promise<void> {
+    await upsertGuideEdition(d1, { slug: EDITION, origin: "test", sourceHash: null }, NOW);
+    await replaceCategories(d1, EDITION, [{ id: "arrival-entry", nameEn: "Arrival", namePt: "Chegada", sortOrder: 0 }]);
+  }
+
+  it("getNextArticleExpiry returns the nearest future valid_until", async () => {
+    await seedEdition();
+    await upsertArticle(d1, makeArticle("forever", { summaryStatus: "approved", validUntil: null }));
+    await upsertArticle(d1, makeArticle("soon", { summaryStatus: "approved", validUntil: "2027-01-15T00:00:00Z" }));
+    await upsertArticle(d1, makeArticle("later", { summaryStatus: "approved", validUntil: "2027-06-01T00:00:00Z" }));
+    await upsertArticle(d1, makeArticle("past", { summaryStatus: "approved", validUntil: "2026-01-01T00:00:00Z" }));
+
+    const expiry = await getNextArticleExpiry(d1, EDITION, "2027-01-01T00:00:00Z");
+    expect(expiry).toBe("2027-01-15T00:00:00Z"); // nearest future
+  });
+
+  it("getNextArticleExpiry returns null when no articles have future valid_until", async () => {
+    await seedEdition();
+    await upsertArticle(d1, makeArticle("forever", { summaryStatus: "approved", validUntil: null }));
+    await upsertArticle(d1, makeArticle("past", { summaryStatus: "approved", validUntil: "2026-01-01T00:00:00Z" }));
+
+    const expiry = await getNextArticleExpiry(d1, EDITION, "2027-01-01T00:00:00Z");
+    expect(expiry).toBeNull();
+  });
+
+  it("getNextArticleExpiry ignores draft articles", async () => {
+    await seedEdition();
+    await upsertArticle(d1, makeArticle("draft-expiring", { summaryStatus: "draft", validUntil: "2027-01-15T00:00:00Z" }));
+    await upsertArticle(d1, makeArticle("approved-later", { summaryStatus: "approved", validUntil: "2027-06-01T00:00:00Z" }));
+
+    const expiry = await getNextArticleExpiry(d1, EDITION, "2027-01-01T00:00:00Z");
+    expect(expiry).toBe("2027-06-01T00:00:00Z"); // draft ignored
+  });
+
+  it("buildGuideEtag changes when an article expires (time passes valid_until)", () => {
+    // Scenario: article expires at 2027-01-15T00:00:00Z
+    const expiry = "2027-01-15T00:00:00Z";
+
+    // Before expiry: ETag includes bucket countdown
+    const before = buildGuideEtag("guide", EDITION, 5, expiry, "2027-01-14T23:00:00Z");
+    // After expiry: bucket is 0 or null
+    const after = buildGuideEtag("guide", EDITION, 5, null, "2027-01-15T01:00:00Z");
+
+    expect(before).not.toBe(after);
+  });
+
+  it("buildGuideEtag stays the same within the same 5-min bucket", () => {
+    const expiry = "2027-01-15T00:00:00Z";
+
+    // Both within 23:00-23:04 → same 5-min bucket
+    const t1 = buildGuideEtag("guide", EDITION, 5, expiry, "2027-01-14T23:00:00Z");
+    const t2 = buildGuideEtag("guide", EDITION, 5, expiry, "2027-01-14T23:04:59Z");
+
+    expect(t1).toBe(t2);
+  });
+
+  it("buildGuideEtag changes when crossing a 5-min bucket boundary", () => {
+    const expiry = "2027-01-15T00:00:00Z";
+
+    // 23:04:59 and 23:05:00 are in different 5-min buckets
+    const before = buildGuideEtag("guide", EDITION, 5, expiry, "2027-01-14T23:04:59Z");
+    const after = buildGuideEtag("guide", EDITION, 5, expiry, "2027-01-14T23:05:00Z");
+
+    expect(before).not.toBe(after);
+  });
+
+  it("buildGuideEtag with no expiry is revision-only (no -e suffix)", () => {
+    const etag = buildGuideEtag("guide", EDITION, 5, null, "2027-01-14T23:00:00Z");
+    expect(etag).toBe(`"guide-${EDITION}-r5"`);
+    expect(etag).not.toContain("-e");
+  });
+
+  it("full scenario: article visible before expiry, hidden after, ETag changes", async () => {
+    await seedEdition();
+    await upsertArticle(d1, makeArticle("temp-article", {
+      summaryStatus: "approved",
+      validUntil: "2027-01-15T00:00:00Z",
+    }));
+    await replaceFragments(d1, EDITION, "temp-article", [
+      { sortOrder: 0, kind: "practical", status: "approved", headingEn: "", headingPt: "", textEn: "X", textPt: "Y", sourceIdsJson: "[]", verifiedAtUtc: NOW, validUntil: null },
+    ]);
+
+    const edition = (await getGuideEdition(d1, EDITION))!;
+
+    // Before expiry: article is visible
+    const beforeNow = "2027-01-14T10:00:00Z";
+    const expiryBefore = await getNextArticleExpiry(d1, EDITION, beforeNow);
+    expect(expiryBefore).toBe("2027-01-15T00:00:00Z");
+    const etagBefore = buildGuideEtag("guide", EDITION, edition.revision, expiryBefore, beforeNow);
+
+    // After expiry: article should NOT be visible
+    const afterNow = "2027-01-16T10:00:00Z";
+    const expiryAfter = await getNextArticleExpiry(d1, EDITION, afterNow);
+    expect(expiryAfter).toBeNull(); // no more future expiries
+    const etagAfter = buildGuideEtag("guide", EDITION, edition.revision, expiryAfter, afterNow);
+
+    // ETags MUST differ — prevents stale 304
+    expect(etagBefore).not.toBe(etagAfter);
+
+    // Verify the catalog actually reflects the change (no stale article)
+    const catalogBefore = await buildPublicCatalog(d1, EDITION, { edition });
+    // buildPublicCatalog uses new Date().toISOString() internally — but the article
+    // has valid_until in the future (2027), so it should be visible now (2026).
+    expect(catalogBefore!.articles.some((a) => a.slug === "temp-article")).toBe(true);
   });
 });

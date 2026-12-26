@@ -7,7 +7,13 @@
 
 import { Hono } from "hono";
 import type { Env } from "../env";
-import { buildPublicCatalog, getGuideEdition, getPublicArticleDetail } from "./guideRepo";
+import {
+  buildGuideEtag,
+  buildPublicCatalog,
+  getGuideEdition,
+  getNextArticleExpiry,
+  getPublicArticleDetail,
+} from "./guideRepo";
 
 export const guides = new Hono<{ Bindings: Env }>();
 
@@ -19,19 +25,24 @@ export const guides = new Hono<{ Bindings: Env }>();
  * with summary_status = "approved" are included; fragments must also be approved.
  *
  * Returns 404 if the edition does not exist.
- * ETag-based conditional caching using the edition revision.
+ * ETag is time-aware: includes a bucketed expiry countdown so that when an
+ * article's valid_until passes, the ETag changes (even without a revision bump).
  */
 guides.get("/:editionSlug", async (c) => {
   const editionSlug = c.req.param("editionSlug");
-  const edition = await getGuideEdition(c.env.DB, editionSlug);
+  const nowIso = new Date().toISOString();
+
+  const [edition, nextExpiry] = await Promise.all([
+    getGuideEdition(c.env.DB, editionSlug),
+    getNextArticleExpiry(c.env.DB, editionSlug, nowIso),
+  ]);
   if (!edition) return c.json({ error: "guide edition not found" }, 404);
 
-  const etag = `"guide-${editionSlug}-r${edition.revision}"`;
+  const etag = buildGuideEtag("guide", editionSlug, edition.revision, nextExpiry, nowIso);
   if (c.req.header("if-none-match") === etag) {
     return new Response(null, { status: 304 });
   }
 
-  // Pass already-fetched edition to avoid duplicate getGuideEdition inside buildPublicCatalog.
   const catalog = await buildPublicCatalog(c.env.DB, editionSlug, { edition });
   if (!catalog) return c.json({ error: "guide edition not found" }, 404);
 
@@ -46,21 +57,24 @@ guides.get("/:editionSlug", async (c) => {
  *
  * Returns a single article detail. Used for deep links where the client may
  * not have fetched the full catalog yet. Applies the same public filter.
- * ETag-based conditional caching using the edition revision.
+ * ETag is time-aware (same bucketing as the full catalog).
  */
 guides.get("/:editionSlug/articles/:slug", async (c) => {
   const editionSlug = c.req.param("editionSlug");
   const slug = c.req.param("slug");
+  const nowIso = new Date().toISOString();
 
-  const edition = await getGuideEdition(c.env.DB, editionSlug);
+  const [edition, nextExpiry] = await Promise.all([
+    getGuideEdition(c.env.DB, editionSlug),
+    getNextArticleExpiry(c.env.DB, editionSlug, nowIso),
+  ]);
   if (!edition) return c.json({ error: "guide edition not found" }, 404);
 
-  const etag = `"guide-art-${editionSlug}-${slug}-r${edition.revision}"`;
+  const etag = buildGuideEtag("guide-art", editionSlug, edition.revision, nextExpiry, nowIso);
   if (c.req.header("if-none-match") === etag) {
     return new Response(null, { status: 304 });
   }
 
-  // Dedicated query: 2-3 D1 calls instead of rebuilding the full 4-5 query catalog.
   const detail = await getPublicArticleDetail(c.env.DB, editionSlug, slug);
   if (!detail) return c.json({ error: "article not found" }, 404);
 
