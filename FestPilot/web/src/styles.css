@@ -3177,57 +3177,58 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   margin-bottom: 4px;
 }
 
-/* Chapter cover */
-.journey-cover {
-  position: relative;
+/* Chapter cover — V2 editorial layout (image above, text below) */
+.journey-cover-v2 {
   width: 100%;
-  min-height: 260px;
-  display: flex;
-  align-items: flex-end;
   overflow: hidden;
 }
-.journey-cover-img {
-  position: absolute;
-  inset: 0;
+.journey-cover-v2-img-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+}
+.journey-cover-v2-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.3s ease;
 }
-.journey-cover-overlay {
+.journey-cover-v2-img.loaded { opacity: 1; }
+.journey-cover-v2-badge {
   position: absolute;
-  inset: 0;
-  background: linear-gradient(to top, rgba(15, 13, 9, 0.85) 0%, rgba(15, 13, 9, 0.2) 60%, transparent 100%);
-  z-index: 2;
-}
-.journey-cover-text {
-  position: relative;
-  z-index: 3;
-  padding: 20px 20px 24px;
-  width: 100%;
-}
-.journey-cover-chapter-num {
+  top: 12px;
+  left: 12px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 14px;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 16px;
+  color: #fff;
+  font-size: 13px;
   font-weight: 700;
-  color: var(--accent2);
-  margin-bottom: 4px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
-.journey-cover-title {
-  font-size: 28px;
+.journey-cover-v2-edge {
+  height: 8px;
+}
+.journey-cover-v2-text {
+  padding: 16px 20px 8px;
+  background: #1a1610;
+}
+.journey-cover-v2-title {
+  font-size: 26px;
   font-weight: 800;
   line-height: 1.1;
   color: var(--ink);
   margin: 0 0 4px;
 }
-.journey-cover-subtitle {
+.journey-cover-v2-subtitle {
   font-size: 14px;
   line-height: 1.4;
-  color: rgba(245, 240, 230, 0.8);
+  color: var(--muted);
   margin: 0;
 }
 

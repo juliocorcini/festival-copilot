@@ -16,7 +16,7 @@ import { useT } from "../../i18n";
 import { useLanguage } from "../../app/settings";
 import { useGuide } from "../../data/useGuide";
 import { useEditionProgress, type JourneyMode } from "../../data/companionStore";
-import { JOURNEY_CHAPTERS, type JourneyChapter } from "../../domain/journeyChapters";
+import { JOURNEY_CHAPTERS, ASSIGNED_SLUGS, chapterForCategory, type JourneyChapter } from "../../domain/journeyChapters";
 import { DEFAULT_PERSONA, shouldCollapseChapter, badgeFor, BADGE_COLORS, BADGE_LABELS, type JourneyPersona } from "../../domain/journeyPersona";
 import type { GuideArticle } from "../../domain/guide";
 import { JourneyChapterBar } from "./JourneyChapterBar";
@@ -60,20 +60,54 @@ export function JourneyScreen(): JSX.Element {
   // UI state
   const [showPersona, setShowPersona] = useState(!personaDone);
   const [showIndex, setShowIndex] = useState(false);
-  const [activeChapter, setActiveChapter] = useState<string>(chapterParam ?? "prep");
+  const [activeChapter, setActiveChapter] = useState<string>(chapterParam ?? "documents");
   const scrollRef = useRef<HTMLDivElement>(null);
   const chapterRefs = useRef<Map<string, HTMLElement>>(new Map());
 
-  // Articles grouped by chapter
+  // Articles grouped by chapter — slug-first, categoryId fallback
   const articles = catalog?.articles ?? [];
   const articlesByChapter = useMemo(() => {
     const map = new Map<string, GuideArticle[]>();
     for (const ch of JOURNEY_CHAPTERS) {
-      const chArticles = articles.filter((a) =>
-        ch.categoryIds.includes(a.categoryId),
-      );
-      map.set(ch.id, chArticles);
+      map.set(ch.id, []);
     }
+
+    for (const article of articles) {
+      // 1. Try explicit slug assignment
+      const chBySlugs = JOURNEY_CHAPTERS.find((ch) => ch.slugs.includes(article.slug));
+      if (chBySlugs) {
+        map.get(chBySlugs.id)!.push(article);
+        continue;
+      }
+
+      // 2. Fallback: match by categoryId (for articles not in any slug list)
+      if (!ASSIGNED_SLUGS.has(article.slug)) {
+        const chByCat = chapterForCategory(article.categoryId);
+        if (chByCat) {
+          map.get(chByCat.id)!.push(article);
+          continue;
+        }
+      }
+
+      // 3. Catch-all: append to last chapter
+      const last = JOURNEY_CHAPTERS[JOURNEY_CHAPTERS.length - 1];
+      map.get(last.id)!.push(article);
+    }
+
+    // Sort each chapter's articles by the slug order defined in the chapter
+    for (const ch of JOURNEY_CHAPTERS) {
+      const chArticles = map.get(ch.id)!;
+      chArticles.sort((a, b) => {
+        const ia = ch.slugs.indexOf(a.slug);
+        const ib = ch.slugs.indexOf(b.slug);
+        // Slugs in the list first, in order; unmatched after
+        if (ia === -1 && ib === -1) return 0;
+        if (ia === -1) return 1;
+        if (ib === -1) return -1;
+        return ia - ib;
+      });
+    }
+
     return map;
   }, [articles]);
 
