@@ -124,7 +124,7 @@ export function SavedArticlesSection({ editionSlug }: SavedArticlesSectionProps)
               style={{
                 height: 44, borderRadius: 8,
                 background: "var(--glass)", border: "1px solid var(--border)",
-                animation: "pulse 1.5s ease-in-out infinite",
+                animation: "skel-pulse 1.5s ease-in-out infinite",
               }}
             />
           ))}
