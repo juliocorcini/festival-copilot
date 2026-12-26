@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { AppHeader } from "../app/AppHeader";
-import { FitText } from "../app/FitText";
+import { EditionSwitcher } from "../app/EditionSwitcher";
 import { EmptyState, ErrorState, LoadingState } from "../ui/states";
 import { PullToRefresh } from "../ui/PullToRefresh";
 import { useLineupLegacy as useLineup } from "../data/useLineup";
@@ -204,7 +204,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
   if (!vm) {
     return (
       <>
-        <AppHeader eyebrow={<FitText text={festivalName} />} title={t("now.title")} />
+        <AppHeader eyebrow={<EditionSwitcher festivalName={festivalName} onSwitch={reload} />} title={t("now.title")} />
         <PullToRefresh onRefresh={reload} />
         <div className="screen">
           {topSlot}
@@ -220,7 +220,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
     );
   }
 
-  const eyebrowText = `${festivalName} · ${dayLabel(new Date(vm.hero.startMs).toISOString(), tz, locale)}`;
+  const daySuffix = ` · ${dayLabel(new Date(vm.hero.startMs).toISOString(), tz, locale)}`;
   const dayKey = activeDay?.key ?? null;
   const laterLabel = vm.source === "plan" ? t("now.laterTonight") : t("now.upNext");
   const srcLine =
@@ -230,7 +230,7 @@ function NowScreenBody({ topSlot }: { topSlot?: JSX.Element }): JSX.Element {
 
   return (
     <>
-      <AppHeader eyebrow={<FitText text={eyebrowText} />} title={t("now.title")} />
+      <AppHeader eyebrow={<EditionSwitcher festivalName={festivalName} suffix={daySuffix} onSwitch={reload} />} title={t("now.title")} />
       <PullToRefresh onRefresh={reload} />
       <div className="screen">
         {topSlot}

@@ -24,6 +24,7 @@ import { PHOTO_WIDTH } from "../lib/photo";
 import { toast } from "../lib/toast";
 import { usePinch } from "../lib/usePinch";
 import { useArtistSheet } from "../ui/useArtistSheet";
+import { EditionSwitcher } from "../app/EditionSwitcher";
 
 // LU-2: grid density (2/3/4 columns) persists locally (DEC-041), self-contained to this screen.
 type Cols = 2 | 3 | 4;
@@ -256,7 +257,7 @@ export function LineupScreen(): JSX.Element {
       <PullToRefresh onRefresh={reload} />
       <header className="lu-top">
         <div className="shell-eyebrow">
-          {lineup.festival.name} <span className="view">{t("lineup.view")}</span>
+          <EditionSwitcher festivalName={lineup.festival.name} suffix={` ${t("lineup.view")}`} onSwitch={reload} />
         </div>
       </header>
       {dataState === "lineup_only" && (

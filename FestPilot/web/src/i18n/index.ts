@@ -64,6 +64,16 @@ const EN = {
   "settings.edition": "Active festival",
   "settings.editionNote": "Switch between festivals — your favorites and plan are saved per edition.",
 
+  // Edition switcher (P12 — global header)
+  "edition.switchLabel": "Switch festival edition",
+  "edition.sheetTitle": "Choose edition",
+  "edition.close": "Close",
+  "edition.loading": "Loading festivals…",
+  "edition.noFestivals": "No festivals available",
+  "edition.setup": "Set up",
+  "edition.current": "Current edition",
+  "edition.switched": "Switched to {name}",
+
   // Festival & weekend screen
   "festival.weekendQ": "Which weekend?",
   "festival.weekendNote": "Pick the weekend you're attending — we'll only show artists you can actually see.",
@@ -1313,6 +1323,16 @@ const PT: Partial<Record<MessageKey, string>> = {
   "settings.festivalSub": "Troque o fim de semana e os dias que você vai",
   "settings.edition": "Festival ativo",
   "settings.editionNote": "Troque entre festivais — seus favoritos e plano são salvos por edição.",
+
+  // Edition switcher (P12 — cabeçalho global)
+  "edition.switchLabel": "Trocar edição do festival",
+  "edition.sheetTitle": "Escolher edição",
+  "edition.close": "Fechar",
+  "edition.loading": "Carregando festivais…",
+  "edition.noFestivals": "Nenhum festival disponível",
+  "edition.setup": "Configurar",
+  "edition.current": "Edição atual",
+  "edition.switched": "Mudou para {name}",
 
   "festival.weekendQ": "Qual fim de semana?",
   "festival.weekendNote": "Escolha o fim de semana que você vai — só mostramos artistas que você pode ver.",

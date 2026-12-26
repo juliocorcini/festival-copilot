@@ -2841,6 +2841,115 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   .opt .opt-ico { width: 40px; height: 40px; }
 }
 
+/* ═══════════════════════════════════════════════════════════════════════
+   P12 — Edition Switcher (global header component)
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* Trigger button in the eyebrow / shell-eyebrow slot */
+.edition-switcher-trigger {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: none; border: none; padding: 0; margin: 0;
+  font: inherit; color: inherit; cursor: pointer;
+  /* Inherit the parent's eyebrow styling (size, weight, case, tracking) */
+  line-height: inherit; letter-spacing: inherit; text-transform: inherit; font-weight: inherit; font-size: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.edition-switcher-trigger:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px;
+}
+.edition-chevron {
+  font-size: 16px !important; color: var(--accent); transition: transform 0.2s ease;
+}
+.edition-switcher-trigger[aria-expanded="true"] .edition-chevron {
+  transform: rotate(180deg);
+}
+
+/* Scrim (backdrop) */
+.edition-scrim {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  animation: edition-fade-in 0.15s ease;
+}
+
+/* Bottom sheet */
+.edition-sheet {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 51;
+  max-height: 70vh;
+  display: flex; flex-direction: column;
+  background: rgba(28, 24, 18, 0.97);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.4);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  overflow-y: auto; overscroll-behavior: contain;
+  animation: edition-slide-up 0.2s ease;
+  padding-bottom: calc(16px + var(--safe-bottom, 0px));
+  outline: none; /* focused programmatically */
+}
+
+.edition-sheet-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 20px 8px; flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+.edition-sheet-title {
+  font-size: 16px; font-weight: 700; color: var(--ink); margin: 0;
+}
+.edition-sheet-close {
+  display: grid; place-items: center; width: 32px; height: 32px;
+  background: var(--glass); border: 1px solid var(--border); border-radius: 50%; color: var(--ink);
+  cursor: pointer; font-size: 0;
+}
+.edition-sheet-close .ms { font-size: 18px; }
+
+/* Option list */
+.edition-list {
+  list-style: none; margin: 0; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px;
+}
+.edition-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: none; color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer;
+  text-align: left; transition: background 0.15s;
+}
+.edition-option:hover { background: var(--glass); }
+.edition-option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.edition-option.current {
+  background: var(--glass); border-color: var(--accent);
+}
+.edition-option:disabled { opacity: 0.6; cursor: default; }
+
+.edition-option-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.edition-option-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edition-option-tz { font-size: 11px; color: var(--muted); font-weight: 500; }
+.edition-option-badge {
+  display: inline-block; margin-top: 2px;
+  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--accent); background: rgba(245, 166, 35, 0.1);
+  padding: 2px 8px; border-radius: 6px;
+}
+
+.edition-check { font-size: 20px !important; color: var(--accent); flex-shrink: 0; }
+
+.edition-loading, .edition-empty {
+  padding: 24px 20px; text-align: center; color: var(--muted); font-size: 13px;
+}
+
+.edition-sheet-note {
+  padding: 8px 20px 4px; font-size: 11px; color: var(--muted); line-height: 1.5; flex-shrink: 0;
+}
+
+@keyframes edition-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes edition-slide-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

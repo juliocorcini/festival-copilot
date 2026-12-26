@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AppHeader } from "../app/AppHeader";
+import { EditionSwitcher } from "../app/EditionSwitcher";
 import { useFavorites, useOnboarding, usePlan } from "../data/localStore";
 import { useTravelPref } from "../app/settings";
 import { useLineupLegacy as useLineup } from "../data/useLineup";
@@ -172,7 +173,7 @@ export function MyPlanScreen(): JSX.Element {
   if (status === "error" || !lineup) {
     return (
       <>
-        <AppHeader eyebrow={t("plan.yourDay")} title={t("plan.title")} />
+        <AppHeader eyebrow={<EditionSwitcher festivalName={t("plan.yourDay")} onSwitch={reload} />} title={t("plan.title")} />
         <ErrorState message={error ?? t("plan.loadError")} onRetry={reload} />
       </>
     );
@@ -371,7 +372,7 @@ export function MyPlanScreen(): JSX.Element {
   return (
     <>
       <AppHeader
-        eyebrow={t("plan.title")}
+        eyebrow={<EditionSwitcher festivalName={lineup.festival.name} suffix={` · ${t("plan.title")}`} onSwitch={reload} />}
         title={title}
         right={
           hasPlan ? (
