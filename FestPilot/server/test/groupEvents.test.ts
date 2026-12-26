@@ -29,6 +29,7 @@ const migrations = [
   "0006_presence_ping.sql",
   "0007_meeting_point_meet_at.sql",
   "0010_app_user_identity.sql",
+  "0022_app_group_revision.sql",
   "0015_group_event.sql",
   "0016_group_plan_change.sql",
 ]

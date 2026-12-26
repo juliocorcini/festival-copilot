@@ -26,6 +26,7 @@ const migrations = [
   "0004_app_group_emoji.sql",
   "0005_group_shared_plan.sql",
   "0010_app_user_identity.sql",
+  "0022_app_group_revision.sql",
   "0016_group_plan_change.sql",
 ]
   .map((f) => fs.readFileSync(path.join(here, "..", "migrations", f), "utf-8"))

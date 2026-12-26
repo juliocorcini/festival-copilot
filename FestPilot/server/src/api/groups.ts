@@ -304,4 +304,28 @@ export async function leaveGroup(db: D1Database, groupId: string, userId: string
         .run();
     }
   }
+  await bumpGroupRevision(db, groupId);
+}
+
+// ── Group revision counter (ETag-based conditional GETs, D1 savings) ──────────
+
+/** Bump the group's revision counter. Called after every mutation (member join/leave,
+ * plan share, board post, meeting point, event, presence change, etc.).
+ * Cost: 1 D1 write. Returns the new revision. */
+export async function bumpGroupRevision(db: D1Database, groupId: string): Promise<number> {
+  const row = await db
+    .prepare(`UPDATE app_group SET revision = revision + 1 WHERE id = ? RETURNING revision`)
+    .bind(groupId)
+    .first<{ revision: number }>();
+  return row?.revision ?? 0;
+}
+
+/** Read the group's revision cheaply (1 D1 read, 1 row).
+ * Used for ETag comparison BEFORE expensive data queries. */
+export async function getGroupRevision(db: D1Database, groupId: string): Promise<number | null> {
+  const row = await db
+    .prepare(`SELECT revision FROM app_group WHERE id = ?`)
+    .bind(groupId)
+    .first<{ revision: number }>();
+  return row?.revision ?? null;
 }

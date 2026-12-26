@@ -9,8 +9,10 @@ import { ulid } from "../src/db/ids";
 import { ensureUser } from "../src/api/users";
 import {
   SQUAD_CAP,
+  bumpGroupRevision,
   createGroup,
   getGroupForUser,
+  getGroupRevision,
   invitePreview,
   joinByToken,
   leaveGroup,
@@ -26,6 +28,7 @@ const migrations = [
   "0003_app_user_profile.sql",
   "0004_app_group_emoji.sql",
   "0010_app_user_identity.sql",
+  "0022_app_group_revision.sql",
 ]
   .map((f) => fs.readFileSync(path.join(here, "..", "migrations", f), "utf-8"))
   .join("\n");
@@ -367,5 +370,39 @@ describe("groups — preview, members, leave", () => {
     const owner = await makeUser(d1, "NoEmoji");
     const g = await createGroup(d1, owner.id, { name: "Plain", emoji: null, festivalId: FESTIVAL_ID }, "t");
     expect(g.emoji).toBeNull();
+  });
+
+  it("revision starts at 0 and increments on bumpGroupRevision", async () => {
+    const owner = await makeUser(d1, "RevOwner");
+    const g = await createGroup(d1, owner.id, { name: "RevTest", emoji: null, festivalId: FESTIVAL_ID }, "t");
+
+    // Initial revision = 0
+    const rev0 = await getGroupRevision(d1, g.id);
+    expect(rev0).toBe(0);
+
+    // Bump
+    const rev1 = await bumpGroupRevision(d1, g.id);
+    expect(rev1).toBe(1);
+
+    // Bump again
+    const rev2 = await bumpGroupRevision(d1, g.id);
+    expect(rev2).toBe(2);
+
+    // Read check
+    const revCheck = await getGroupRevision(d1, g.id);
+    expect(revCheck).toBe(2);
+  });
+
+  it("leaveGroup bumps revision", async () => {
+    const owner = await makeUser(d1, "LeaveOwner");
+    const joiner = await makeUser(d1, "LeaveJoiner");
+    const g = await createGroup(d1, owner.id, { name: "LeavTest", emoji: null, festivalId: FESTIVAL_ID }, "t");
+    const token = g.inviteToken!;
+    await joinByToken(d1, joiner.id, token, "t");
+
+    const revBefore = await getGroupRevision(d1, g.id);
+    await leaveGroup(d1, g.id, joiner.id);
+    const revAfter = await getGroupRevision(d1, g.id);
+    expect(revAfter).toBeGreaterThan(revBefore!);
   });
 });

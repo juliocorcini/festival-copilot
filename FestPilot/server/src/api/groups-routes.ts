@@ -14,8 +14,10 @@ import { ensureUser } from "./users";
 import { etagMatches } from "./etagUtil";
 import type { UserDto } from "./dto";
 import {
+  bumpGroupRevision,
   createGroup,
   getGroupForUser,
+  getGroupRevision,
   invitePreview,
   joinByToken,
   leaveGroup,
@@ -63,8 +65,13 @@ export async function caller(c: Ctx): Promise<UserDto | null> {
   return ensureUser(c.env.DB, identity, new Date().toISOString());
 }
 
-/** Best-effort realtime nudge: tell the group's Durable Object to fan out a change. */
+/** Best-effort realtime nudge: tell the group's Durable Object to fan out a change.
+ * Also bumps the group's revision counter (ETag invalidation) — this is the
+ * single chokepoint through which all group mutations pass. */
 export async function notifyGroup(env: Env, groupId: string, topic: string): Promise<void> {
+  // Bump revision FIRST — ensures any concurrent GET sees the new revision
+  // even if the DO fan-out is delayed or fails. 1 D1 write per mutation.
+  try { await bumpGroupRevision(env.DB, groupId); } catch { /* best-effort */ }
   try {
     const stub = env.GROUP_ROOM.get(env.GROUP_ROOM.idFromName(groupId));
     await stub.fetch("https://group-room/notify", {
@@ -101,39 +108,43 @@ function readStringArray(v: unknown, max: number): string[] {
   return out;
 }
 
-/** Respond with JSON + ETag + private/no-store cache headers.
+/** Check if a revision-based ETag matches the client's If-None-Match.
  *
- * Security contract — enforced by route ordering (caller/member BEFORE this):
- *   1. Auth + membership are ALWAYS evaluated per request (no short-circuit)
- *   2. Revocation is immediate: if membership was lost, the route returns 401/404 before here
- *   3. Cache-Control: private, no-store prevents browsers from serving stale cross-account data
+ * Call AFTER auth + membership (revocation is always evaluated per hit).
+ * Cost: auth (1 read) + membership (1 read) + revision (1 read) = 3 D1 rows.
+ * On 304: saves all data-fetch queries (5-20 rows depending on endpoint).
+ * Returns 304 Response if match, null otherwise (caller proceeds with full query).
  *
- * ETag saves BANDWIDTH (304 vs full body), NOT D1 rows — the data fetch already ran.
- * To save D1 reads, app_group needs a revision column (migration required) so we can
- * compare cheaply before the heavy data queries. That is a future optimization. */
-function jsonWithEtag(c: Ctx, data: unknown, status: 200 | 201 = 200): Response {
-  const body = JSON.stringify(data);
-  // FNV-1a 32-bit: fast, non-cryptographic, sufficient for conditional GETs
-  let h = 0x811c9dc5;
-  for (let i = 0; i < body.length; i++) {
-    h ^= body.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  const etag = `W/"g-${(h >>> 0).toString(36)}"`;
-  if (status === 200 && etagMatches(c.req.header("if-none-match"), etag)) {
+ * Cache-Control: private, no-store prevents browsers from caching across accounts. */
+function revisionEtag(c: Ctx, groupId: string, revision: number | null): Response | null {
+  if (revision == null) return null;
+  const etag = `W/"g-${groupId.slice(-8)}-r${revision}"`;
+  if (etagMatches(c.req.header("if-none-match"), etag)) {
     return new Response(null, {
       status: 304,
       headers: { "Cache-Control": "private, no-store", "ETag": etag },
     });
   }
-  return new Response(body, {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "private, no-store",
-      "ETag": etag,
-    },
-  });
+  return null;
+}
+
+/** Respond with JSON + revision-based ETag + private/no-store cache headers.
+ *
+ * Security contract — enforced by route ordering (caller/member BEFORE this):
+ *   1. Auth + membership are ALWAYS evaluated per request (no short-circuit)
+ *   2. Revocation is immediate: if membership was lost, the route returns 401/404
+ *   3. Cache-Control: private, no-store — browsers never cache group data */
+function jsonWithEtag(_c: Ctx, data: unknown, groupId: string, revision: number | null, status: 200 | 201 = 200): Response {
+  const body = JSON.stringify(data);
+  const etag = revision != null
+    ? `W/"g-${groupId.slice(-8)}-r${revision}"`
+    : undefined;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "private, no-store",
+  };
+  if (etag) headers["ETag"] = etag;
+  return new Response(body, { status, headers });
 }
 
 /** Resolve the calling member of a group, or a typed failure for the route to translate. */
@@ -152,7 +163,8 @@ groups.get("/mine", async (c) => {
   const user = await caller(c);
   if (!user) return c.json({ error: "unauthorized" }, 401);
   const list = await listMyGroups(c.env.DB, user.id);
-  return jsonWithEtag(c, { groups: list });
+  // /mine lists multiple groups — no single group revision. Body hash would not save reads.
+  return jsonWithEtag(c, { groups: list }, "", null);
 });
 
 // Create a squad (#23.4). Caller becomes owner; an invite token is minted immediately.
@@ -207,8 +219,12 @@ groups.get("/:id", async (c) => {
   const id = c.req.param("id");
   const group = await getGroupForUser(c.env.DB, id, user.id);
   if (!group) return c.json({ error: "not found" }, 404);
+  // Cheap revision check BEFORE expensive listMembers query (saves ~5-10 D1 rows)
+  const rev = await getGroupRevision(c.env.DB, id);
+  const cached = revisionEtag(c, id, rev);
+  if (cached) return cached;
   const members = await listMembers(c.env.DB, id, user.id);
-  return jsonWithEtag(c, { group, members });
+  return jsonWithEtag(c, { group, members }, id, rev);
 });
 
 // --- Shared timetable (Gate 4.3, DEC-013/019). All member-gated; owner-gated where noted. ---
@@ -219,8 +235,11 @@ groups.get("/:id/plan", async (c) => {
   if ("status" in m) return c.json({ error: "no" }, m.status);
   const day = readString(c.req.query("day"), 32);
   if (!day) return c.json({ error: "day is required" }, 400);
+  const rev = await getGroupRevision(c.env.DB, m.group.id);
+  const cached = revisionEtag(c, m.group.id, rev);
+  if (cached) return cached;
   const data = await getSquadPlanData(c.env.DB, m.group.id, m.user.id, day);
-  return jsonWithEtag(c, { plan: data });
+  return jsonWithEtag(c, { plan: data }, m.group.id, rev);
 });
 
 // The squad's plan-change history (G4, E07 — DEC-095): who re-shared, the net effect, coalesced.
@@ -228,8 +247,11 @@ groups.get("/:id/plan", async (c) => {
 groups.get("/:id/plan/history", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
+  const rev = await getGroupRevision(c.env.DB, m.group.id);
+  const cached = revisionEtag(c, m.group.id, rev);
+  if (cached) return cached;
   const changes = await listPlanChanges(c.env.DB, m.group.id, m.user.id, 40);
-  return jsonWithEtag(c, { changes });
+  return jsonWithEtag(c, { changes }, m.group.id, rev);
 });
 
 // Share my locked plan for a day (#23.8). Body: { day, slots, shareFavorites, favoriteActKeys }.
@@ -309,8 +331,11 @@ groups.delete("/:id/plan/override", async (c) => {
 groups.get("/:id/board", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
+  const rev = await getGroupRevision(c.env.DB, m.group.id);
+  const cached = revisionEtag(c, m.group.id, rev);
+  if (cached) return cached;
   const notes = await listNotes(c.env.DB, m.group.id, m.user.id);
-  return jsonWithEtag(c, { notes });
+  return jsonWithEtag(c, { notes }, m.group.id, rev);
 });
 
 // Post a note. Body: { body }. Trimmed + capped; empty is rejected.
