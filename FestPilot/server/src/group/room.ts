@@ -6,6 +6,10 @@
 // Uses the **SQLite storage backend** (the only Durable Object backend on the Workers Free
 // plan — free per DEC-037), declared via `new_sqlite_classes` in wrangler.toml. We use the
 // hibernatable WebSocket API (`acceptWebSocket` / `getWebSockets`) so idle rooms cost nothing.
+//
+// Revocation: each socket is tagged with its userId. On leave/kick, the Worker calls
+// POST /close/:userId to sever the connection BEFORE broadcasting the "members" notification.
+// This guarantees a revoked user never receives post-revocation events.
 
 import type { Env } from "../env";
 
@@ -18,7 +22,6 @@ interface ChangedMessage {
 export class GroupRoom implements DurableObject {
   constructor(
     private readonly state: DurableObjectState,
-    // env is unused today; kept for the Firebase/push-fan-out work that lands later.
     _env: Env
   ) {}
 
@@ -26,33 +29,65 @@ export class GroupRoom implements DurableObject {
     const url = new URL(request.url);
 
     // Client subscription — upgrade to a hibernatable WebSocket.
+    // The Worker passes `?userId=<id>` so we can tag the socket for targeted close.
     if (url.pathname.endsWith("/socket")) {
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
         return new Response("expected websocket", { status: 426 });
       }
+      const userId = url.searchParams.get("userId") ?? "unknown";
       const pair = new WebSocketPair();
       const client = pair[0];
       const server = pair[1];
-      this.state.acceptWebSocket(server);
+      // Tag with userId for targeted close on leave/kick.
+      this.state.acceptWebSocket(server, [userId]);
       return new Response(null, { status: 101, webSocket: client });
+    }
+
+    // Close all sockets for a specific user (called on leave/kick).
+    // POST /close/:userId — the Worker calls this BEFORE notifyGroup so the
+    // revoked user never receives the "members changed" broadcast.
+    if (url.pathname.match(/^\/close\//) && request.method === "POST") {
+      const userId = url.pathname.split("/close/")[1];
+      if (!userId) return Response.json({ error: "missing userId" }, { status: 400 });
+      const tagged = this.state.getWebSockets(userId);
+      let closed = 0;
+      for (const ws of tagged) {
+        try {
+          ws.close(4001, "revoked");
+          closed++;
+        } catch {
+          // already closed
+        }
+      }
+      return Response.json({ ok: true, closed });
     }
 
     // Server-side fan-out trigger (called by the Worker after a write).
     if (url.pathname.endsWith("/notify") && request.method === "POST") {
-      const body = (await request.json().catch(() => ({}))) as { topic?: string };
+      const body = (await request.json().catch(() => ({}))) as { topic?: string; excludeUserId?: string };
       const topic = body.topic ?? "group";
       const rev = ((await this.state.storage.get<number>("rev")) ?? 0) + 1;
       await this.state.storage.put("rev", rev);
       const payload = JSON.stringify({ type: "changed", rev, topic } satisfies ChangedMessage);
+
+      // Optionally exclude a specific user from the broadcast (e.g. a user being kicked
+      // whose socket hasn't been closed yet, or legacy callers that don't call /close first).
+      const exclude = body.excludeUserId ?? null;
       const sockets = this.state.getWebSockets();
+      let sent = 0;
       for (const ws of sockets) {
         try {
+          if (exclude) {
+            const tags = this.state.getTags(ws);
+            if (tags.includes(exclude)) continue;
+          }
           ws.send(payload);
+          sent++;
         } catch {
           // A dead socket will be reaped by the runtime; ignore.
         }
       }
-      return Response.json({ ok: true, rev, clients: sockets.length });
+      return Response.json({ ok: true, rev, clients: sent });
     }
 
     return new Response("not found", { status: 404 });

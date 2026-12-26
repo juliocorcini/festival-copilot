@@ -1,12 +1,17 @@
 // Group routes (Pillar 3a — UC-16/17). Mounted at /api/groups. Every route is authenticated
 // through the same seam as /api/me (anonymous-first; DEC-024/042) — the caller is ensured into
 // an `app_user` before any group operation, so membership rows always reference a real user.
+//
+// ETag/304 policy: auth + membership are ALWAYS evaluated per request (revocation immediate).
+// Cache-Control: private, no-store prevents browsers from serving stale data across accounts.
+// ETag is a weak hash of the response body — 304 saves bandwidth when data unchanged.
 
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Env } from "../env";
 import { getUserFromRequest, parseAuthIdentity } from "../auth";
 import { ensureUser } from "./users";
+import { etagMatches } from "./etagUtil";
 import type { UserDto } from "./dto";
 import {
   createGroup,
@@ -71,6 +76,18 @@ export async function notifyGroup(env: Env, groupId: string, topic: string): Pro
   }
 }
 
+/** Close all WebSocket connections for a specific user in a group's DO.
+ * Called BEFORE notifyGroup on leave/kick to prevent the revoked user from
+ * receiving further notifications. Best-effort: socket will eventually timeout. */
+async function closeUserSocket(env: Env, groupId: string, userId: string): Promise<void> {
+  try {
+    const stub = env.GROUP_ROOM.get(env.GROUP_ROOM.idFromName(groupId));
+    await stub.fetch(`https://group-room/close/${userId}`, { method: "POST" });
+  } catch {
+    // Best-effort — socket will close on timeout or page navigation.
+  }
+}
+
 function readString(v: unknown, max: number): string | null {
   return typeof v === "string" && v.trim() !== "" ? v.trim().slice(0, max) : null;
 }
@@ -82,6 +99,41 @@ function readStringArray(v: unknown, max: number): string[] {
     if (typeof item === "string" && item.trim() !== "" && out.length < max) out.push(item.trim().slice(0, 64));
   }
   return out;
+}
+
+/** Respond with JSON + ETag + private/no-store cache headers.
+ *
+ * Security contract — enforced by route ordering (caller/member BEFORE this):
+ *   1. Auth + membership are ALWAYS evaluated per request (no short-circuit)
+ *   2. Revocation is immediate: if membership was lost, the route returns 401/404 before here
+ *   3. Cache-Control: private, no-store prevents browsers from serving stale cross-account data
+ *
+ * ETag saves BANDWIDTH (304 vs full body), NOT D1 rows — the data fetch already ran.
+ * To save D1 reads, app_group needs a revision column (migration required) so we can
+ * compare cheaply before the heavy data queries. That is a future optimization. */
+function jsonWithEtag(c: Ctx, data: unknown, status: 200 | 201 = 200): Response {
+  const body = JSON.stringify(data);
+  // FNV-1a 32-bit: fast, non-cryptographic, sufficient for conditional GETs
+  let h = 0x811c9dc5;
+  for (let i = 0; i < body.length; i++) {
+    h ^= body.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  const etag = `W/"g-${(h >>> 0).toString(36)}"`;
+  if (status === 200 && etagMatches(c.req.header("if-none-match"), etag)) {
+    return new Response(null, {
+      status: 304,
+      headers: { "Cache-Control": "private, no-store", "ETag": etag },
+    });
+  }
+  return new Response(body, {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "private, no-store",
+      "ETag": etag,
+    },
+  });
 }
 
 /** Resolve the calling member of a group, or a typed failure for the route to translate. */
@@ -100,7 +152,7 @@ groups.get("/mine", async (c) => {
   const user = await caller(c);
   if (!user) return c.json({ error: "unauthorized" }, 401);
   const list = await listMyGroups(c.env.DB, user.id);
-  return c.json({ groups: list });
+  return jsonWithEtag(c, { groups: list });
 });
 
 // Create a squad (#23.4). Caller becomes owner; an invite token is minted immediately.
@@ -156,7 +208,7 @@ groups.get("/:id", async (c) => {
   const group = await getGroupForUser(c.env.DB, id, user.id);
   if (!group) return c.json({ error: "not found" }, 404);
   const members = await listMembers(c.env.DB, id, user.id);
-  return c.json({ group, members });
+  return jsonWithEtag(c, { group, members });
 });
 
 // --- Shared timetable (Gate 4.3, DEC-013/019). All member-gated; owner-gated where noted. ---
@@ -168,7 +220,7 @@ groups.get("/:id/plan", async (c) => {
   const day = readString(c.req.query("day"), 32);
   if (!day) return c.json({ error: "day is required" }, 400);
   const data = await getSquadPlanData(c.env.DB, m.group.id, m.user.id, day);
-  return c.json({ plan: data });
+  return jsonWithEtag(c, { plan: data });
 });
 
 // The squad's plan-change history (G4, E07 — DEC-095): who re-shared, the net effect, coalesced.
@@ -177,7 +229,7 @@ groups.get("/:id/plan/history", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
   const changes = await listPlanChanges(c.env.DB, m.group.id, m.user.id, 40);
-  return c.json({ changes });
+  return jsonWithEtag(c, { changes });
 });
 
 // Share my locked plan for a day (#23.8). Body: { day, slots, shareFavorites, favoriteActKeys }.
@@ -258,7 +310,7 @@ groups.get("/:id/board", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
   const notes = await listNotes(c.env.DB, m.group.id, m.user.id);
-  return c.json({ notes });
+  return jsonWithEtag(c, { notes });
 });
 
 // Post a note. Body: { body }. Trimmed + capped; empty is rejected.
@@ -562,15 +614,22 @@ groups.get("/:id/socket", async (c) => {
   const group = await getGroupForUser(c.env.DB, id, user.id);
   if (!group) return c.json({ error: "forbidden" }, 403);
   const stub = c.env.GROUP_ROOM.get(c.env.GROUP_ROOM.idFromName(id));
-  return stub.fetch(new Request("https://group-room/socket", c.req.raw));
+  // Pass userId to the DO so it can tag the socket for targeted close on leave/kick.
+  const doUrl = new URL("https://group-room/socket");
+  doUrl.searchParams.set("userId", user.id);
+  return stub.fetch(new Request(doUrl.toString(), c.req.raw));
 });
 
 // Leave a squad (#23.7 "Leave squad").
+// Order: D1 write → close socket → notify remaining members.
+// The close MUST happen before notify so the leaving user never receives
+// the "members changed" broadcast after their own membership is revoked.
 groups.post("/:id/leave", async (c) => {
   const user = await caller(c);
   if (!user) return c.json({ error: "unauthorized" }, 401);
   const id = c.req.param("id");
   await leaveGroup(c.env.DB, id, user.id);
+  await closeUserSocket(c.env, id, user.id);
   await notifyGroup(c.env, id, "members");
   return c.json({ ok: true });
 });
