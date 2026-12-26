@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { createPortal } from "react-dom";
 import { useT } from "../i18n";
 import type { FestivalDto } from "../data/types";
 import { api } from "../data/api";
@@ -69,11 +70,22 @@ export function EditionSwitcher({ festivalName, suffix }: EditionSwitcherProps):
     triggerRef.current?.focus();
   }, []);
 
-  // Escape key closes the sheet.
+  // Escape closes the dialog; Tab cycles through its usable controls, not the obscured nav.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") { e.preventDefault(); handleClose(); }
+      if (e.key === "Escape") { e.preventDefault(); handleClose(); return; }
+      if (e.key !== "Tab" || !sheetRef.current) return;
+      const buttons = Array.from(sheetRef.current.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (!first || !last) { e.preventDefault(); return; }
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !buttons.includes(active as HTMLButtonElement))) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && (active === last || !buttons.includes(active as HTMLButtonElement))) {
+        e.preventDefault(); first.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -119,13 +131,14 @@ export function EditionSwitcher({ festivalName, suffix }: EditionSwitcherProps):
         <span className="ms edition-chevron" aria-hidden="true">expand_more</span>
       </button>
 
-      {open && (
+      {open && createPortal(
         <>
           <div className="edition-scrim" onClick={handleClose} aria-hidden="true" />
           <div
             ref={sheetRef}
             className="edition-sheet"
             role="dialog"
+            aria-modal="true"
             aria-label={t("edition.sheetTitle")}
             tabIndex={-1}
           >
@@ -179,7 +192,8 @@ export function EditionSwitcher({ festivalName, suffix }: EditionSwitcherProps):
               {t("settings.editionNote")}
             </div>
           </div>
-        </>
+        </>,
+        document.body
       )}
     </>
   );

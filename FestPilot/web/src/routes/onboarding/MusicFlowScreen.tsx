@@ -547,7 +547,12 @@ function StepSwipe({
                 </span>
                 {dayTagText && <span className="art-day">{dayTagText}</span>}
               </div>
-              <div>
+              <div className="art-caption">
+                {!hasDragged && (
+                  <div className="swipe-cue" aria-hidden="true">
+                    <span className="ms">swipe</span> {t("ob.swipeCue")}
+                  </div>
+                )}
                 <div className="art-name">{act.label}</div>
                 {act.days.length > 1 && (
                   <div className="art-note">{t("ob.shownOnce", { count: act.days.length })}</div>
@@ -555,11 +560,6 @@ function StepSwipe({
               </div>
             </div>
           </div>
-          {!hasDragged && (
-            <div className="swipe-cue" aria-hidden="true">
-              <span className="ms">swipe</span> {t("ob.swipeCue")}
-            </div>
-          )}
         </div>
       </div>
       <div className="swipe-actions">

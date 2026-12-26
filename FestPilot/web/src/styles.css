@@ -733,13 +733,14 @@ main:focus { outline: none; }
   border: 3px solid currentColor; pointer-events: none; }
 .swipe-stamp.keep { right: 18px; color: var(--accent); transform: rotate(8deg); }
 .swipe-stamp.skip { left: 18px; color: #ff6b6b; transform: rotate(-8deg); }
-/* OBV-1 side-effect: the card now fills the stage height, so the hint must sit ABOVE the name (was
-   bottom:2px, which landed right on the name). It still only shows before the first drag. */
-.swipe-cue { position: absolute; bottom: 76px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
-  color: var(--muted); background: rgba(0, 0, 0, 0.35); padding: 6px 12px; border-radius: 999px;
-  animation: swipeCue 1.6s ease-in-out infinite; }
+/* Keep gesture instructions in the caption flow: a fixed bottom offset overlaps long names
+   and multi-day captions. The card still occupies the full available stage height. */
+.art-caption { display: flex; flex-direction: column; min-width: 0; }
+.swipe-cue { align-self: center; display: inline-flex; align-items: center; gap: 6px; font-size: 11px;
+  max-width: 100%; text-align: center; pointer-events: none; margin-bottom: 8px;
+  color: var(--ink); background: rgba(0, 0, 0, 0.55); padding: 4px 8px; border-radius: 999px; }
 .swipe-cue .ms { font-size: 16px; color: var(--accent); }
-@keyframes swipeCue { 0%, 100% { transform: translateX(-9px); } 50% { transform: translateX(9px); } }
+
 
 .swipe-actions { display: flex; gap: 12px; padding: 14px 0 calc(18px + var(--safe-bottom)); flex-shrink: 0; }
 .swipe-actions .nah { flex: 1; background: var(--glass); border: 1px solid var(--border); border-radius: 16px;
@@ -2881,7 +2882,9 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
 /* Bottom sheet */
 .edition-sheet {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 51;
-  max-height: 70vh;
+  /* Portal escapes the route-fade stacking context; keep the dialog inside the app width. */
+  width: 100%; max-width: 480px; margin-inline: auto;
+  max-height: 70vh; max-height: 70dvh;
   display: flex; flex-direction: column;
   background: rgba(28, 24, 18, 0.97);
   border: 1px solid var(--border);
