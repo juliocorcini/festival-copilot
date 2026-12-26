@@ -79,7 +79,7 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
     icon: "badge",
     color: "#8B6914",
     colorEnd: "#D4A843",
-    slugs: ["visa", "passes", "ticket-change-refund", "bracelet-delivery", "last-entry", "personalize", "esim", "cards", "pix-traveler", "atm", "plugs", "brazil-voltage", "weather", "temperatures", "packing", "offline", "social"],
+    slugs: ["visa", "passes", "ticket-checkout", "no1-ticket", "ticket-waiting-list", "ticket-change-refund", "bracelet-delivery", "festival-entry-id", "last-entry", "personalize", "esim", "festival-mobile-signal", "cards", "pix-traveler", "atm", "plugs", "brazil-voltage", "weather", "itu-rain", "temperatures", "packing", "offline", "social"],
     categoryIds: ["tickets", "phone-money-power", "weather-packing"],
     illustrationSlot: "ch-prep-luggage",
     phaseId: "antes",
@@ -93,7 +93,7 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
     icon: "flight",
     color: "#1B5E20",
     colorEnd: "#4CAF50",
-    slugs: ["location", "airport", "gru-paulista", "luz-transfer", "cgh-rail", "vcp", "metro-app", "metro-how-to", "luz-safety", "shuttle", "festival-shuttle-stops", "dreamville-shuttle", "car", "festival-ride-back"],
+    slugs: ["location", "airport", "gru-paulista", "luz-transfer", "cgh-rail", "vcp", "vcp-to-sao-paulo", "metro-app", "metro-how-to", "luz-safety", "shuttle", "festival-shuttle-stops", "dreamville-shuttle", "car", "festival-ride-back"],
     categoryIds: ["from-the-airport", "arrival-entry", "transport"],
     illustrationSlot: "ch-travel-airport",
     phaseId: "viagem",
@@ -219,6 +219,8 @@ export const SAFETY_SLUGS: ReadonlySet<string> = new Set([
   "luz-safety",  // station safety
   "sp-historic-centre-safety",
   "festival-ride-back",
+  "itu-rain", // Severe weather and lightning precautions.
+  "festival-entry-id", // Entry age and identification.
   "festival-bottles-water",
   "festival-water-refill",
   "festival-medical-help",
@@ -234,8 +236,18 @@ export const SAFETY_SLUGS: ReadonlySet<string> = new Set([
 
 /** Entry requirement slugs — always visible, cannot be "completed". */
 export const ENTRY_REQUIREMENT_SLUGS: ReadonlySet<string> = new Set([
-  "passes", "visa", "personalize", "esim", "cards", "ticket-change-refund", "bracelet-delivery",
+  "passes", "visa", "personalize", "esim", "cards", "ticket-change-refund", "bracelet-delivery", "festival-entry-id",
 ]);
+
+/** Essential preview keeps the original narrative order but never hides
+ * safety-critical entries behind "See all" or a personalized collapsed chapter.
+ * Generic T avoids coupling this domain helper to the article DTO. */
+export function essentialPreview<T extends { slug: string }>(
+  articles: readonly T[], previewCount: number, collapsed = false,
+): T[] {
+  return articles.filter((article, index) =>
+    SAFETY_SLUGS.has(article.slug) || ENTRY_REQUIREMENT_SLUGS.has(article.slug) || (!collapsed && index < previewCount));
+}
 
 /**
  * Asset manifest — dimensions and names for Dave's illustration pack.

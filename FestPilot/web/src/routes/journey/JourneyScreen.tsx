@@ -16,7 +16,7 @@ import { useT } from "../../i18n";
 import { useLanguage } from "../../app/settings";
 import { useGuide } from "../../data/useGuide";
 import { useEditionProgress, type JourneyMode } from "../../data/companionStore";
-import { JOURNEY_CHAPTERS, ASSIGNED_SLUGS, SAFETY_SLUGS, chapterForCategory, type JourneyChapter } from "../../domain/journeyChapters";
+import { JOURNEY_CHAPTERS, ASSIGNED_SLUGS, SAFETY_SLUGS, essentialPreview, chapterForCategory, type JourneyChapter } from "../../domain/journeyChapters";
 import { DEFAULT_PERSONA, shouldCollapseChapter, badgeFor, BADGE_COLORS, BADGE_LABELS, type JourneyPersona } from "../../domain/journeyPersona";
 import { tierForArticle } from "../../domain/journeyAssets";
 import type { GuideArticle } from "../../domain/guide";
@@ -475,10 +475,10 @@ function ChapterSection({
 
   // In Essential mode, show limited articles; in Complete or expanded, show all
   const visibleArticles = (mode === "essential" && !expanded)
-    ? articles.slice(0, previewCount)
+    ? essentialPreview(articles, previewCount, isCollapsed)
     : articles;
 
-  const hasMore = mode === "essential" && !expanded && articles.length > previewCount;
+  const hasMore = mode === "essential" && !expanded && visibleArticles.length < articles.length;
 
   return (
     <section
@@ -512,40 +512,34 @@ function ChapterSection({
                 : "Content in preparation — departure tips coming soon."}
             </p>
           </div>
-        ) : isCollapsed ? (
-          <div className="journey-collapsed">
-            <p className="journey-collapsed-reason">
-              {t(collapseReason as Parameters<typeof t>[0], { count: articles.length })}
-            </p>
-            <button
-              className="btn journey-expand-btn"
-              onClick={onExpand}
-            >
-              <span className="ms" style={{ fontSize: 18 }}>expand_more</span>
-              {t("journey.expandCollapsed", { count: articles.length })}
-            </button>
-          </div>
         ) : (
           <>
             {/* Narrative flow: hero articles with photos + summary flow */}
             <div className="journey-articles journey-narrative">
-              {visibleArticles.map((article, idx) => (
+              {visibleArticles.map((article) => (
                 <JourneyArticleCard
                   key={article.slug}
                   article={article}
                   slug={slug}
                   lang={lang}
-                  tier={tierForArticle(article.slug, idx, SAFETY_SLUGS.has(article.slug), slug)}
+                  tier={tierForArticle(article.slug, articles.findIndex(a => a.slug === article.slug), SAFETY_SLUGS.has(article.slug), slug)}
                 />
               ))}
             </div>
 
             {/* "See all" button in Essential mode */}
-            {hasMore && (
-              <button
-                className="btn journey-see-all-btn"
-                onClick={onExpand}
-              >
+            {isCollapsed && hasMore ? (
+              <div className="journey-collapsed">
+                <p className="journey-collapsed-reason">
+                  {t(collapseReason as Parameters<typeof t>[0], { count: articles.length })}
+                </p>
+                <button className="btn journey-expand-btn" onClick={onExpand}>
+                  <span className="ms" style={{ fontSize: 18 }}>expand_more</span>
+                  {t("journey.expandCollapsed", { count: articles.length })}
+                </button>
+              </div>
+            ) : hasMore && (
+              <button className="btn journey-see-all-btn" onClick={onExpand}>
                 {t("journey.seeAll", { count: articles.length })}
                 <span className="ms" style={{ fontSize: 18 }}>expand_more</span>
               </button>

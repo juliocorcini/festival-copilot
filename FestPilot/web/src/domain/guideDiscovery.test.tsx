@@ -3,7 +3,7 @@ import { render, cleanup, screen, fireEvent } from "@testing-library/react";
 import type { GuideArticle, GuideCatalog } from "./guide";
 import { buildSearchIndex, searchGuide } from "./guideSearch";
 import { relatedArticleLinks } from "./guideDiscovery";
-import { chapterForSlug, JOURNEY_CHAPTERS, SAFETY_SLUGS } from "./journeyChapters";
+import { chapterForSlug, JOURNEY_CHAPTERS, SAFETY_SLUGS, essentialPreview } from "./journeyChapters";
 import { phaseForCategory } from "./guidePhases";
 import { EMPTY_COMPANION, progressOf, saveArticleSlug, saveCompanionStore, loadCompanionStore } from "../data/companionStore";
 import { ChecklistTemplate } from "../routes/guide/visuals/ChecklistTemplate";
@@ -70,6 +70,40 @@ describe("FAQ discovery layer", () => {
     expect(relatedArticleLinks(c,BR,"luz-safety",false).map(x=>x.slug)).toEqual(["metro-app"]);
     expect(relatedArticleLinks(c,"tomorrowland-belgium-2026","luz-safety")).toEqual([]);
     expect(relatedArticleLinks(catalog([station]),BR,"luz-safety")).toEqual([]);
+  });
+  it("Help exposes the emergency numbers even when its canonical parent is medical, but not drafts or another edition", () => {
+    const help = a("help", { related: "rest", next: "festival-medical-help" });
+    const emergency = a("brazil-emergency-numbers", { related: "festival-medical-help" });
+    const lost = a("lost-belongings", { related: "help" });
+    const rest = a("rest");
+    const medical = a("festival-medical-help", { related: "help" });
+    const list = [help, lost, rest, emergency, medical];
+    expect(relatedArticleLinks(catalog(list), BR, "help").map(r => r.slug)).toEqual(["rest","brazil-emergency-numbers","lost-belongings"]);
+    expect(relatedArticleLinks(catalog(list), BR, "help", false).map(r => r.slug)).toEqual(["rest"]);
+    expect(relatedArticleLinks(catalog(list.filter(x=>x!==emergency)), BR, "help").some(r=>r.slug===emergency.slug)).toBe(false);
+    const draft = {...emergency,status:"draft"};
+    expect(relatedArticleLinks(catalog([help,draft]),BR,"help")).toEqual([]);
+    expect(relatedArticleLinks(catalog(list,"another-edition"),BR,"help")).toEqual([]);
+  });
+  it("Essential keeps critical emergency and medical questions visible after the initial five, including collapsed chapters", () => {
+    const items = ["allowed","tabs","pearls","meals","meetup","rest","help","lost-belongings","festival-medical-help","brazil-emergency-numbers"].map(slug=>a(slug));
+    expect(essentialPreview(items,5).map(x=>x.slug)).toEqual(["allowed","tabs","pearls","meals","meetup","help","festival-medical-help","brazil-emergency-numbers"]);
+    expect(essentialPreview(items,5,true).map(x=>x.slug)).toEqual(["allowed","help","festival-medical-help","brazil-emergency-numbers"]);
+    expect(items).toHaveLength(10); // Complete still offers every published question.
+  });
+  it("discards common-word and substring noise when complete cross-language intents exist", () => {
+    const voltage = a("brazil-voltage", { title:{en:"Will my charger work at 127 V or 220 V?",pt:"Qual a voltagem no Brasil?"}, keywords:"voltage voltagem tensao", summary:{en:"Check your voltage.",pt:"Confira a tensão."} });
+    const shuttle = a("dreamville-shuttle", { title:{en:"Return shuttle",pt:"Shuttle de volta"}, summary:{en:"The return is after your stay.",pt:"A volta ocorre após a estadia."} });
+    const pix = a("pix-traveler", {title:{en:"Can visitors use Pix?",pt:"Pix para visitantes"},keywords:"cpf pix",blocks:[{text:{en:"A Pix key can work without a CPF.",pt:"Uma chave Pix pode funcionar sem CPF."}}]});
+    const meetup = a("meetup", {title:{en:"How do we meet without signal?",pt:"Como achar amigos sem sinal?"},keywords:"perdi lost meetup"});
+    const esim = a("esim", {title:{en:"eSIM without CPF",pt:"eSIM sem CPF"},keywords:"cpf esim"});
+    const lost = a("lost-belongings",{title:{en:"Lost phone or passport?",pt:"Perdi celular ou passaporte?"},keywords:"lost passport perdido passaporte"});
+    const passes = a("passes",{title:{en:"Which pass should I buy?",pt:"Qual ingresso?"},keywords:"pass passes"});
+    const idx = buildSearchIndex([voltage,shuttle,pix,meetup,esim,lost,passes]);
+    for(const q of ["voltage","voltagem"])expect(searchGuide(idx,q).map(r=>r.slug)).toEqual(["brazil-voltage"]);
+    expect(searchGuide(idx,"Pix sem CPF").map(r=>r.slug)).toEqual(["pix-traveler"]);
+    for(const q of ["lost passport","passaporte perdido"])expect(searchGuide(idx,q).map(r=>r.slug)).toEqual(["lost-belongings"]);
+    expect(searchGuide(idx,"volt").map(r=>r.slug)).toContain("brazil-voltage");
   });
   it("maps every approved candidate slug to a single explicit journey chapter, without injecting content", () => {
     const expected: Record<string,string> = {
