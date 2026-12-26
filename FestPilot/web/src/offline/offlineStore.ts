@@ -281,6 +281,20 @@ export async function saveSnapshotAtomic(manifestId: string, payload: SnapshotPa
   await txComplete(tx);
 }
 
+/** Update the shell contentFlag on a staging manifest (after SW prime). */
+export async function updateManifestShellFlag(manifestId: string, shell: boolean): Promise<void> {
+  const db = await openOfflineDB();
+  const tx = db.transaction(STORE_MANIFESTS, "readwrite");
+  const manifest = await getManifestInTx(tx, manifestId);
+  if (!manifest || manifest.status !== "staging") {
+    await txComplete(tx);
+    return;
+  }
+  manifest.contentFlags.shell = shell;
+  tx.objectStore(STORE_MANIFESTS).put(manifest);
+  await txComplete(tx);
+}
+
 /** Promote a staging manifest to active and supersede the prior active manifest. */
 export async function activateManifest(manifestId: string): Promise<OfflineManifest> {
   const db = await openOfflineDB();

@@ -160,7 +160,7 @@ self.addEventListener("message", function (event) {
     return;
   }
   if (event.data.type === "PRIME_OFFLINE_STAGED" && event.data.manifestId) {
-    event.waitUntil(primeOfflineShell(event.data.manifestId, event.source));
+    event.waitUntil(primeOfflineShell(event.data.manifestId, event.source, event.data.assets));
     return;
   }
   if (event.data.type === "CLEAR_OFFLINE_CACHES") {
@@ -170,13 +170,31 @@ self.addEventListener("message", function (event) {
 });
 
 /**
- * Prime the shell cache for an offline snapshot.
- * Re-fetches all SHELL urls into the shell cache, then replies PRIME_COMPLETE.
+ * Prime the shell + asset caches for an offline snapshot.
+ * Caches SHELL urls (core) + any extra build assets from the manifest.
+ * Only same-origin, allowlisted paths. Replies PRIME_COMPLETE or PRIME_FAILED.
  */
-async function primeOfflineShell(manifestId, source) {
+async function primeOfflineShell(manifestId, source, extraAssets) {
   try {
-    var cache = await caches.open(SHELL_CACHE);
-    await cache.addAll(SHELL);
+    var shellCache = await caches.open(SHELL_CACHE);
+    var assetCache = await caches.open(ASSET_CACHE);
+
+    // 1. Core shell (index, icons, maps, manifest)
+    await shellCache.addAll(SHELL);
+
+    // 2. Build assets (hashed JS/CSS chunks from Vite manifest)
+    if (Array.isArray(extraAssets) && extraAssets.length > 0) {
+      var toCache = extraAssets.filter(function (url) {
+        try {
+          var parsed = new URL(url, self.location.origin);
+          return isAllowlistedSameOrigin(parsed) && !isDenied(parsed);
+        } catch (e) { return false; }
+      });
+      if (toCache.length > 0) {
+        await assetCache.addAll(toCache);
+      }
+    }
+
     if (source && typeof source.postMessage === "function") {
       source.postMessage({ type: "PRIME_COMPLETE", manifestId: manifestId });
     }

@@ -18,6 +18,7 @@ import {
   getActiveManifest,
   clearAllOfflineData,
   rollbackManifest,
+  updateManifestShellFlag,
 } from "./offlineStore";
 import type { OfflineManifest, SnapshotPayload } from "./types";
 
@@ -110,36 +111,74 @@ export async function checkStaleRevision(
   }
 }
 
-const SW_PRIME_TIMEOUT_MS = 10_000;
+const SW_PRIME_TIMEOUT_MS = 15_000;
+
+type SwPrimeResult = "ok" | "failed" | "timeout" | "no_sw" | "aborted";
 
 /**
- * Ask SW to prime the shell cache and wait for acknowledgment.
- * Returns true if SW confirms, false on timeout/abort.
+ * Ask SW to prime the shell + asset cache and wait for PRIME_COMPLETE or PRIME_FAILED.
+ * Returns a discriminated result — caller decides whether to activate or error out.
+ *
+ * Sends the full list of same-origin assets (from build manifest) so SW can verify
+ * all required chunks are cached.
  */
-function waitForSwPrime(manifestId: string, signal: AbortSignal): Promise<boolean> {
+function waitForSwPrime(
+  manifestId: string,
+  signal: AbortSignal,
+  shellAssets?: string[],
+): Promise<SwPrimeResult> {
   return new Promise((resolve) => {
-    if (!navigator.serviceWorker?.controller) { resolve(false); return; }
+    if (!navigator.serviceWorker?.controller) { resolve("no_sw"); return; }
+    if (signal.aborted) { resolve("aborted"); return; }
 
+    let settled = false;
     const cleanup = () => {
+      if (settled) return;
+      settled = true;
       navigator.serviceWorker.removeEventListener("message", onMessage);
       clearTimeout(timer);
     };
     const onMessage = (evt: MessageEvent) => {
-      if (evt.data?.type === "PRIME_COMPLETE" && evt.data?.manifestId === manifestId) {
+      if (!evt.data || evt.data.manifestId !== manifestId) return;
+      if (evt.data.type === "PRIME_COMPLETE") {
         cleanup();
-        resolve(true);
+        resolve("ok");
+      } else if (evt.data.type === "PRIME_FAILED") {
+        cleanup();
+        resolve("failed");
       }
     };
-    const timer = setTimeout(() => { cleanup(); resolve(false); }, SW_PRIME_TIMEOUT_MS);
-
-    signal.addEventListener("abort", () => { cleanup(); resolve(false); }, { once: true });
+    const timer = setTimeout(() => { cleanup(); resolve("timeout"); }, SW_PRIME_TIMEOUT_MS);
+    const onAbort = () => { cleanup(); resolve("aborted"); };
+    signal.addEventListener("abort", onAbort, { once: true });
 
     navigator.serviceWorker.addEventListener("message", onMessage);
     navigator.serviceWorker.controller.postMessage({
       type: "PRIME_OFFLINE_STAGED",
       manifestId,
+      assets: shellAssets,
     });
   });
+}
+
+/**
+ * Collect same-origin hashed asset URLs from the Vite build manifest.
+ * Falls back to empty array if manifest is unavailable (dev mode).
+ */
+async function collectBuildAssets(): Promise<string[]> {
+  try {
+    const res = await fetch("/.vite/manifest.json");
+    if (!res.ok) return [];
+    const manifest = await res.json() as Record<string, { file: string; css?: string[] }>;
+    const urls: string[] = [];
+    for (const entry of Object.values(manifest)) {
+      if (entry.file) urls.push(`/${entry.file}`);
+      for (const css of entry.css ?? []) urls.push(`/${css}`);
+    }
+    return urls;
+  } catch {
+    return [];
+  }
 }
 
 export function useOfflinePrepare(): [PrepareState, PrepareActions] {
@@ -263,20 +302,29 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
       await saveSnapshotAtomic(manifest.id, payload);
 
       if (signal.aborted) return;
-      setState((s) => ({ ...s, phase: "priming-sw", progress: 85 }));
+      setState((s) => ({ ...s, phase: "priming-sw", progress: 80 }));
 
-      // 5. Signal SW to prime shell cache (if available)
-      if (navigator.serviceWorker?.controller) {
-        const swReady = await waitForSwPrime(manifest.id, signal);
-        if (!swReady && !signal.aborted) {
-          console.warn("[offline-prepare] SW prime timed out — activating without shell confirmation");
-        }
+      // 5. Collect build assets + prime SW shell+chunks
+      const buildAssets = await collectBuildAssets();
+      const swResult = await waitForSwPrime(manifest.id, signal, buildAssets);
+
+      if (signal.aborted || swResult === "aborted") return;
+
+      if (swResult === "failed") {
+        throw new Error("sw_prime_failed");
       }
+      if (swResult === "timeout") {
+        throw new Error("sw_prime_timeout");
+      }
+      // "no_sw": SW unavailable — still activate (PWA not installed, e.g. dev)
+      // "ok": SW confirmed all assets cached
 
-      if (signal.aborted) return;
       setState((s) => ({ ...s, phase: "verifying", progress: 95 }));
 
-      // 6. Activate manifest (atomic pointer swap)
+      // 6. Update shell flag in IDB if SW prime succeeded, then activate
+      if (swResult === "ok") {
+        await updateManifestShellFlag(manifest.id, true);
+      }
       const activated = await activateManifest(manifest.id);
 
       setState({
