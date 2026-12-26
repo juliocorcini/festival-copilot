@@ -8,6 +8,8 @@
 
 import { ulid } from "../db/ids";
 import { validatePayloadSize } from "./guidePayloadSecurity";
+import { isValidTemplateType } from "../../../shared/guideTemplateConstants";
+import { validateTemplatePayload } from "../../../shared/guideTemplateValidation";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -650,11 +652,7 @@ export async function updateArticleRevision(
     try { JSON.parse(data.aliasesJson); } catch { return { ok: false, reason: "invalid_transition" }; }
   }
   if (data.templateType !== undefined && data.templateType !== null) {
-    const VALID_TEMPLATE_TYPES = new Set([
-      "compare","steps","checklist","cards","tips","schedule",
-      "table","highlight","phrase","info","planner","weather","custom",
-    ]);
-    if (!VALID_TEMPLATE_TYPES.has(data.templateType)) {
+    if (!isValidTemplateType(data.templateType)) {
       return { ok: false, reason: "invalid_transition" };
     }
   }
@@ -673,6 +671,15 @@ export async function updateArticleRevision(
     // Reject orphaned states: type set but no payload, or payload set but no type.
     if (finalType && !finalPayload) return { ok: false, reason: "invalid_transition" };
     if (!finalType && finalPayload) return { ok: false, reason: "invalid_transition" };
+
+    // Domain-level payload validation: check fields match the declared type.
+    // Runs only when both type and payload are present (non-null, non-orphaned).
+    if (finalType && finalPayload && finalType !== "custom") {
+      const domainResult = validateTemplatePayload(finalType, finalPayload);
+      if (!domainResult.ok) {
+        return { ok: false, reason: "invalid_transition" };
+      }
+    }
   }
 
   // Build atomic UPDATE with SET clause from patch fields.

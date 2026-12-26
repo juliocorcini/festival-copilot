@@ -108,7 +108,10 @@ describe("GAP-1: templateType/templatePayload extraction via PATCH", () => {
       authed("PUT", {
         expectedRevision: 1,
         templateType: "compare",
-        templatePayload: JSON.stringify({ items: [{ label: "A", value: "1" }, { label: "B", value: "2" }] }),
+        templatePayload: JSON.stringify({ options: [
+          { name: { en: "A", pt: "A" }, icon: "star", features: [{ text: { en: "F1", pt: "F1" }, included: true }] },
+          { name: { en: "B", pt: "B" }, icon: "flag", features: [{ text: { en: "F2", pt: "F2" }, included: false }] },
+        ] }),
       }),
       envWith(d1),
     );
@@ -280,6 +283,7 @@ describe("GAP-4: templateType change demotes approved article", () => {
         templateType: "compare",
         templatePayload: JSON.stringify({ options: [
           { name: { en: "A", pt: "A" }, icon: "star", features: [{ text: { en: "F", pt: "F" }, included: true }] },
+          { name: { en: "B", pt: "B" }, icon: "flag", features: [{ text: { en: "G", pt: "G" }, included: false }] },
         ] }),
       },
       1, NOW,
@@ -294,11 +298,18 @@ describe("GAP-4: templateType change demotes approved article", () => {
     await upsertArticle(d1, makeArticle("gap4-payload", {
       summaryStatus: "approved",
       templateType: "compare",
-      templatePayload: JSON.stringify({ items: [] }),
+      templatePayload: JSON.stringify({ options: [
+        { name: { en: "X", pt: "X" }, icon: "star", features: [{ text: { en: "F", pt: "F" }, included: true }] },
+        { name: { en: "Y", pt: "Y" }, icon: "flag", features: [{ text: { en: "G", pt: "G" }, included: false }] },
+      ] }),
     }));
     const result = await updateArticleRevision(
       d1, EDITION, "gap4-payload",
-      { templatePayload: JSON.stringify({ items: [{ label: "New" }] }) },
+      { templatePayload: JSON.stringify({ options: [
+        { name: { en: "X", pt: "X" }, icon: "star", features: [{ text: { en: "F", pt: "F" }, included: true }] },
+        { name: { en: "Y", pt: "Y" }, icon: "flag", features: [{ text: { en: "G", pt: "G" }, included: false }] },
+        { name: { en: "Z", pt: "Z" }, icon: "bolt", features: [{ text: { en: "H", pt: "H" }, included: true }] },
+      ] }) },
       1, NOW,
     );
     expect(result.ok).toBe(true);
