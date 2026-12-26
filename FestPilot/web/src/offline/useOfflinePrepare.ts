@@ -19,6 +19,7 @@ import {
   clearAllOfflineData,
   rollbackManifest,
   updateManifestShellFlag,
+  markManifestFailed,
 } from "./offlineStore";
 import type { OfflineManifest, SnapshotPayload } from "./types";
 
@@ -203,6 +204,19 @@ function collectBuildAssets(): string[] {
   return urls;
 }
 
+/**
+ * Warm critical lazy chunks by dynamic import — triggers SW fetch intercept which
+ * caches each chunk. Without this, never-visited routes (GuideScreen, TemplateRenderer)
+ * would fail offline. Each import() loads ~145KB + ~43KB = ~188KB of JS.
+ * Errors are silently swallowed — missing chunks degrade to online-only for that route.
+ */
+async function warmCriticalChunks(): Promise<void> {
+  await Promise.allSettled([
+    import("../routes/guide/GuideScreen"),
+    import("../routes/guide/visuals/TemplateRenderer"),
+  ]);
+}
+
 export function useOfflinePrepare(): [PrepareState, PrepareActions] {
   const [state, setState] = useState<PrepareState>(INITIAL_STATE);
   const abortRef = useRef<AbortController | null>(null);
@@ -214,6 +228,8 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
     const signal = ac.signal;
 
     setState({ ...INITIAL_STATE, phase: "fetching-lineup", progress: 5 });
+
+    let manifest: { id: string } | null = null;
 
     try {
       const payload: SnapshotPayload = {
@@ -304,7 +320,7 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
       setState((s) => ({ ...s, phase: "writing-idb", progress: 70 }));
 
       // 4. Create manifest and write to IDB
-      const manifest = await createManifest({
+      manifest = await createManifest({
         editionKey: opts.editionKey,
         festivalId: opts.festivalId,
         lang: opts.lang,
@@ -326,8 +342,21 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
       if (signal.aborted) return;
       setState((s) => ({ ...s, phase: "priming-sw", progress: 80 }));
 
-      // 5. Collect build assets + prime SW shell+chunks
+      // 5a. Warm critical lazy chunks so SW caches them on fetch intercept.
+      // Without this, routes never visited while online (e.g. GuideScreen) would
+      // fail offline with "Couldn't load this section" error boundary.
+      await warmCriticalChunks();
+
+      // 5b. Collect build assets (scripts + stylesheets + modulepreload)
       const buildAssets = collectBuildAssets();
+
+      // Fail-closed: refuse to prime if no build assets detected in production.
+      // An empty list means the DOM has no recognizable chunks → offline would
+      // have shell only, no app JS → useless.
+      if (buildAssets.length === 0 && !import.meta.env.DEV) {
+        throw new Error("no_build_assets");
+      }
+
       const swResult = await waitForSwPrime(manifest.id, signal, buildAssets);
 
       if (signal.aborted || swResult === "aborted") return;
@@ -372,7 +401,12 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
       });
     } catch (err) {
       if (signal.aborted) return;
-      // Attempt rollback if we were mid-activation
+      // Mark failed staging manifest so purge can clean it up (P1-ROOT-2).
+      // Without this, each failed prepare leaves orphaned IDB records permanently.
+      if (manifest?.id) {
+        try { await markManifestFailed(manifest.id); } catch { /* best effort */ }
+      }
+      // Attempt rollback to restore previous active manifest
       try { await rollbackManifest(); } catch { /* best effort */ }
       setState((s) => ({
         ...s,

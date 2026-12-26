@@ -295,6 +295,19 @@ export async function updateManifestShellFlag(manifestId: string, shell: boolean
   await txComplete(tx);
 }
 
+/** Mark a staging manifest as failed so purgeExpiredManifests can clean it up.
+ * Prevents orphaned staging manifests from accumulating in IDB after prepare failures. */
+export async function markManifestFailed(manifestId: string): Promise<void> {
+  const db = await openOfflineDB();
+  const tx = db.transaction(STORE_MANIFESTS, "readwrite");
+  const m = await getManifestInTx(tx, manifestId);
+  if (m && m.status === "staging") {
+    m.status = "failed";
+    tx.objectStore(STORE_MANIFESTS).put(m);
+  }
+  await txComplete(tx);
+}
+
 /** Promote a staging manifest to active and supersede the prior active manifest. */
 export async function activateManifest(manifestId: string): Promise<OfflineManifest> {
   const db = await openOfflineDB();
