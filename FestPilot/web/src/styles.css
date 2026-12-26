@@ -2818,6 +2818,29 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
+/* ======================================================================
+   §P2  WCAG 2.5.5 — 44px touch targets + 320px viewport safety
+   ====================================================================== */
+
+/* Explicit 44px minimum on all primary interactive elements (WCAG 2.5.5).
+   Padding alone can be close to 44px but not guaranteed across font sizes. */
+.btn, .chip, .link-btn, .seg button, .field { min-height: 44px; }
+.navitem { min-height: 48px; }
+
+/* 320px viewport: prevent horizontal overflow and text clipping. */
+@media (max-width: 360px) {
+  .btn { padding-inline: 12px; font-size: 14px; }
+  .chip { padding-inline: 10px; font-size: 12px; }
+  .field { padding: 12px 12px; font-size: 14px; }
+  .link-btn { font-size: 12px; padding: 6px 4px; }
+  .squad-hero h2 { font-size: 20px; }
+  .ob-title { font-size: 20px; }
+  .state h2 { font-size: 18px; }
+  /* Prevent card overflow */
+  .opt .opt-title { font-size: 16px; }
+  .opt .opt-ico { width: 40px; height: 40px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
