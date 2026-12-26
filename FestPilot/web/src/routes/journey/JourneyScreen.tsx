@@ -79,9 +79,12 @@ export function JourneyScreen(): JSX.Element {
   const [activeChapter, setActiveChapter] = useState<string>(returnSnapshot?.chapterId ?? chapterParam ?? "prep");
   const [expandedChapters, setExpandedChapters] = useState<Set<string>>(() => new Set(returnSnapshot?.expandedIds ?? []));
   const restored = useRef(false);
-  const scrollTimer = useRef<ReturnType<typeof setTimeout>>();
   const scrollRef = useRef<HTMLDivElement>(null);
   const chapterRefs = useRef<Map<string, HTMLElement>>(new Map());
+  // Live ref: updated on EVERY scroll event so cleanup/capture never reads a stale DOM value.
+  const lastScrollTopRef = useRef(0);
+  const activeChapterRef = useRef(activeChapter);
+  activeChapterRef.current = activeChapter;
 
   // Articles grouped by chapter — slug-first, categoryId fallback
   const articles = catalog?.articles ?? [];
@@ -193,22 +196,41 @@ export function JourneyScreen(): JSX.Element {
     return () => observer.disconnect();
   }, [articles.length]);
 
-  // React's scroll handler exists even if loading initially hides the container.
-  const handleScroll = () => {
-    if (scrollTimer.current) clearTimeout(scrollTimer.current);
-    scrollTimer.current = setTimeout(() => {
-      if (scrollRef.current) setPosition({ chapterId: activeChapter, scrollY: scrollRef.current.scrollTop });
-    }, 300);
-  };
-  useEffect(() => () => { if (scrollTimer.current) clearTimeout(scrollTimer.current); }, []);
+  // Scroll position tracking — uses a direct DOM listener (not React onScroll)
+  // so it re-registers when the scroll container appears (articles.length dep).
+  // The ref-based approach avoids stale scrollTop reads that caused the original
+  // regression (scrollRef.current.scrollTop could be 330 when visible scroll was 3241).
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+    let timeout: ReturnType<typeof setTimeout>;
+    const onScroll = () => {
+      lastScrollTopRef.current = container.scrollTop;
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        setPosition({ chapterId: activeChapterRef.current, scrollY: lastScrollTopRef.current });
+      }, 300);
+    };
+    container.addEventListener("scroll", onScroll, { passive: true });
+    return () => { clearTimeout(timeout); container.removeEventListener("scroll", onScroll); };
+  }, [articles.length, setPosition]);
+
+  // Flush on unmount: save lastScrollTopRef (not DOM, which may be reset by React).
+  useEffect(() => {
+    return () => {
+      if (lastScrollTopRef.current <= 0) return;
+      setPosition({ chapterId: activeChapterRef.current, scrollY: lastScrollTopRef.current });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setPosition]);
 
   const captureArticleReturn = (event: MouseEvent<HTMLDivElement>) => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const anchor = (event.target as Element | null)?.closest("a[href]");
     if (!anchor || !anchor.getAttribute("href")?.startsWith(`/f/${editionSlug}/guide/`)) return;
-    if (!scrollRef.current) return;
-    const snapshot = { chapterId: activeChapter, scrollY: scrollRef.current.scrollTop, expandedIds: Array.from(expandedChapters) };
-    if (scrollTimer.current) clearTimeout(scrollTimer.current);
+    // Read from lastScrollTopRef (always current), NOT scrollRef.current.scrollTop.
+    const scrollY = lastScrollTopRef.current || scrollRef.current?.scrollTop || 0;
+    const snapshot = { chapterId: activeChapterRef.current, scrollY, expandedIds: Array.from(expandedChapters) };
     try { sessionStorage.setItem(snapshotKey(editionSlug, location.key), JSON.stringify(snapshot)); } catch { /* Resume remains available */ }
     setPosition({ chapterId: snapshot.chapterId, scrollY: snapshot.scrollY });
   };
@@ -306,7 +328,7 @@ export function JourneyScreen(): JSX.Element {
       />
 
       {/* Scroll container */}
-      <div ref={scrollRef} className="journey-scroll" id="main" onScroll={handleScroll} onClickCapture={captureArticleReturn}>
+      <div ref={scrollRef} className="journey-scroll" id="main" onClickCapture={captureArticleReturn}>
         {/* Mode toggle */}
         <div className="journey-mode-bar">
           <div className="journey-mode-toggle" role="radiogroup" aria-label={t("journey.title")}>

@@ -16,35 +16,35 @@ interface Tip {
 
 const TIPS: Tip[] = [
   {
-    icon: "visibility",
-    headingEn: "Stay aware at Luz station",
-    headingPt: "Atenção na estação da Luz",
-    textEn: "Luz is busy. Keep valuables in your front pocket and bags zipped.",
-    textPt: "A Luz é movimentada. Mantenha objetos de valor no bolso da frente e bolsas fechadas.",
-    level: "high",
+    icon: "transfer_within_a_station",
+    headingEn: "Inside Luz Station",
+    headingPt: "Dentro da Estação da Luz",
+    textEn: "Transfers between rail and metro are inside the station. Follow the signs without going outside. Use your phone to check the route when needed; stay normally aware of your belongings, as in any busy station. Ask staff for help.",
+    textPt: "As baldeações entre trem e metrô acontecem dentro da estação. Siga as placas sem sair à rua. Use o celular para consultar o trajeto quando precisar; mantenha a atenção normal aos pertences, como em qualquer estação movimentada. Peça ajuda aos funcionários.",
+    level: "medium",
   },
   {
-    icon: "group",
-    headingEn: "Travel with your group",
-    headingPt: "Viaje em grupo",
-    textEn: "Avoid walking alone late at night. Stick with your friends, especially after the last set.",
-    textPt: "Evite andar sozinho à noite. Fique com seus amigos, especialmente após o último show.",
-    level: "high",
+    icon: "directions_walk",
+    headingEn: "Outside: Luz, Sé and Santa Ifigênia",
+    headingPt: "Na rua: Luz, Sé e Santa Ifigênia",
+    textEn: "If visiting the surrounding area, prefer daylight, leave luggage at your accommodation and check your route before walking. Avoid using your phone distractedly on the street. This advice is for the area outside, not the station itself.",
+    textPt: "Se for conhecer a região, prefira o dia, deixe as malas na hospedagem e confira o caminho antes de caminhar. Evite usar o celular distraidamente na rua. A orientação é para o entorno, não para dentro da estação.",
+    level: "medium",
   },
   {
-    icon: "smartphone",
-    headingEn: "Phone out of sight",
-    headingPt: "Celular guardado",
-    textEn: "Use your phone quickly and put it back. Don't walk with it in your hand.",
-    textPt: "Use o celular rapidamente e guarde. Não ande com ele na mão.",
+    icon: "directions_subway",
+    headingEn: "Prefer metro when practical",
+    headingPt: "Prefira o metrô quando for conveniente",
+    textEn: "When stations are near both ends and service is operating, metro avoids road traffic and often costs less. For a remote destination, use the metro to the nearest practical station and take a ride from there.",
+    textPt: "Quando origem e destino ficam perto de estações e o serviço funciona, o metrô evita trânsito e costuma custar menos. Para um destino distante, vá até a estação mais conveniente e pegue uma corrida a partir dali.",
     level: "medium",
   },
   {
     icon: "local_taxi",
-    headingEn: "Use official transport",
-    headingPt: "Use transporte oficial",
-    textEn: "Take the official shuttle or a registered ride app. Avoid unlicensed vehicles.",
-    textPt: "Use o shuttle oficial ou app de transporte. Evite veículos sem registro.",
+    headingEn: "Uber/99 when needed",
+    headingPt: "Uber/99 quando precisar",
+    textEn: "After the last train, for long walks or with lots of luggage, compare Uber/99. Choose a well-lit pickup point and match the number plate, car and driver with the app before entering.",
+    textPt: "Após o último trem, para caminhadas longas ou com muitas malas, compare Uber/99. Escolha um ponto iluminado e confira placa, carro e motorista no app antes de embarcar.",
     level: "medium",
   },
 ];
@@ -69,6 +69,7 @@ export function SafetyTips({ lang }: Props): JSX.Element {
               display: "flex",
               alignItems: "flex-start",
               gap: 12,
+              minWidth: 0,
               padding: "12px 14px",
               borderRadius: 10,
               borderLeft: `3px solid ${tip.level === "high" ? "#e74c3c" : "var(--accent)"}`,
@@ -76,16 +77,19 @@ export function SafetyTips({ lang }: Props): JSX.Element {
           >
             <span
               className="ms"
+              aria-hidden="true"
               style={{
                 fontSize: 20,
                 color: tip.level === "high" ? "#e74c3c" : "var(--accent)",
                 flexShrink: 0,
+                width: 20,
+                overflow: "hidden",
                 marginTop: 1,
               }}
             >
               {tip.icon}
             </span>
-            <div>
+            <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: "var(--ink)", marginBottom: 2 }}>
                 {lang === "pt" ? tip.headingPt : tip.headingEn}
               </div>
