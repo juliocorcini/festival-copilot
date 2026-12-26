@@ -48,7 +48,8 @@ function toGroupDto(row: GroupRow): GroupDto {
   };
 }
 
-const GROUP_SELECT = `
+// D1-optimized: single-group query uses correlated subqueries (1 row = 3 subqueries, cheap).
+const GROUP_SELECT_SINGLE = `
   SELECT g.id AS id, g.name AS name, g.emoji AS emoji, g.festival_id AS festivalId,
          g.created_by_user_id AS createdBy,
          (SELECT count(*) FROM group_member m WHERE m.group_id = g.id) AS memberCount,
@@ -63,22 +64,39 @@ export async function getGroupForUser(
   userId: string
 ): Promise<GroupDto | null> {
   const row = await db
-    .prepare(`${GROUP_SELECT} WHERE g.id = ?`)
+    .prepare(`${GROUP_SELECT_SINGLE} WHERE g.id = ?`)
     .bind(userId, groupId)
     .first<GroupRow>();
   if (!row || row.myRole == null) return null;
   return toGroupDto(row);
 }
 
-/** Every squad the caller belongs to, most-recently-joined first. */
+/**
+ * Every squad the caller belongs to, most-recently-joined first.
+ *
+ * D1 optimization (0019):
+ *  - Drives from group_member WHERE user_id=? → uses idx_group_member_user (covering).
+ *  - myRole comes directly from gm.role (JOIN already has the row) → eliminates 1 subquery.
+ *  - memberCount stays as correlated subquery → uses PK (group_id, user_id) for the
+ *    ~3-10 groups the user belongs to. A LEFT JOIN GROUP BY would full-scan all groups.
+ *  - Invite token subquery uses idx_group_invite_group → cheap, kept as-is.
+ *  - Net: 3 subqueries/row → 1 subquery/row + 1 cheap indexed subquery/row.
+ *         Bind params: 2 → 1.
+ */
 export async function listMyGroups(db: D1Database, userId: string): Promise<GroupDto[]> {
   const { results } = await db
     .prepare(
-      `${GROUP_SELECT}
-        JOIN group_member gm ON gm.group_id = g.id AND gm.user_id = ?
-       ORDER BY gm.joined_at_utc DESC`
+      `SELECT g.id AS id, g.name AS name, g.emoji AS emoji, g.festival_id AS festivalId,
+              g.created_by_user_id AS createdBy,
+              (SELECT count(*) FROM group_member m WHERE m.group_id = g.id) AS memberCount,
+              gm.role AS myRole,
+              (SELECT token FROM group_invite i WHERE i.group_id = g.id ORDER BY i.id ASC LIMIT 1) AS token
+         FROM group_member gm
+         JOIN app_group g ON g.id = gm.group_id
+        WHERE gm.user_id = ?
+        ORDER BY gm.joined_at_utc DESC`
     )
-    .bind(userId, userId)
+    .bind(userId)
     .all<GroupRow>();
   return results.map(toGroupDto);
 }

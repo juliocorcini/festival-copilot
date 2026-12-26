@@ -130,6 +130,80 @@ describe("groups — join by invite (UC-17, cap 50)", () => {
   });
 });
 
+describe("groups — listMyGroups at scale (D1 optimization 0019)", () => {
+  let d1: D1Database;
+  beforeEach(async () => ({ d1 } = await freshDb()));
+
+  it("returns correct data for a user in multiple groups with many total members", async () => {
+    const alice = await makeUser(d1, "Alice");
+    const bob = await makeUser(d1, "Bob");
+
+    const groups: Array<{ id: string; name: string; memberCount: number }> = [];
+
+    // Create 5 groups owned by Alice, each with varying member counts
+    for (let g = 0; g < 5; g++) {
+      const group = await createGroup(
+        d1,
+        alice.id,
+        { name: `Squad-${g}`, emoji: null, festivalId: FESTIVAL_ID },
+        `t-create-${g}`
+      );
+      let members = 1; // owner
+      // Add 2-8 extra members per group (total ~25-45 members across groups)
+      const extraCount = 2 + g;
+      for (let m = 0; m < extraCount; m++) {
+        const member = await makeUser(d1, `G${g}-M${m}`);
+        await joinByToken(d1, member.id, group.inviteToken!, `t-join-${g}-${m}`);
+        members++;
+      }
+      groups.push({ id: group.id, name: group.name, memberCount: members });
+    }
+
+    // Create 3 groups owned by Bob that Alice is NOT in (noise groups)
+    for (let g = 0; g < 3; g++) {
+      const group = await createGroup(
+        d1,
+        bob.id,
+        { name: `Bob-Squad-${g}`, emoji: null, festivalId: FESTIVAL_ID },
+        `t-bob-${g}`
+      );
+      for (let m = 0; m < 4; m++) {
+        const member = await makeUser(d1, `B${g}-M${m}`);
+        await joinByToken(d1, member.id, group.inviteToken!, `t-bob-join-${g}-${m}`);
+      }
+    }
+
+    // Bob joins one of Alice's groups
+    const aliceGroup0 = groups[0]!;
+    await joinByToken(d1, bob.id, (await getGroupForUser(d1, aliceGroup0.id, alice.id))!.inviteToken!, "t-bob-xjoin");
+    groups[0]!.memberCount++;
+
+    // listMyGroups should return exactly Alice's 5 groups (not Bob's 3)
+    const mine = await listMyGroups(d1, alice.id);
+    expect(mine).toHaveLength(5);
+    expect(mine.map((g) => g.name).sort()).toEqual(groups.map((g) => g.name).sort());
+
+    // Verify memberCount accuracy for each group
+    for (const expected of groups) {
+      const actual = mine.find((g) => g.id === expected.id);
+      expect(actual, `Group ${expected.name} missing`).toBeDefined();
+      expect(actual!.memberCount).toBe(expected.memberCount);
+    }
+
+    // Verify role: Alice is owner of all her groups
+    expect(mine.every((g) => g.role === "owner")).toBe(true);
+
+    // Verify each group has an invite token
+    expect(mine.every((g) => g.inviteToken != null)).toBe(true);
+
+    // Bob should see only the 3 he owns + 1 he joined = 4
+    const bobGroups = await listMyGroups(d1, bob.id);
+    expect(bobGroups).toHaveLength(4);
+    expect(bobGroups.find((g) => g.id === aliceGroup0.id)!.role).toBe("member");
+    expect(bobGroups.filter((g) => g.role === "owner")).toHaveLength(3);
+  });
+});
+
 describe("groups — preview, members, leave", () => {
   let d1: D1Database;
   beforeEach(async () => ({ d1 } = await freshDb()));
