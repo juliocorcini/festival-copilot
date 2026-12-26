@@ -1,10 +1,7 @@
 /**
- * Table template renderer — data-driven responsive table.
- * Candidate file: web/src/routes/guide/visuals/TableTemplate.tsx
- *
- * Covers patterns from: WeatherTable, BudgetTable, TransportTable.
- * Responsive: horizontal scroll on narrow viewports.
- * Supports text, number, boolean (check/close icon), and icon columns.
+ * TableTemplate — a11y patched candidate.
+ * Changes: scope="col" on th, <caption> element, aria-label on boolean cells.
+ * Candidate: replace web/src/routes/guide/visuals/TableTemplate.tsx
  */
 import type { TablePayload, BilingualText } from "../../../domain/guideTemplates";
 
@@ -12,17 +9,22 @@ interface Props { data: TablePayload; lang: "en" | "pt" }
 
 function t(bi: BilingualText, lang: "en" | "pt"): string { return lang === "pt" ? bi.pt : bi.en; }
 
-function CellValue({ value, type }: { value: unknown; type: string }): JSX.Element {
+function CellValue({ value, type, lang }: { value: unknown; type: string; lang: "en" | "pt" }): JSX.Element {
   if (type === "boolean") {
     const checked = value === true || value === "true";
     return (
-      <span className="ms" style={{ fontSize: 16, color: checked ? "#2db6a6" : "var(--muted)" }}>
+      <span
+        className="ms"
+        role="img"
+        aria-label={checked ? (lang === "pt" ? "sim" : "yes") : (lang === "pt" ? "não" : "no")}
+        style={{ fontSize: 16, color: checked ? "#2db6a6" : "var(--muted)" }}
+      >
         {checked ? "check" : "close"}
       </span>
     );
   }
   if (type === "icon") {
-    return <span className="ms" style={{ fontSize: 18, color: "var(--accent)" }}>{String(value ?? "")}</span>;
+    return <span className="ms" aria-hidden="true" style={{ fontSize: 18, color: "var(--accent)" }}>{String(value ?? "")}</span>;
   }
   if (type === "number") {
     return <span style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 600 }}>{String(value ?? "")}</span>;
@@ -42,11 +44,17 @@ export function TableTemplate({ data, lang }: Props): JSX.Element {
             minWidth: data.columns.length > 3 ? 400 : undefined,
           }}
         >
+          {data.caption && (
+            <caption style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0,0,0,0)" }}>
+              {t(data.caption, lang)}
+            </caption>
+          )}
           <thead>
             <tr>
               {data.columns.map((col) => (
                 <th
                   key={col.key}
+                  scope="col"
                   style={{
                     padding: "10px 12px",
                     borderBottom: "2px solid var(--accent)",
@@ -83,7 +91,7 @@ export function TableTemplate({ data, lang }: Props): JSX.Element {
                       whiteSpace: col.type === "number" ? "nowrap" : undefined,
                     }}
                   >
-                    <CellValue value={row[col.key]} type={col.type} />
+                    <CellValue value={row[col.key]} type={col.type} lang={lang} />
                   </td>
                 ))}
               </tr>
