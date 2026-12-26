@@ -3,11 +3,12 @@
  * Seed guide data for E2E tests via admin API (portable, no docker exec needed).
  *
  * Seeds:
- * 1. tomorrowland-brasil-2027: 46 approved articles + 6 draft articles = 52 total, 6 categories
+ * 1. tomorrowland-brasil-2027: 52 approved articles + 6 draft-only articles = 58 total, 6 categories
  * 2. tomorrowland-brasil-2028 (synthetic): 5 approved articles for cross-edition safety
  *
- * DRAFT articles (never approved, never published):
- *   budget, gru-shuttle, lineup, lockers, metro-night, tent-rental
+ * All 52 original production-parity articles are APPROVED (including budget, lineup, etc.).
+ * 6 ADDITIONAL draft-only articles exist exclusively for draft-safety testing:
+ *   draft-budget, draft-shuttle, draft-lineup, draft-lockers, draft-metro, draft-tent
  *
  * Usage: node web/e2e/seed-guide-e2e.mjs [apiUrl] [adminToken]
  *   Defaults: http://127.0.0.1:8787  (token from FP_ADMIN_TOKEN env var)
@@ -97,9 +98,19 @@ const ARTICLES_BR27 = [
   { slug: "beach",         cat: "explore",         title: "Beach Guide" },
 ];
 
-/** Articles that must NEVER be approved (remain as drafts in the E2E DB).
- * These exercise the draft-safety contract: public API must never expose them. */
-const DRAFT_SLUGS = new Set(["budget", "gru-shuttle", "lineup", "lockers", "metro-night", "tent-rental"]);
+/** 6 draft-only articles — ADDITIONAL to the 52 production-parity articles.
+ * These exist exclusively for draft-safety testing: public API must never expose them.
+ * Slugs are distinct from the 52 approved articles to avoid slug conflicts. */
+const DRAFT_ARTICLES_BR27 = [
+  { slug: "draft-budget",   cat: "practical",       title: "[DRAFT] Budget Planner v2" },
+  { slug: "draft-shuttle",  cat: "transport",       title: "[DRAFT] GRU Shuttle Update" },
+  { slug: "draft-lineup",   cat: "music-friends",   title: "[DRAFT] Lineup Preview" },
+  { slug: "draft-lockers",  cat: "practical",       title: "[DRAFT] Lockers Map" },
+  { slug: "draft-metro",    cat: "transport",       title: "[DRAFT] Metro Night Schedule" },
+  { slug: "draft-tent",     cat: "accommodation",   title: "[DRAFT] Tent Rental Guide" },
+];
+
+const DRAFT_SLUGS = new Set(DRAFT_ARTICLES_BR27.map((a) => a.slug));
 
 /** 5 synthetic articles for BR2028 cross-edition safety testing. */
 const ARTICLES_BR28 = [
@@ -127,14 +138,19 @@ async function seedEdition(editionSlug, articles, label, draftSlugs = new Set())
 
   const expectedApproved = articles.filter((a) => !draftSlugs.has(a.slug)).length;
 
-  // Check if edition already has the expected approved count
-  const catalogRes = await fetch(`${API_URL}/api/guides/${editionSlug}`);
-  if (catalogRes.ok) {
-    const catalog = await catalogRes.json();
-    const approvedCount = (catalog.articles ?? []).length;
-    if (approvedCount >= expectedApproved) {
-      console.log(`  Already seeded: ${approvedCount} approved (expected ${expectedApproved}). Skipping.`);
-      return { seeded: false, count: approvedCount };
+  // Skip only when seeding approved articles and the count already matches.
+  // Draft-only batches (expectedApproved=0) always run — the public catalog
+  // doesn't expose them, so we can't detect their presence from the API.
+  // The underlying PUT is idempotent (409 on revision conflict), so re-runs are safe.
+  if (expectedApproved > 0) {
+    const catalogRes = await fetch(`${API_URL}/api/guides/${editionSlug}`);
+    if (catalogRes.ok) {
+      const catalog = await catalogRes.json();
+      const approvedCount = (catalog.articles ?? []).length;
+      if (approvedCount >= expectedApproved) {
+        console.log(`  Already seeded: ${approvedCount} approved (expected ${expectedApproved}). Skipping.`);
+        return { seeded: false, count: approvedCount };
+      }
     }
   }
 
@@ -193,8 +209,11 @@ async function main() {
   }
   console.log("API healthy ✓");
 
-  // Seed BR2027 (52 articles, 6 as drafts)
-  const br27 = await seedEdition(EDITION_BR27, ARTICLES_BR27, "Brasil 2027 (52 articles)", DRAFT_SLUGS);
+  // Seed BR2027 — 52 production-parity articles, ALL approved
+  const br27 = await seedEdition(EDITION_BR27, ARTICLES_BR27, "Brasil 2027 (52 approved articles)");
+
+  // Seed BR2027 — 6 draft-only articles (never approved)
+  const br27Drafts = await seedEdition(EDITION_BR27, DRAFT_ARTICLES_BR27, "Brasil 2027 DRAFTS (6 articles)", DRAFT_SLUGS);
 
   // Seed BR2028 synthetic (5 articles, ALL approved — no drafts)
   const br28 = await seedEdition(EDITION_BR28, ARTICLES_BR28, "Brasil 2028 synthetic (5 articles)");
@@ -212,10 +231,12 @@ async function main() {
   }
 
   console.log("\n✓ Guide E2E seed complete.");
-  console.log(`  BR2027: ${br27.count} articles ${br27.seeded ? "(freshly seeded)" : "(already present)"}`);
-  console.log(`  BR2028: ${br28.count} articles ${br28.seeded ? "(freshly seeded)" : "(already present)"}`);
-  console.log(`  Draft slugs (not approved): ${[...DRAFT_SLUGS].join(", ")}`);
-  console.log(`  Expected public: 46 BR27 approved + 5 BR28 approved = 51 total`);
+  console.log(`  BR2027 approved: ${br27.count} articles ${br27.seeded ? "(freshly seeded)" : "(already present)"}`);
+  console.log(`  BR2027 drafts:   ${br27Drafts.count} articles ${br27Drafts.seeded ? "(freshly seeded)" : "(already present)"}`);
+  console.log(`  BR2028 approved: ${br28.count} articles ${br28.seeded ? "(freshly seeded)" : "(already present)"}`);
+  console.log(`  Draft slugs (never approved): ${[...DRAFT_SLUGS].join(", ")}`);
+  console.log(`  Expected public: 52 BR27 approved + 5 BR28 approved = 57 total`);
+  console.log(`  Expected total in DB: 58 BR27 (52+6) + 5 BR28 = 63`);
 }
 
 main().catch((e) => {
