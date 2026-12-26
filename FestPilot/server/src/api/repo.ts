@@ -205,8 +205,13 @@ export interface FestivalMapInput {
   baseDayKey: string;
   transform: MapTransformDoc;
   revision?: number;
-  /** Optimistic locking: if set, the server uses CAS (409 on revision mismatch). */
-  expectedRevision?: number;
+  /**
+   * Optimistic locking — drives the CAS mode:
+   *   null    → first save (INSERT ON CONFLICT DO NOTHING)
+   *   number  → update existing row (UPDATE WHERE revision = X)
+   *   undefined → legacy auto-increment (backward compat)
+   */
+  expectedRevision?: number | null;
 }
 
 /** Build a client URL from a stored asset key. Static keys resolve under the web origin. */
@@ -305,6 +310,36 @@ export async function casUpdateFestivalMap(
       nowIso,
       festivalId,
       expectedRevision,
+    )
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+/**
+ * Atomic first-save: INSERT only if no row exists for this festival.
+ * Returns true if the insert succeeded, false if a row already exists (race).
+ * Uses INSERT ... ON CONFLICT(festival_id) DO NOTHING for atomicity.
+ */
+export async function casInsertFestivalMap(
+  db: D1Database,
+  festivalId: string,
+  input: FestivalMapInput,
+  nowIso: string,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `INSERT INTO festival_map
+         (festival_id, asset_slug, base_night_key, base_day_key, transform_json, revision, updated_at_utc)
+       VALUES (?, ?, ?, ?, ?, 1, ?)
+       ON CONFLICT(festival_id) DO NOTHING`
+    )
+    .bind(
+      festivalId,
+      input.assetSlug,
+      input.baseNightKey,
+      input.baseDayKey,
+      JSON.stringify(input.transform),
+      nowIso,
     )
     .run();
   return (result.meta?.changes ?? 0) > 0;

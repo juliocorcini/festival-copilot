@@ -254,10 +254,11 @@ export function AdminMapEditorScreen(): JSX.Element {
         })),
       },
     };
-    // Optimistic locking: send the revision we loaded so the server can CAS.
-    if (knownRevision !== null) {
-      input.expectedRevision = knownRevision;
-    }
+    // Optimistic locking: always send expectedRevision for CAS.
+    // null → "first save, no row should exist" (server INSERT ON CONFLICT DO NOTHING)
+    // number → "row exists at this revision" (server UPDATE WHERE revision = X)
+    // undefined / absent → legacy auto-increment (backward compat for scripts)
+    input.expectedRevision = knownRevision;
     try {
       const r = await saveFestivalMap(festivalId, input);
       setKnownRevision(r.revision);

@@ -11,7 +11,7 @@ import {
   listFestivalSuggestions,
   updateSuggestionStatus,
 } from "./festivalSuggestions";
-import { getFestivalMap, upsertFestivalMap, casUpdateFestivalMap, type FestivalMapInput } from "./repo";
+import { getFestivalMap, upsertFestivalMap, casUpdateFestivalMap, casInsertFestivalMap, type FestivalMapInput } from "./repo";
 import {
   buildPublicCatalog,
   getArticle,
@@ -713,22 +713,45 @@ admin.post("/festivals/:id/map", async (c) => {
   const current = await getFestivalMap(c.env.DB, festivalId);
   const nowIso = new Date().toISOString();
 
-  if (typeof body.expectedRevision === "number") {
-    const newRevision = body.expectedRevision + 1;
-    const applied = current
-      ? await casUpdateFestivalMap(c.env.DB, festivalId, body, body.expectedRevision, newRevision, nowIso)
-      : false; // CAS requires an existing row; first save uses upsert below
-    if (!applied && current) {
+  // CAS paths: expectedRevision distinguishes null / number / undefined
+  // null  → "first save, no row should exist" (INSERT ON CONFLICT DO NOTHING)
+  // number → "row exists at exactly this revision" (UPDATE WHERE revision = X)
+  // undefined → legacy auto-increment (backward compat for scripts/CLI)
+
+  if (body.expectedRevision === null) {
+    // First-save path: client loaded a blank editor, expects no row.
+    if (current) {
       return c.json({
         error: "conflict",
-        message: `Map was modified (expected revision ${body.expectedRevision}, current is ${current.revision}). Reload and retry.`,
+        message: `Map was created by another editor (revision ${current.revision}). Reload and retry.`,
         currentRevision: current.revision,
       }, 409);
     }
-    if (!current) {
-      // First save — no existing row to CAS against; use upsert with revision 1
-      await upsertFestivalMap(c.env.DB, festivalId, { ...body, revision: 1 }, nowIso);
-      return c.json({ ok: true, festivalId, revision: 1 });
+    const inserted = await casInsertFestivalMap(c.env.DB, festivalId, body, nowIso);
+    if (!inserted) {
+      // Ultra-tight race: row appeared between the SELECT and INSERT — re-read and 409.
+      const fresh = await getFestivalMap(c.env.DB, festivalId);
+      return c.json({
+        error: "conflict",
+        message: `Map was created by another editor (revision ${fresh?.revision ?? 1}). Reload and retry.`,
+        currentRevision: fresh?.revision ?? 1,
+      }, 409);
+    }
+    return c.json({ ok: true, festivalId, revision: 1 });
+  }
+
+  if (typeof body.expectedRevision === "number") {
+    // CAS update: row must exist and match this exact revision.
+    const newRevision = body.expectedRevision + 1;
+    const applied = current
+      ? await casUpdateFestivalMap(c.env.DB, festivalId, body, body.expectedRevision, newRevision, nowIso)
+      : false;
+    if (!applied) {
+      return c.json({
+        error: "conflict",
+        message: `Map was modified (expected revision ${body.expectedRevision}, current is ${current?.revision ?? "unknown"}). Reload and retry.`,
+        currentRevision: current?.revision ?? null,
+      }, 409);
     }
     return c.json({ ok: true, festivalId, revision: newRevision });
   }
