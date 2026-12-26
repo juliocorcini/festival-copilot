@@ -19,6 +19,7 @@ import {
   clearAllOfflineData,
   rollbackManifest,
   updateManifestShellFlag,
+  updateManifestMapFlag,
   markManifestFailed,
 } from "./offlineStore";
 import type { OfflineManifest, SnapshotPayload } from "./types";
@@ -206,14 +207,17 @@ function collectBuildAssets(): string[] {
 
 /**
  * Warm critical lazy chunks by dynamic import — triggers SW fetch intercept which
- * caches each chunk. Without this, never-visited routes (GuideScreen, TemplateRenderer)
- * would fail offline. Each import() loads ~145KB + ~43KB = ~188KB of JS.
+ * caches each chunk. Without this, never-visited routes (GuideScreen, TemplateRenderer,
+ * MapScreen) would fail offline.
+ *
+ * JS size: GuideScreen ~145KB + TemplateRenderer ~43KB + MapScreen ~80KB ≈ 268KB.
  * Errors are silently swallowed — missing chunks degrade to online-only for that route.
  */
 async function warmCriticalChunks(): Promise<void> {
   await Promise.allSettled([
     import("../routes/guide/GuideScreen"),
     import("../routes/guide/visuals/TemplateRenderer"),
+    import("../routes/MapScreen"),
   ]);
 }
 
@@ -384,9 +388,12 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
         throw new Error("empty_manifest");
       }
 
-      // 6. Update shell flag in IDB if SW prime succeeded, then activate
+      // 6. Update shell + map flags if SW prime succeeded, then activate.
+      // Map static assets (images, transform) are part of the SW SHELL list,
+      // so they're cached whenever shell priming succeeds.
       if (swResult === "ok") {
         await updateManifestShellFlag(manifest.id, true);
+        await updateManifestMapFlag(manifest.id, true);
       }
       const activated = await activateManifest(manifest.id);
 

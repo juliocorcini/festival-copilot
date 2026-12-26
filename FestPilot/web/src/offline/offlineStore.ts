@@ -295,6 +295,23 @@ export async function updateManifestShellFlag(manifestId: string, shell: boolean
   await txComplete(tx);
 }
 
+/** Set the map content flag on a staging manifest.
+ * Map static assets (images, transform.json) are part of the SW SHELL list,
+ * so they are cached whenever shell priming succeeds. This flag reports that
+ * honestly so the UI can show the map tab as available offline. */
+export async function updateManifestMapFlag(manifestId: string, map: boolean): Promise<void> {
+  const db = await openOfflineDB();
+  const tx = db.transaction(STORE_MANIFESTS, "readwrite");
+  const manifest = await getManifestInTx(tx, manifestId);
+  if (!manifest || manifest.status !== "staging") {
+    await txComplete(tx);
+    return;
+  }
+  manifest.contentFlags.map = map;
+  tx.objectStore(STORE_MANIFESTS).put(manifest);
+  await txComplete(tx);
+}
+
 /** Mark a staging manifest as failed so purgeExpiredManifests can clean it up.
  * Prevents orphaned staging manifests from accumulating in IDB after prepare failures. */
 export async function markManifestFailed(manifestId: string): Promise<void> {

@@ -108,6 +108,21 @@ function readStringArray(v: unknown, max: number): string[] {
   return out;
 }
 
+/** Build a scoped weak ETag that is unique per group + endpoint + sub-resource.
+ *
+ * Format: `W/"g-<id8>.<scope>-r<revision>"`
+ * Examples:
+ *   detail  → W/"g-M8FX8TKQ.d-r3"
+ *   plan    → W/"g-M8FX8TKQ.p.FRIDAY-r3"
+ *   events  → W/"g-M8FX8TKQ.ev-r3"
+ *   mp/:id  → W/"g-M8FX8TKQ.mp.ABC-r3"
+ *
+ * This prevents cross-endpoint collisions: a 304 for /events will NEVER match
+ * an If-None-Match from /board, even at the same revision. */
+function scopedEtag(groupId: string, scope: string, revision: number): string {
+  return `W/"g-${groupId.slice(-8)}.${scope}-r${revision}"`;
+}
+
 /** Check if a revision-based ETag matches the client's If-None-Match.
  *
  * Call AFTER auth + membership (revocation is always evaluated per hit).
@@ -115,10 +130,14 @@ function readStringArray(v: unknown, max: number): string[] {
  * On 304: saves all data-fetch queries (5-20 rows depending on endpoint).
  * Returns 304 Response if match, null otherwise (caller proceeds with full query).
  *
+ * @param scope  Endpoint namespace (e.g. "d", "ev", "mp", "p.FRIDAY"). Must be
+ *               stable per logical resource so the same request always produces
+ *               the same ETag. See scopedEtag() for format.
+ *
  * Cache-Control: private, no-store prevents browsers from caching across accounts. */
-function revisionEtag(c: Ctx, groupId: string, revision: number | null): Response | null {
+function revisionEtag(c: Ctx, groupId: string, revision: number | null, scope: string): Response | null {
   if (revision == null) return null;
-  const etag = `W/"g-${groupId.slice(-8)}-r${revision}"`;
+  const etag = scopedEtag(groupId, scope, revision);
   if (etagMatches(c.req.header("if-none-match"), etag)) {
     return new Response(null, {
       status: 304,
@@ -128,16 +147,16 @@ function revisionEtag(c: Ctx, groupId: string, revision: number | null): Respons
   return null;
 }
 
-/** Respond with JSON + revision-based ETag + private/no-store cache headers.
+/** Respond with JSON + scoped revision-based ETag + private/no-store cache headers.
  *
  * Security contract — enforced by route ordering (caller/member BEFORE this):
  *   1. Auth + membership are ALWAYS evaluated per request (no short-circuit)
  *   2. Revocation is immediate: if membership was lost, the route returns 401/404
  *   3. Cache-Control: private, no-store — browsers never cache group data */
-function jsonWithEtag(_c: Ctx, data: unknown, groupId: string, revision: number | null, status: 200 | 201 = 200): Response {
+function jsonWithEtag(_c: Ctx, data: unknown, groupId: string, revision: number | null, scope: string, status: 200 | 201 = 200): Response {
   const body = JSON.stringify(data);
   const etag = revision != null
-    ? `W/"g-${groupId.slice(-8)}-r${revision}"`
+    ? scopedEtag(groupId, scope, revision)
     : undefined;
   const headers: Record<string, string> = {
     "Content-Type": "application/json; charset=utf-8",
@@ -164,7 +183,7 @@ groups.get("/mine", async (c) => {
   if (!user) return c.json({ error: "unauthorized" }, 401);
   const list = await listMyGroups(c.env.DB, user.id);
   // /mine lists multiple groups — no single group revision. Body hash would not save reads.
-  return jsonWithEtag(c, { groups: list }, "", null);
+  return jsonWithEtag(c, { groups: list }, "", null, "mine");
 });
 
 // Create a squad (#23.4). Caller becomes owner; an invite token is minted immediately.
@@ -221,10 +240,10 @@ groups.get("/:id", async (c) => {
   if (!group) return c.json({ error: "not found" }, 404);
   // Cheap revision check BEFORE expensive listMembers query (saves ~5-10 D1 rows)
   const rev = await getGroupRevision(c.env.DB, id);
-  const cached = revisionEtag(c, id, rev);
+  const cached = revisionEtag(c, id, rev, "d");
   if (cached) return cached;
   const members = await listMembers(c.env.DB, id, user.id);
-  return jsonWithEtag(c, { group, members }, id, rev);
+  return jsonWithEtag(c, { group, members }, id, rev, "d");
 });
 
 // --- Shared timetable (Gate 4.3, DEC-013/019). All member-gated; owner-gated where noted. ---
@@ -235,11 +254,12 @@ groups.get("/:id/plan", async (c) => {
   if ("status" in m) return c.json({ error: "no" }, m.status);
   const day = readString(c.req.query("day"), 32);
   if (!day) return c.json({ error: "day is required" }, 400);
+  const planScope = `p.${day}`;
   const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev);
+  const cached = revisionEtag(c, m.group.id, rev, planScope);
   if (cached) return cached;
   const data = await getSquadPlanData(c.env.DB, m.group.id, m.user.id, day);
-  return jsonWithEtag(c, { plan: data }, m.group.id, rev);
+  return jsonWithEtag(c, { plan: data }, m.group.id, rev, planScope);
 });
 
 // The squad's plan-change history (G4, E07 — DEC-095): who re-shared, the net effect, coalesced.
@@ -248,10 +268,10 @@ groups.get("/:id/plan/history", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
   const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev);
+  const cached = revisionEtag(c, m.group.id, rev, "ph");
   if (cached) return cached;
   const changes = await listPlanChanges(c.env.DB, m.group.id, m.user.id, 40);
-  return jsonWithEtag(c, { changes }, m.group.id, rev);
+  return jsonWithEtag(c, { changes }, m.group.id, rev, "ph");
 });
 
 // Share my locked plan for a day (#23.8). Body: { day, slots, shareFavorites, favoriteActKeys }.
@@ -332,10 +352,10 @@ groups.get("/:id/board", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
   const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev);
+  const cached = revisionEtag(c, m.group.id, rev, "b");
   if (cached) return cached;
   const notes = await listNotes(c.env.DB, m.group.id, m.user.id);
-  return jsonWithEtag(c, { notes }, m.group.id, rev);
+  return jsonWithEtag(c, { notes }, m.group.id, rev, "b");
 });
 
 // Post a note. Body: { body }. Trimmed + capped; empty is rejected.
@@ -459,10 +479,10 @@ groups.get("/:id/meeting-points", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
   const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev);
+  const cached = revisionEtag(c, m.group.id, rev, "mp");
   if (cached) return cached;
   const points = await listMeetingPoints(c.env.DB, m.group.festivalId, m.group.id, m.user.id, new Date().toISOString());
-  return jsonWithEtag(c, { meetingPoints: points }, m.group.id, rev);
+  return jsonWithEtag(c, { meetingPoints: points }, m.group.id, rev, "mp");
 });
 
 // Drop a meeting point (B4.2). Body: { lat, lng, accuracyMeters?, title?, note?, meetAtUtc?, expiryMinutes? }.
@@ -510,22 +530,24 @@ groups.get("/:id/safety", async (c) => {
   // Safety points are time-sensitive (like presence) but revision-gated mutations
   // still benefit from 304 when no one created/ended a safety point between requests.
   const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev);
+  const cached = revisionEtag(c, m.group.id, rev, "sf");
   if (cached) return cached;
   const points = await listActiveSafetyPoints(c.env.DB, m.group.festivalId, m.group.id, m.user.id, new Date().toISOString());
-  return jsonWithEtag(c, { safetyPoints: points }, m.group.id, rev);
+  return jsonWithEtag(c, { safetyPoints: points }, m.group.id, rev, "sf");
 });
 
 // One meeting point with the full convergence roster + live ETAs + lifecycle (Gate 6.2, #26.3).
 groups.get("/:id/meeting-points/:mpId", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
+  const mpId = c.req.param("mpId");
+  const mpScope = `mp.${mpId.slice(-8)}`;
   const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev);
+  const cached = revisionEtag(c, m.group.id, rev, mpScope);
   if (cached) return cached;
-  const point = await getMeetingPoint(c.env.DB, m.group.festivalId, m.group.id, c.req.param("mpId"), m.user.id, new Date().toISOString());
+  const point = await getMeetingPoint(c.env.DB, m.group.festivalId, m.group.id, mpId, m.user.id, new Date().toISOString());
   if (!point) return c.json({ error: "not found" }, 404);
-  return jsonWithEtag(c, { meetingPoint: point }, m.group.id, rev);
+  return jsonWithEtag(c, { meetingPoint: point }, m.group.id, rev, mpScope);
 });
 
 // Set my own status on a point: going / arrived / not_going (the going/here/can't loop, #26.3).
@@ -569,7 +591,7 @@ groups.get("/:id/events", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
   const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev);
+  const cached = revisionEtag(c, m.group.id, rev, "ev");
   if (cached) return cached;
   const events = await listGroupEvents(
     c.env.DB,
@@ -579,7 +601,7 @@ groups.get("/:id/events", async (c) => {
     m.group.role === "owner",
     new Date().toISOString()
   );
-  return jsonWithEtag(c, { events }, m.group.id, rev);
+  return jsonWithEtag(c, { events }, m.group.id, rev, "ev");
 });
 
 // Create an event (any member, Q6). Body: { title, startsAtUtc, endsAtUtc?, stageId?, note? }.
