@@ -18,6 +18,13 @@ export function relatedArticleLinks(
   };
   add(catalog.articles.find(a => a.slug === current.related));
   if (includeReverse) {
+    // An emergency contact is explicitly referenced by Help but has Medical
+    // as its canonical editorial parent. Surface it directly as well, only
+    // from this very edition's public/approved catalog and never in a draft preview.
+    if (articleSlug === "help") {
+      add(catalog.articles.find(a => a.slug === "brazil-emergency-numbers" &&
+        (!("status" in a) || (a as GuideArticle & { status?: string }).status === "approved")));
+    }
     const approvedChildren = catalog.articles.filter(a =>
       a.related === articleSlug &&
       (!("status" in a) || (a as GuideArticle & {status?: string}).status === "approved"),

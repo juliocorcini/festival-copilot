@@ -13,8 +13,8 @@
  * separate from music: a `guide:slug` edition key tracks guide-only progress.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useParams, useNavigate, useLocation, useNavigationType, Link } from "react-router-dom";
 import { StackHeader } from "../../app/StackHeader";
 import { useT, type TranslateFn } from "../../i18n";
 import { useLanguage } from "../../app/settings";
@@ -270,7 +270,9 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
             <div style={{ position: "relative" }}>
               <span className="ms" aria-hidden="true" style={{ position: "absolute", left: 12, top: 10, fontSize: 20, color: "var(--muted)" }}>search</span>
               <input
-                type="search"
+                type="text"
+                role="searchbox"
+                inputMode="search"
                 data-testid="guide-search"
                 enterKeyHint="search"
                 autoComplete="off"
@@ -279,7 +281,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); (e.target as HTMLInputElement).blur(); } }}
                 style={{
-                  width: "100%", padding: "10px 12px 10px 40px", borderRadius: 12,
+                  width: "100%", padding: "10px 52px 10px 40px", borderRadius: 12,
                   border: "1px solid var(--border)", background: "var(--surface)",
                   fontSize: 15, color: "var(--ink)", outline: "none",
                   boxSizing: "border-box", minHeight: 44,
@@ -289,7 +291,7 @@ function GuideIndex({ slug }: { slug: string }): JSX.Element {
                 <button
                   onClick={() => setQuery("")}
                   aria-label={lang === "pt" ? "Limpar pesquisa" : "Clear search"}
-                  style={{ position: "absolute", right: 8, top: 8, background: "none", border: "none", cursor: "pointer", padding: 4, minWidth: 44, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center" }}
+                  style={{ position: "absolute", right: 4, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", padding: 4, minWidth: 44, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center" }}
                 >
                   <span className="ms" aria-hidden="true" style={{ fontSize: 20, color: "var(--muted)" }}>close</span>
                 </button>
@@ -563,6 +565,7 @@ function ArticleList({ articles, slug, lang, onArticleClick, searchResults }: { 
           <Link
             key={a.slug}
             to={`/f/${slug}/guide/${a.slug}`}
+            state={{ fromGuide: true }}
             onClick={onArticleClick ? () => onArticleClick(a.slug) : undefined}
             style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--border)", minHeight: 44 }}
             data-testid={`guide-article-${a.slug}`}
@@ -595,24 +598,56 @@ function ArticleList({ articles, slug, lang, onArticleClick, searchResults }: { 
 // Article detail view
 // ---------------------------------------------------------------------------
 
+// Remember the article's own viewport when following an in-app link. Keep a
+// bounded, history-entry-scoped cache: a fresh external visit starts at top.
+const articleScrollHistory = new Map<string, number>();
+
 function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: string }): JSX.Element {
   const t = useT();
-  const { state } = useLocation();
-  const fromJourney = state?.fromJourney === true;
+  const { state, key } = useLocation();
+  const navigationType = useNavigationType();
+  const backTo = state?.fromJourney === true || state?.fromGuide === true || state?.fromGuideArticle === true
+    ? undefined : `/f/${slug}/guide`;
   const { language } = useLanguage();
   const lang = language === "pt" ? "pt" : "en";
   const { catalog, articleBySlug, loading, isPreview, isOffline } = useGuide(slug);
   const { progress, saveArticle, removeArticle } = useEditionProgress(`guide:${slug}`);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Focus management: scroll the .scr container to top and focus article on mount
-  useEffect(() => {
-    const scr = document.getElementById("main");
-    if (scr) scr.scrollTop = 0;
-    containerRef.current?.focus({ preventScroll: true });
-  }, [articleSlug]);
-
   const article = articleBySlug(articleSlug);
+  const hasArticle = !!article;
+  const articleScrollTop = useRef(0);
+  const captureArticleScroll = useCallback(() => {
+    const scr = document.getElementById("main");
+    if (scr) articleScrollTop.current = scr.scrollTop;
+  }, []);
+  // PUSH opens an article at the top; POP from a related/next article returns
+  // to the actual preceding article and restores its prior reading position.
+  // Journey and catalog continue to restore their own scroll independently.
+  useLayoutEffect(() => {
+    if (!hasArticle) return;
+    const historyKey = `${key}:${slug}:${articleSlug}`;
+    const scr = document.getElementById("main");
+    const savedY = navigationType === "POP" ? articleScrollHistory.get(historyKey) ?? 0 : 0;
+    if (scr) scr.scrollTop = savedY;
+    articleScrollTop.current = savedY;
+    const onScroll = () => { if (scr) articleScrollTop.current = scr.scrollTop; };
+    scr?.addEventListener("scroll", onScroll, { passive: true });
+    containerRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (!scr) return;
+      scr.removeEventListener("scroll", onScroll);
+      // The GuideLayout remounts its scroll container per route. Its DOM
+      // scrollTop may already be zero during cleanup, so use the live ref
+      // (and synchronous link-click capture), never the detached element.
+      articleScrollHistory.delete(historyKey);
+      articleScrollHistory.set(historyKey, articleScrollTop.current);
+      if (articleScrollHistory.size > 40) {
+        const oldest = articleScrollHistory.keys().next().value;
+        if (oldest !== undefined) articleScrollHistory.delete(oldest);
+      }
+    };
+  }, [hasArticle, key, slug, articleSlug, navigationType]);
   const isSaved = progress.savedArticleSlugs.includes(articleSlug);
 
   // Step 03 test article fallback
@@ -658,7 +693,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
 
     return (
       <>
-        <StackHeader title={article.title[lang] || article.title.en} backTo={fromJourney ? undefined : `/f/${slug}/guide`} />
+        <StackHeader title={article.title[lang] || article.title.en} backTo={backTo} />
         <ArticleHeroImage editionSlug={slug} articleSlug={articleSlug} lang={lang} />
         <div ref={containerRef} tabIndex={-1} className="screen" style={{ padding: 16, outline: "none" }} data-testid="guide-article-detail">
           {/* Draft preview banner */}
@@ -857,6 +892,8 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
               {nextArticle && (
                 <Link
                   to={`/f/${slug}/guide/${nextArticle.slug}`}
+                  state={{ fromGuideArticle: true }}
+                  onClick={captureArticleScroll}
                   style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", padding: "8px 0", minHeight: 44 }}
                   data-testid="guide-next"
                 >
@@ -873,6 +910,8 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
                     <Link
                       key={relatedArticle.slug}
                       to={`/f/${slug}/guide/${relatedArticle.slug}`}
+                      state={{ fromGuideArticle: true }}
+                      onClick={captureArticleScroll}
                       style={{ display: "flex", alignItems: "center", gap: 8, textDecoration: "none", padding: "8px 0", minHeight: 44 }}
                       data-testid={index === 0 ? "guide-related" : `guide-related-${relatedArticle.slug}`}
                     >
@@ -893,7 +932,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
   if (testArticle) {
     return (
       <>
-        <StackHeader title={testArticle.title[lang] ?? testArticle.title.en} backTo={`/f/${slug}/guide`} />
+        <StackHeader title={testArticle.title[lang] ?? testArticle.title.en} backTo={backTo} />
         <div className="screen" style={{ padding: 16 }}>
           <h1 style={{ fontSize: 24, fontWeight: 800, lineHeight: 1.2, marginBottom: 16 }}>
             {testArticle.title[lang] ?? testArticle.title.en}
@@ -910,7 +949,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
   if (loading) {
     return (
       <>
-        <StackHeader title={t("guide.title")} backTo={`/f/${slug}/guide`} />
+        <StackHeader title={t("guide.title")} backTo={backTo} />
         <div className="screen">
           <div className="state" style={{ paddingTop: 40 }}>
             <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>hourglass_empty</span>
@@ -924,7 +963,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
   // Not found
   return (
     <>
-      <StackHeader title={t("guide.title")} backTo={`/f/${slug}/guide`} />
+      <StackHeader title={t("guide.title")} backTo={backTo} />
       <div className="screen">
         <div className="state">
           <span className="ms" aria-hidden="true" style={{ fontSize: 48 }}>search_off</span>

@@ -237,6 +237,16 @@ export const ENTRY_REQUIREMENT_SLUGS: ReadonlySet<string> = new Set([
   "passes", "visa", "personalize", "esim", "cards", "ticket-change-refund", "bracelet-delivery",
 ]);
 
+/** Essential preview keeps the original narrative order but never hides
+ * safety-critical entries behind "See all" or a personalized collapsed chapter.
+ * Generic T avoids coupling this domain helper to the article DTO. */
+export function essentialPreview<T extends { slug: string }>(
+  articles: readonly T[], previewCount: number, collapsed = false,
+): T[] {
+  return articles.filter((article, index) =>
+    SAFETY_SLUGS.has(article.slug) || ENTRY_REQUIREMENT_SLUGS.has(article.slug) || (!collapsed && index < previewCount));
+}
+
 /**
  * Asset manifest — dimensions and names for Dave's illustration pack.
  */
