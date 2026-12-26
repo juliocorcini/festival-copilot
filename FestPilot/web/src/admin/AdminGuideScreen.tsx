@@ -16,7 +16,7 @@
  * Data fetched from GET /admin/guides/:editionSlug (includeAll=true, no-store).
  * No auto-approval — every status change is explicit, confirmed, and CAS-guarded.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { adminGet, adminSend } from "./adminApi";
 import { AdminHeader, AdminLoading } from "./AdminUi";
@@ -143,6 +143,7 @@ export function AdminGuideScreen(): JSX.Element {
     try {
       const data = await adminGet<GuideCatalog>(`/guides/${edition}`);
       setCatalog(data);
+      return data;
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load guide");
     } finally {
@@ -496,6 +497,7 @@ export function AdminGuideScreen(): JSX.Element {
                 article={selected}
                 lang={lang}
                 sources={catalog!.sources}
+                articleOptions={canonicalArticles.filter(a=>a.status==="approved").map(a=>({slug:a.slug,title:a.title.en}))}
                 catMap={catMap}
                 busy={busy}
                 editionSlug={edition}
@@ -515,6 +517,7 @@ function ArticleDetail({
   article: a,
   lang,
   sources,
+  articleOptions,
   catMap,
   busy,
   editionSlug,
@@ -525,12 +528,13 @@ function ArticleDetail({
   article: GuideArticle;
   lang: Lang;
   sources: Record<string, GuideSource>;
+  articleOptions: {slug:string;title:string}[];
   catMap: Map<string, GuideCategory>;
   busy: boolean;
   editionSlug: string;
   onAction: (slug: string, action: string, revision: number, label: string) => void;
   onSetValidUntil: (slug: string, revision: number, validUntil: string | null) => Promise<void>;
-  onReload: () => void;
+  onReload: () => Promise<GuideCatalog | undefined> | void;
 }): JSX.Element {
   const [validInput, setValidInput] = useState(a.validUntil?.substring(0, 10) ?? "");
   const cat = catMap.get(a.category);
@@ -679,7 +683,7 @@ function ArticleDetail({
         )
       )}
 
-      <EditorialContentEditor article={a} editionSlug={editionSlug} sources={sources} busy={busy} onReload={onReload} />
+      <EditorialContentEditor article={a} editionSlug={editionSlug} sources={sources} articleOptions={articleOptions} busy={busy} onReload={onReload} />
 
       {/* Template editor */}
       <AdminGuideTemplateEditor
@@ -733,81 +737,199 @@ function ArticleDetail({
 /** Explicit CAS editor: never publishes on save, never retries with a new revision,
  * and uses the existing authenticated admin API without accessing the token.
  */
-export function EditorialContentEditor({article:a,editionSlug,sources,busy,onReload}:{
-  article:GuideArticle;editionSlug:string;sources:Record<string,GuideSource>;busy:boolean;onReload:()=>void;
+type EditableFragment = {headingEn:string;headingPt:string;textEn:string;textPt:string;kind:string;sourceIds:string[]};
+const fragmentFields = ["headingEn","headingPt","textEn","textPt"] as const;
+const fragmentInitial = (b: GuideBlock): EditableFragment => ({
+  headingEn:b.heading?.en??"",headingPt:b.heading?.pt??"",textEn:b.text.en,textPt:b.text.pt,
+  kind:b.kind??"practical",sourceIds:[...(b.sourceIds??[])],
+});
+const pair=(en:string,pt:string)=>!!en.trim()===!!pt.trim();
+const fieldStyle={display:"block",width:"100%",minHeight:70,boxSizing:"border-box" as const,marginTop:4,marginBottom:8};
+function EditorialSources({label,ids,sources,disabled,onChange}:{
+  label:string;ids:string[];sources:Record<string,GuideSource>;disabled:boolean;onChange:(ids:string[])=>void;
+}):JSX.Element {
+  const missing=ids.filter(id=>!(id in sources));
+  return <details><summary>{label} ({ids.length})</summary>
+    <div style={{maxHeight:180,overflow:"auto"}}>
+      {Object.entries(sources).map(([id,source])=><label key={id} style={{display:"block",fontSize:12,overflowWrap:"anywhere"}}>
+        <input type="checkbox" aria-label={label+" "+id} checked={ids.includes(id)} disabled={disabled}
+          onChange={e=>onChange(e.target.checked?[...ids,id]:ids.filter(x=>x!==id))}/>
+        {id} · {source.url}
+      </label>)}
+      {missing.map(id=><label key={id} style={{display:"block",fontSize:12}}>
+        <input type="checkbox" checked disabled={disabled} onChange={()=>onChange(ids.filter(x=>x!==id))}/>
+        {id} (missing — remove or restore in source registry)
+      </label>)}
+    </div>
+  </details>;
+}
+export function EditorialContentEditor({article:a,editionSlug,sources,articleOptions=[],busy,onReload}:{
+  article:GuideArticle;editionSlug:string;sources:Record<string,GuideSource>;
+  articleOptions?:{slug:string;title:string}[];busy:boolean;onReload:()=>Promise<GuideCatalog | undefined> | void;
 }):JSX.Element {
   const [open,setOpen]=useState(false);
   const [saving,setSaving]=useState(false);
+  const [locked,setLocked]=useState(false);
   const [notice,setNotice]=useState("");
+  const inFlight=useRef(false);
   const initial={
+    titleEn:a.title.en,titlePt:a.title.pt,
     summaryEn:a.summary.en, summaryPt:a.summary.pt,
     calloutTitleEn:a.callout?.title.en??"", calloutTitlePt:a.callout?.title.pt??"",
     calloutTextEn:a.callout?.text.en??"", calloutTextPt:a.callout?.text.pt??"",
     pageContentEn:a.pageContent?.en.join("\n")??"", pageContentPt:a.pageContent?.pt.join("\n")??"",
+    relatedSlug:a.related??"",nextSlug:a.next??"",
   };
   const [content,setContent]=useState(initial);
-  const [fragment,setFragment]=useState({headingEn:"",headingPt:"",textEn:"",textPt:"",kind:"official",sourceIds:[] as string[]});
+  const [articleSources,setArticleSources]=useState([...a.sourceIds]);
+  const [fragment,setFragment]=useState<EditableFragment>({headingEn:"",headingPt:"",textEn:"",textPt:"",kind:"official",sourceIds:[]});
+  const [editing,setEditing]=useState<{id:string;sortOrder:number;initial:EditableFragment;draft:EditableFragment}|null>(null);
   // Stable across ambiguous network failures; new revision remounts this editor.
-  const [fragmentId]=useState(()=>`append_${crypto.randomUUID()}`);
-  const path=`/guides/${encodeURIComponent(editionSlug)}/articles/${encodeURIComponent(a.slug)}`;
-  const disabled=busy||saving;
-  const pair=(en:string,pt:string)=>!!en.trim()===!!pt.trim();
-  const validContent=!!content.summaryEn.trim()&&!!content.summaryPt.trim()&&
+  const [fragmentId]=useState(()=>"append_"+crypto.randomUUID());
+  const path="/guides/"+encodeURIComponent(editionSlug)+"/articles/"+encodeURIComponent(a.slug);
+  const disabled=busy||saving||locked;
+  const validSources=(ids:string[])=>ids.every(id=>id in sources)&&new Set(ids).size===ids.length;
+  const validContent=!!content.titleEn.trim()&&!!content.titlePt.trim()&&!!content.summaryEn.trim()&&!!content.summaryPt.trim()&&
     pair(content.calloutTitleEn,content.calloutTitlePt)&&pair(content.calloutTextEn,content.calloutTextPt)&&
-    pair(content.pageContentEn,content.pageContentPt);
-  const changed=Object.keys(initial).some(k=>initial[k as keyof typeof initial]!==content[k as keyof typeof content]);
-  const validFragment=!!fragment.textEn.trim()&&!!fragment.textPt.trim()&&pair(fragment.headingEn,fragment.headingPt)&&
-    (fragment.kind!=="official"||fragment.sourceIds.length>0);
+    pair(content.pageContentEn,content.pageContentPt)&&validSources(articleSources)&&
+    (a.summaryKind!=="official"||articleSources.length>0);
+  const sourcesChanged=JSON.stringify(articleSources)!==JSON.stringify(a.sourceIds);
+  const changed=Object.keys(initial).some(k=>initial[k as keyof typeof initial]!==content[k as keyof typeof content])||sourcesChanged;
+  const validFragment=(f:EditableFragment)=>!!f.textEn.trim()&&!!f.textPt.trim()&&pair(f.headingEn,f.headingPt)&&
+    validSources(f.sourceIds)&&(f.kind!=="official"||f.sourceIds.length>0);
+  const readbackMatches=(fresh:GuideArticle,method:string,url:string,data:Record<string,unknown>)=>{
+    if(fresh.revision!==a.revision+1)return false;
+    const fieldsMatch=(observed:Record<string,unknown>)=>Object.entries(data).every(([k,value])=>
+      !(k in observed)||observed[k]===value);
+    if(url===path) {
+      return fresh.status!=="approved"&&fieldsMatch({
+        titleEn:fresh.title.en,titlePt:fresh.title.pt,summaryEn:fresh.summary.en,summaryPt:fresh.summary.pt,
+        calloutTitleEn:fresh.callout?.title.en??"",calloutTitlePt:fresh.callout?.title.pt??"",
+        calloutTextEn:fresh.callout?.text.en??"",calloutTextPt:fresh.callout?.text.pt??"",
+        pageContentEn:JSON.stringify(fresh.pageContent?.en??[]),pageContentPt:JSON.stringify(fresh.pageContent?.pt??[]),
+        relatedSlug:fresh.related,nextSlug:fresh.next,sourceIdsJson:JSON.stringify(fresh.sourceIds),
+      });
+    }
+    if(url.endsWith("/rollback"))return fresh.blocks.some(b=>url===path+"/fragments/"+b.id+"/rollback"&&b.status==="retired");
+    const block=method==="POST"?fresh.blocks.find(b=>b.id===data.id):
+      fresh.blocks.find(b=>url===path+"/fragments/"+b.sortOrder);
+    if(!block)return false;
+    const oldBlock=a.blocks.find(b=>b.sortOrder===block.sortOrder);
+    if(method==="PUT"&&oldBlock?.id!==block.id)return false;
+    if(!("status" in data)&&block.status==="approved")return false;
+    return fieldsMatch({id:block.id,headingEn:block.heading?.en??(method==="POST"?null:""),
+      headingPt:block.heading?.pt??(method==="POST"?null:""),textEn:block.text.en,textPt:block.text.pt,
+      kind:block.kind,sourceIdsJson:JSON.stringify(block.sourceIds??[]),status:block.status});
+  };
+  const reloadAndDiscard=async()=>{
+    setSaving(true);
+    try {
+      const catalog=await onReload();
+      const fresh=catalog?.articles.find(item=>item.slug===a.slug);
+      if(!fresh){setNotice("Reload failed. No further edits allowed until a fresh article is loaded.");return;}
+      // A new revision remounts the parent. At the same revision, explicitly
+      // discard uncommitted local state before allowing another attempt.
+      if(fresh.revision===a.revision){
+        setContent(initial);setArticleSources([...a.sourceIds]);setEditing(null);
+        setFragment({headingEn:"",headingPt:"",textEn:"",textPt:"",kind:"official",sourceIds:[]});
+        setLocked(false);setNotice("Reloaded current revision.");
+      }
+    } catch {setNotice("Reload failed. Reload again before further edits.");}
+    finally{setSaving(false);}
+  };
   const mutate=async(method:string,url:string,data:Record<string,unknown>,message:string)=>{
-    setSaving(true);setNotice("");
+    if(inFlight.current||locked||busy)return;
+    inFlight.current=true;setSaving(true);setNotice("");
     try {
       await adminSend(url,method,{...data,expectedRevision:a.revision});
-      setNotice(message);onReload();
+      // Do not allow another mutation with the stale revision while reloading.
+      setLocked(true);
+      const catalog=await onReload();
+      const readback=catalog?.articles.find(item=>item.slug===a.slug);
+      setNotice(readback&&readbackMatches(readback,method,url,data)?message:
+        "Write accepted; fresh revision not verified. Reload and inspect the saved content before continuing.");
     } catch(err:unknown) {
-      setNotice(`Not saved: ${err instanceof Error?err.message:"request failed"}. Reload before retrying a revision conflict.`);
-    } finally {setSaving(false);}
+      // A failed transport may have committed, and a conflict is never retried automatically.
+      setLocked(true);
+      setNotice("Save not confirmed: "+(err instanceof Error?err.message:"request failed")+". Reload and review before retrying.");
+    } finally {inFlight.current=false;setSaving(false);}
   };
   const saveContent=()=>{
     const patch:Record<string,unknown>={};
     for(const k of Object.keys(content) as (keyof typeof content)[]) {
       if(content[k]===initial[k]) continue;
-      patch[k]=k.startsWith("pageContent")?JSON.stringify(content[k].split("\n").map(x=>x.trim()).filter(Boolean)):content[k];
+      patch[k]=k.startsWith("pageContent")?JSON.stringify(content[k].split("\n").map(x=>x.trim()).filter(Boolean)):
+        k==="relatedSlug"||k==="nextSlug"?content[k]||null:content[k];
     }
+    if(sourcesChanged)patch.sourceIdsJson=JSON.stringify(articleSources);
+    // Existing API treats metadata-only patches as non-content. Include the unchanged
+    // summary to explicitly stage source/link corrections for review as well.
+    if(sourcesChanged||"relatedSlug" in patch||"nextSlug" in patch) patch.summaryEn=content.summaryEn;
     void mutate("PUT",path,patch,"Saved for review. Approve separately after checking both languages.");
   };
   const add=()=>void mutate("POST",path+"/fragments",{
     id:fragmentId,headingEn:fragment.headingEn.trim()||null,headingPt:fragment.headingPt.trim()||null,
     textEn:fragment.textEn,textPt:fragment.textPt,kind:fragment.kind,sourceIdsJson:JSON.stringify(fragment.sourceIds),
   },"Fragment saved for review; not public.");
-  const fieldStyle={display:"block",width:"100%",minHeight:70,boxSizing:"border-box" as const,marginTop:4,marginBottom:8};
+  const saveExisting=()=>{
+    if(!editing||!validFragment(editing.draft))return;
+    const patch:Record<string,unknown>={};
+    for(const k of [...fragmentFields,"kind"] as const) if(editing.draft[k]!==editing.initial[k]) patch[k]=editing.draft[k];
+    if(JSON.stringify(editing.initial.sourceIds)!==JSON.stringify(editing.draft.sourceIds)) patch.sourceIdsJson=JSON.stringify(editing.draft.sourceIds);
+    if(!Object.keys(patch).length)return;
+    // Force review for provenance/kind edits too, without changing values or IDs.
+    if("kind" in patch||"sourceIdsJson" in patch)patch.textEn=editing.draft.textEn;
+    void mutate("PUT",path+"/fragments/"+editing.sortOrder,patch,"Existing fragment saved for review; approval is separate.");
+  };
+  const fields=(value:EditableFragment,onChange:(value:EditableFragment)=>void,label:string)=><>
+    {fragmentFields.map(k=><label key={k} style={{display:"block",fontSize:12}}>{label+k.replace(/([A-Z])/g," $1")}
+      <textarea style={fieldStyle} value={value[k]} disabled={disabled} onChange={e=>onChange({...value,[k]:e.target.value})}/>
+    </label>)}
+    <label>{label}Kind <select value={value.kind} disabled={disabled} onChange={e=>onChange({...value,kind:e.target.value})}>
+      {Object.keys(KIND_EMOJI).map(k=><option key={k}>{k}</option>)}
+    </select></label>
+  </>;
+  const linkOptions=articleOptions.filter(item=>item.slug!==a.slug);
   return <section aria-label="Editorial content editor" style={{marginTop:12,border:"1px solid var(--border)",borderRadius:8,padding:10}}>
     <button className="btn btn-ghost btn-sm" onClick={()=>setOpen(!open)} aria-expanded={open}>Edit article text / add fragment</button>
     {open&&<div>
       <p style={{fontSize:12}}>Save uses revision {a.revision}. Content changes require review; no automatic publication. Page content is one paragraph per line.</p>
-      {(["summaryEn","summaryPt","calloutTitleEn","calloutTitlePt","calloutTextEn","calloutTextPt","pageContentEn","pageContentPt"] as const).map(k=>
+      {(["titleEn","titlePt","summaryEn","summaryPt","calloutTitleEn","calloutTitlePt","calloutTextEn","calloutTextPt","pageContentEn","pageContentPt"] as const).map(k=>
         <label key={k} style={{display:"block",fontSize:12}}>{k.replace(/([A-Z])/g," $1")}
           <textarea style={fieldStyle} value={content[k]} disabled={disabled} onChange={e=>setContent({...content,[k]:e.target.value})}/>
         </label>)}
+      <EditorialSources label="Article sources" ids={articleSources} sources={sources} disabled={disabled} onChange={setArticleSources}/>
+      {(["relatedSlug","nextSlug"] as const).map(k=><label key={k} style={{display:"block",fontSize:12}}>
+        {k==="relatedSlug"?"Related article":"Next article"} <select value={content[k]} disabled={disabled}
+          onChange={e=>setContent({...content,[k]:e.target.value})}>
+          <option value="">None</option>
+          {content[k]&&!linkOptions.some(x=>x.slug===content[k])&&<option value={content[k]}>{content[k]} (current)</option>}
+          {linkOptions.map(x=><option key={x.slug} value={x.slug}>{x.title} ({x.slug})</option>)}
+        </select>
+      </label>)}
       <button className="btn btn-sm" disabled={disabled||!changed||!validContent} onClick={saveContent}>Save text for review</button>
-      {!validContent&&<p role="alert">Provide both languages for every populated field and non-empty summaries.</p>}
+      {!validContent&&<p role="alert">Provide both languages, non-empty titles and summaries, and valid sources for official content.</p>}
+      <hr/>
+      <h4>Edit existing fragments</h4>
+      {a.blocks.map(b=><div key={b.id??b.sortOrder} style={{marginTop:8}}>
+        <div style={{fontSize:12,overflowWrap:"anywhere"}}>{b.heading?.en??b.text.en} / {b.heading?.pt??b.text.pt} · {b.status??"unknown"}</div>
+        {b.id&&b.sortOrder!==undefined&&b.status!=="retired"&&<button className="btn btn-ghost btn-sm" disabled={disabled}
+          onClick={()=>{const initial=fragmentInitial(b);setEditing({id:b.id!,sortOrder:b.sortOrder!,initial,draft:{...initial}});}}>
+          Edit fragment #{b.sortOrder}
+        </button>}
+        {editing&&editing.id===b.id&&<div style={{padding:8,border:"1px solid var(--border)"}}>
+          {fields(editing.draft,draft=>setEditing({...editing,draft}),"Existing ")}
+          <EditorialSources label="Existing fragment sources" ids={editing.draft.sourceIds} sources={sources} disabled={disabled}
+            onChange={sourceIds=>setEditing({...editing,draft:{...editing.draft,sourceIds}})}/>
+          <button className="btn btn-sm" disabled={disabled||!validFragment(editing.draft)||JSON.stringify(editing.initial)===JSON.stringify(editing.draft)} onClick={saveExisting}>Save existing fragment for review</button>
+          <button className="btn btn-ghost btn-sm" disabled={disabled} onClick={()=>setEditing(null)}>Cancel fragment edit</button>
+        </div>}
+      </div>)}
       <hr/>
       <h4>Add new fragment</h4>
-      {(["headingEn","headingPt","textEn","textPt"] as const).map(k=>
-        <label key={k} style={{display:"block",fontSize:12}}>{k.replace(/([A-Z])/g," $1")}
-          <textarea style={fieldStyle} value={fragment[k]} disabled={disabled} onChange={e=>setFragment({...fragment,[k]:e.target.value})}/>
-        </label>)}
-      <label>Kind <select value={fragment.kind} disabled={disabled} onChange={e=>setFragment({...fragment,kind:e.target.value})}>
-        {Object.keys(KIND_EMOJI).map(k=><option key={k}>{k}</option>)}
-      </select></label>
-      <details><summary>Sources ({fragment.sourceIds.length})</summary>
-        <div style={{maxHeight:180,overflow:"auto"}}>
-          {Object.entries(sources).map(([id,source])=><label key={id} style={{display:"block",fontSize:12,overflowWrap:"anywhere"}}>
-            <input type="checkbox" checked={fragment.sourceIds.includes(id)} disabled={disabled} onChange={e=>setFragment({...fragment,sourceIds:e.target.checked?[...fragment.sourceIds,id]:fragment.sourceIds.filter(x=>x!==id)})}/>
-            {id} · {source.url}
-          </label>)}
-        </div>
-      </details>
-      <button className="btn btn-sm" disabled={disabled||!validFragment} onClick={add}>Add fragment for review</button>
+      {fields(fragment,setFragment,"")}
+      <EditorialSources label="New fragment sources" ids={fragment.sourceIds} sources={sources} disabled={disabled} onChange={sourceIds=>setFragment({...fragment,sourceIds})}/>
+      <button className="btn btn-sm" disabled={disabled||!validFragment(fragment)} onClick={add}>Add fragment for review</button>
       {a.blocks.filter(b=>b.status==="review"||b.status==="draft").map(b=>
         <div key={b.id} style={{marginTop:8}}>
           <div style={{fontSize:12,overflowWrap:"anywhere"}}>{b.heading?.en??b.text.en} / {b.heading?.pt??b.text.pt}</div>
@@ -818,6 +940,7 @@ export function EditorialContentEditor({article:a,editionSlug,sources,busy,onRel
         </div>)}
     </div>}
     {notice&&<p role="status">{notice}</p>}
+    {locked&&<button className="btn btn-ghost btn-sm" disabled={saving||busy} onClick={()=>{void reloadAndDiscard();}}>Reload saved article</button>}
   </section>;
 }
 
