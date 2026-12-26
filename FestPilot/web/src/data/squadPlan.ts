@@ -19,6 +19,7 @@ import { buildSquadPlan, type SquadMember, type SquadPlan } from "../domain/squa
 import type { PlannableSet } from "../domain/types";
 import type { LoadStatus } from "./groups";
 import type { SquadPlanChangeDto, SquadPlanDataDto } from "./types";
+import { useFocusRefetch } from "./useFocusRefetch";
 
 export interface SquadPlanState {
   /** The aggregated squad timetable for the day (null until both sources resolve). */
@@ -44,6 +45,8 @@ function useSquadPlanData(
   const [nonce, setNonce] = useState(0);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
+  const { markFetched } = useFocusRefetch(reload, !!groupId);
+
   useEffect(() => {
     if (!groupId || !day) return;
     const controller = new AbortController();
@@ -55,6 +58,7 @@ function useSquadPlanData(
         if (!alive) return;
         setRaw(data);
         setStatus("ready");
+        markFetched();
       })
       .catch(() => {
         if (!alive || controller.signal.aborted) return;
@@ -65,19 +69,6 @@ function useSquadPlanData(
       controller.abort();
     };
   }, [groupId, day, nonce]);
-
-  useEffect(() => {
-    if (!groupId) return;
-    const onFocus = (): void => {
-      if (document.visibilityState === "visible") reload();
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
-    };
-  }, [groupId, reload]);
 
   useGroupLive(groupId, reload);
   return { raw, status, reload };

@@ -316,10 +316,22 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
       if (swResult === "timeout") {
         throw new Error("sw_prime_timeout");
       }
-      // "no_sw": SW unavailable — still activate (PWA not installed, e.g. dev)
+      // "no_sw": SW controller absent
+      if (swResult === "no_sw" && !import.meta.env.DEV) {
+        // Production: offline requires SW — fail, rollback preserves previous manifest
+        throw new Error("sw_unavailable");
+      }
+      // "no_sw" in DEV only: acceptable (local dev without PWA)
       // "ok": SW confirmed all assets cached
 
       setState((s) => ({ ...s, phase: "verifying", progress: 95 }));
+
+      // Verify manifest has usable content before activation
+      const hasContent = payload.lineupEntries.length > 0
+        || (payload.guideIndex?.length ?? 0) > 0;
+      if (!hasContent) {
+        throw new Error("empty_manifest");
+      }
 
       // 6. Update shell flag in IDB if SW prime succeeded, then activate
       if (swResult === "ok") {

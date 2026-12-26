@@ -11,6 +11,7 @@ import { useGroupLive, type LoadStatus } from "./groups";
 import type { GroupEventDto } from "./types";
 import { useVisibilityInterval } from "./useVisibilityInterval";
 import { useTabLeader } from "./useTabLeader";
+import { useFocusRefetch } from "./useFocusRefetch";
 
 export interface GroupEventsState {
   events: GroupEventDto[];
@@ -18,8 +19,9 @@ export interface GroupEventsState {
   reload: () => void;
 }
 
-/** Events move slowly; a 30s tick keeps the countdown honest without spamming the network. */
-const EVENTS_TICK_MS = 30_000;
+/** Events move slowly; a 60s tick keeps the countdown honest without spamming the network.
+ * Bumped from 30s (D1 mitigation). */
+const EVENTS_TICK_MS = 60_000;
 
 export function useGroupEvents(groupId: string | undefined): GroupEventsState {
   const [events, setEvents] = useState<GroupEventDto[]>([]);
@@ -27,6 +29,8 @@ export function useGroupEvents(groupId: string | undefined): GroupEventsState {
   const [nonce, setNonce] = useState(0);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   const hasData = useRef(false);
+
+  const { markFetched } = useFocusRefetch(reload, !!groupId);
 
   useEffect(() => {
     if (!groupId) return;
@@ -40,6 +44,7 @@ export function useGroupEvents(groupId: string | undefined): GroupEventsState {
         setEvents(data);
         hasData.current = true;
         setStatus("ready");
+        markFetched();
       })
       .catch(() => {
         if (!alive || controller.signal.aborted) return;
@@ -50,20 +55,6 @@ export function useGroupEvents(groupId: string | undefined): GroupEventsState {
       controller.abort();
     };
   }, [groupId, nonce]);
-
-  // Focus refetch (reliable refresh after backgrounding).
-  useEffect(() => {
-    if (!groupId) return;
-    const onFocus = (): void => {
-      if (document.visibilityState === "visible") reload();
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
-    };
-  }, [groupId, reload]);
 
   // Slow tick — only when visible + scoped leader for this group.
   const leaderScope = groupId ? `fp-leader-events-${groupId}` : undefined;

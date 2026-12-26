@@ -15,6 +15,7 @@ import { useGroupLive, type LoadStatus } from "./groups";
 import type { GroupPresenceDto } from "./types";
 import { useVisibilityInterval } from "./useVisibilityInterval";
 import { useTabLeader } from "./useTabLeader";
+import { useFocusRefetch } from "./useFocusRefetch";
 
 export interface GroupPresenceState {
   presence: GroupPresenceDto | null;
@@ -22,8 +23,9 @@ export interface GroupPresenceState {
   reload: () => void;
 }
 
-/** Slow refresh so countdowns + "Nm ago" freshness stay honest without hammering the API. */
-const ROSTER_TICK_MS = 15_000;
+/** Slow refresh so countdowns + "Nm ago" freshness stay honest without hammering the API.
+ * Bumped from 15s to 30s — 30s is still fresh for "5m ago" display (D1 mitigation). */
+const ROSTER_TICK_MS = 30_000;
 
 export function useGroupPresence(groupId: string | undefined): GroupPresenceState {
   const [presence, setPresence] = useState<GroupPresenceDto | null>(null);
@@ -31,6 +33,9 @@ export function useGroupPresence(groupId: string | undefined): GroupPresenceStat
   const [nonce, setNonce] = useState(0);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   const hasData = useRef(false);
+
+  // Stale-guarded focus refetch (D1 mitigation: skip if fetched <10s ago).
+  const { markFetched } = useFocusRefetch(reload, !!groupId);
 
   useEffect(() => {
     if (!groupId) return;
@@ -44,6 +49,7 @@ export function useGroupPresence(groupId: string | undefined): GroupPresenceStat
         setPresence(data);
         hasData.current = true;
         setStatus("ready");
+        markFetched();
       })
       .catch(() => {
         if (!alive || controller.signal.aborted) return;
@@ -54,20 +60,6 @@ export function useGroupPresence(groupId: string | undefined): GroupPresenceStat
       controller.abort();
     };
   }, [groupId, nonce]);
-
-  // Focus refetch (reliable refresh after backgrounding).
-  useEffect(() => {
-    if (!groupId) return;
-    const onFocus = (): void => {
-      if (document.visibilityState === "visible") reload();
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
-    };
-  }, [groupId, reload]);
 
   // Slow tick — only ticks when tab is visible AND this tab is the scoped leader.
   const leaderScope = groupId ? `fp-leader-presence-${groupId}` : undefined;

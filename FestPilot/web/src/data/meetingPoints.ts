@@ -10,6 +10,7 @@ import { useGroupLive, type LoadStatus } from "./groups";
 import type { MeetingPointDto } from "./types";
 import { useVisibilityInterval } from "./useVisibilityInterval";
 import { useTabLeader } from "./useTabLeader";
+import { useFocusRefetch } from "./useFocusRefetch";
 
 export interface MeetingPointsState {
   points: MeetingPointDto[];
@@ -17,8 +18,9 @@ export interface MeetingPointsState {
   reload: () => void;
 }
 
-/** Points move slower than presence; a 30s tick keeps the expiry countdown honest without spamming. */
-const POINTS_TICK_MS = 30_000;
+/** Points move slower than presence; a 60s tick keeps the expiry countdown honest without spamming.
+ * Bumped from 30s (D1 mitigation). Points have 15–30min TTL so 60s is plenty. */
+const POINTS_TICK_MS = 60_000;
 
 export function useMeetingPoints(groupId: string | undefined): MeetingPointsState {
   const [points, setPoints] = useState<MeetingPointDto[]>([]);
@@ -26,6 +28,8 @@ export function useMeetingPoints(groupId: string | undefined): MeetingPointsStat
   const [nonce, setNonce] = useState(0);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   const hasData = useRef(false);
+
+  const { markFetched } = useFocusRefetch(reload, !!groupId);
 
   useEffect(() => {
     if (!groupId) return;
@@ -39,6 +43,7 @@ export function useMeetingPoints(groupId: string | undefined): MeetingPointsStat
         setPoints(data);
         hasData.current = true;
         setStatus("ready");
+        markFetched();
       })
       .catch(() => {
         if (!alive || controller.signal.aborted) return;
@@ -49,20 +54,6 @@ export function useMeetingPoints(groupId: string | undefined): MeetingPointsStat
       controller.abort();
     };
   }, [groupId, nonce]);
-
-  // Focus refetch (reliable refresh after backgrounding).
-  useEffect(() => {
-    if (!groupId) return;
-    const onFocus = (): void => {
-      if (document.visibilityState === "visible") reload();
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
-    };
-  }, [groupId, reload]);
 
   // Slow tick — only when visible + scoped leader for this group.
   const pointsScope = groupId ? `fp-leader-points-${groupId}` : undefined;
@@ -92,6 +83,8 @@ export function useMeetingPoint(groupId: string | undefined, mpId: string | unde
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   const hasData = useRef(false);
 
+  const { markFetched } = useFocusRefetch(reload, !!groupId && !!mpId);
+
   useEffect(() => {
     if (!groupId || !mpId) return;
     const controller = new AbortController();
@@ -104,6 +97,7 @@ export function useMeetingPoint(groupId: string | undefined, mpId: string | unde
         setPoint(data);
         hasData.current = true;
         setStatus("ready");
+        markFetched();
       })
       .catch((err: unknown) => {
         if (!alive || controller.signal.aborted) return;
@@ -112,6 +106,7 @@ export function useMeetingPoint(groupId: string | undefined, mpId: string | unde
           setPoint(null);
           hasData.current = true;
           setStatus("ready");
+          markFetched();
           return;
         }
         if (!hasData.current) setStatus("error");
@@ -121,19 +116,6 @@ export function useMeetingPoint(groupId: string | undefined, mpId: string | unde
       controller.abort();
     };
   }, [groupId, mpId, nonce]);
-
-  useEffect(() => {
-    if (!groupId || !mpId) return;
-    const onFocus = (): void => {
-      if (document.visibilityState === "visible") reload();
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
-    };
-  }, [groupId, mpId, reload]);
 
   const mpScope = groupId && mpId ? `fp-leader-mp-${groupId}-${mpId}` : undefined;
   const mpLeader = useTabLeader(mpScope);
@@ -164,6 +146,8 @@ export function useSafety(groupId: string | undefined): SafetyState {
   const reload = useCallback(() => setNonce((n) => n + 1), []);
   const hasData = useRef(false);
 
+  const { markFetched } = useFocusRefetch(reload, !!groupId);
+
   useEffect(() => {
     if (!groupId) return;
     const controller = new AbortController();
@@ -176,6 +160,7 @@ export function useSafety(groupId: string | undefined): SafetyState {
         setPoints(data);
         hasData.current = true;
         setStatus("ready");
+        markFetched();
       })
       .catch(() => {
         if (!alive || controller.signal.aborted) return;
@@ -186,19 +171,6 @@ export function useSafety(groupId: string | undefined): SafetyState {
       controller.abort();
     };
   }, [groupId, nonce]);
-
-  useEffect(() => {
-    if (!groupId) return;
-    const onFocus = (): void => {
-      if (document.visibilityState === "visible") reload();
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
-    };
-  }, [groupId, reload]);
 
   // Safety is urgent but still benefits from visibility-aware dedup.
   const safetyScope = groupId ? `fp-leader-safety-${groupId}` : undefined;
