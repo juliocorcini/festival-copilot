@@ -91,8 +91,8 @@ function Marker({ point, lang }: { point: Point; lang: "en" | "pt" }): JSX.Eleme
       <text x={point.lx} y={point.ly} textAnchor={point.anchor ?? "start"} fontSize={point.type === "venue" ? 15 : 13.5}
         fontWeight={700} fill={color} stroke={land} strokeWidth={2.8} strokeLinejoin="round" paintOrder="stroke"
         fontFamily="'Albert Sans', system-ui, sans-serif">{label}</text>
-      {point.type === "venue" && <text x={point.lx} y={point.ly+14} fontSize={12.5} fontWeight={600}
-        fill={venue} fontFamily="'Albert Sans', system-ui, sans-serif">{lang === "pt" ? "Festival • Itu" : "Festival • Itu"}</text>}
+      {point.type === "venue" && <text x={point.lx} y={point.ly+22} fontSize={12.5} fontWeight={600}
+        fill={venue} fontFamily="'Albert Sans', system-ui, sans-serif">Festival</text>}
     </g>
   );
 }

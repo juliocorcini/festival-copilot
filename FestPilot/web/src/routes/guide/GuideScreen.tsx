@@ -697,7 +697,7 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
     return (
       <>
         <StackHeader title={article.title[lang] || article.title.en} backTo={backTo} />
-        <ArticleHeroImage editionSlug={slug} articleSlug={articleSlug} lang={lang} />
+        <ArticleHeroImage key={slug+":"+articleSlug} editionSlug={slug} articleSlug={articleSlug} lang={lang} />
         <div ref={containerRef} tabIndex={-1} className="screen" style={{ padding: 16, outline: "none" }} data-testid="guide-article-detail">
           {/* Draft preview banner */}
           {isPreview && (
@@ -994,7 +994,9 @@ function GuideArticleView({ slug, articleSlug }: { slug: string; articleSlug: st
 
 function ArticleHeroImage({ editionSlug, articleSlug, lang }: { editionSlug: string; articleSlug: string; lang: string }): JSX.Element | null {
   const asset = contextualAssetForSlug(articleSlug, editionSlug);
-  if (!asset) return null;
+  // A first offline visit may not have the optional illustration cached.
+  const [failed, setFailed] = useState(false);
+  if (!asset || failed) return null;
 
   const alt = asset.informative
     ? (lang === "pt" ? asset.altPt : asset.altEn)
@@ -1006,6 +1008,7 @@ function ArticleHeroImage({ editionSlug, articleSlug, lang }: { editionSlug: str
         src={`/assets/journey/${asset.file}`}
         alt={alt}
         loading="eager"
+        onError={() => setFailed(true)}
         width={640}
         height={213}
         style={{
