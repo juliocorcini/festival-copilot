@@ -465,3 +465,145 @@ test.describe("Clone Template Safety (rekey + cross-edition)", () => {
     expect(payload.storageKey).not.toBe(`${EDITION}-${REKEY_SRC}`);
   });
 });
+
+test.describe("Cross-Edition Clone (2 real editions)", () => {
+  test.describe.configure({ mode: "serial" });
+  const SRC_EDITION = "tomorrowland-brasil-2027";
+  const TGT_EDITION = "tomorrowland-brasil-2028";
+  const SRC_SLUG = `e2e-xed-src-${UNIQUE}`;
+  const TGT_SLUG = `e2e-xed-tgt-${UNIQUE}`;
+  const DRAFT_SLUG = `e2e-xed-draft-${UNIQUE}`;
+  let tgtRev = 1;
+  let srcRev = 1;
+
+  test.beforeAll(async ({ request }) => {
+    // Create source with checklist template in edition 2027
+    const srcRes = await request.post(`${API}/admin/guides/${SRC_EDITION}/articles`, {
+      headers: headers(),
+      data: JSON.stringify({
+        slug: SRC_SLUG,
+        titleEn: "Cross-Edition Source",
+        titlePt: "Fonte Cross-Edição",
+        categoryId: "arrival-entry",
+        templateType: "checklist",
+        templatePayload: JSON.stringify({
+          storageKey: `${SRC_EDITION}-${SRC_SLUG}`,
+          categories: [{
+            heading: { en: "Essentials", pt: "Essenciais" },
+            icon: "checklist",
+            items: [{ en: "Passport", pt: "Passaporte" }],
+          }],
+        }),
+      }),
+    });
+    expect(srcRes.status()).toBe(201);
+
+    // Approve source (required for cross-edition clone)
+    const approveRes = await request.post(
+      `${API}/admin/guides/${SRC_EDITION}/articles/${SRC_SLUG}/approve`,
+      { headers: headers(), data: JSON.stringify({ expectedRevision: 1 }) },
+    );
+    expect(approveRes.status()).toBe(200);
+    srcRev = 2;
+
+    // Create target in edition 2028
+    const tgtRes = await request.post(`${API}/admin/guides/${TGT_EDITION}/articles`, {
+      headers: headers(),
+      data: JSON.stringify({
+        slug: TGT_SLUG,
+        titleEn: "Cross-Edition Target",
+        titlePt: "Destino Cross-Edição",
+        categoryId: "arrival-entry",
+      }),
+    });
+    expect(tgtRes.status()).toBe(201);
+    const tgtBody = await tgtRes.json() as { article: { revision: number } };
+    tgtRev = tgtBody.article.revision;
+
+    // Create a DRAFT source (for the blocked clone test)
+    const draftRes = await request.post(`${API}/admin/guides/${SRC_EDITION}/articles`, {
+      headers: headers(),
+      data: JSON.stringify({
+        slug: DRAFT_SLUG,
+        titleEn: "Draft Source",
+        titlePt: "Fonte Draft",
+        categoryId: "arrival-entry",
+        templateType: "checklist",
+        templatePayload: JSON.stringify({
+          storageKey: "draft-key",
+          categories: [{
+            heading: { en: "C", pt: "C" },
+            icon: "c",
+            items: [{ en: "I", pt: "I" }],
+          }],
+        }),
+      }),
+    });
+    expect(draftRes.status()).toBe(201);
+  });
+
+  test.afterAll(async ({ request }) => {
+    for (const [ed, slug, rev] of [
+      [SRC_EDITION, SRC_SLUG, srcRev],
+      [TGT_EDITION, TGT_SLUG, tgtRev],
+      [SRC_EDITION, DRAFT_SLUG, 1],
+    ] as const) {
+      await request.post(`${API}/admin/guides/${ed}/articles/${slug}/retire`, {
+        headers: headers(),
+        data: JSON.stringify({ expectedRevision: rev }),
+      }).catch(() => {});
+    }
+  });
+
+  test("cross-edition clone from approved source → 200 + rekeyed storageKey", async ({ request }) => {
+    const res = await request.post(
+      `${API}/admin/guides/${TGT_EDITION}/articles/${TGT_SLUG}/clone-template`,
+      {
+        headers: headers(),
+        data: JSON.stringify({
+          sourceEdition: SRC_EDITION,
+          sourceSlug: SRC_SLUG,
+          expectedRevision: tgtRev,
+        }),
+      },
+    );
+    expect(res.status()).toBe(200);
+    const body = await res.json() as {
+      article: { templateType: string; revision: number };
+      clonedFrom: { edition: string; slug: string; type: string };
+    };
+    expect(body.article.templateType).toBe("checklist");
+    expect(body.clonedFrom.edition).toBe(SRC_EDITION);
+    tgtRev = body.article.revision;
+
+    // Verify rekeyed storageKey in target
+    const catalogRes = await request.get(`${API}/admin/guides/${TGT_EDITION}?includeAll=true`, {
+      headers: headers(),
+    });
+    const catalog = await catalogRes.json() as {
+      articles: { slug: string; templatePayload: string | null }[];
+    };
+    const target = catalog.articles.find((a) => a.slug === TGT_SLUG);
+    expect(target).toBeTruthy();
+    const payload = JSON.parse(target!.templatePayload!) as { storageKey: string };
+    expect(payload.storageKey).toBe(`${TGT_EDITION}-${TGT_SLUG}`);
+    expect(payload.storageKey).not.toContain(SRC_EDITION);
+  });
+
+  test("cross-edition clone from DRAFT source → 400 blocked", async ({ request }) => {
+    const res = await request.post(
+      `${API}/admin/guides/${TGT_EDITION}/articles/${TGT_SLUG}/clone-template`,
+      {
+        headers: headers(),
+        data: JSON.stringify({
+          sourceEdition: SRC_EDITION,
+          sourceSlug: DRAFT_SLUG,
+          expectedRevision: tgtRev,
+        }),
+      },
+    );
+    expect(res.status()).toBe(400);
+    const body = await res.json() as { error: string };
+    expect(body.error).toContain("approved source");
+  });
+});
