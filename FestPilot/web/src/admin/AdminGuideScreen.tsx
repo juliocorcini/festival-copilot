@@ -21,6 +21,7 @@ import { useSearchParams } from "react-router-dom";
 import { adminGet, adminSend } from "./adminApi";
 import { AdminHeader, AdminLoading } from "./AdminUi";
 import { AdminGuideTemplateEditor } from "./AdminGuideTemplateEditor";
+import { AdminGuideEvidenceEditor } from "./AdminGuideEvidenceEditor";
 import { TEMPLATE_TYPES, TEMPLATE_REGISTRY, type TemplateType } from "../domain/guideTemplates";
 import { defaultPayload } from "./TemplateFieldEditors";
 
@@ -333,6 +334,13 @@ export function AdminGuideScreen(): JSX.Element {
             This edition has no guide content yet. Import articles or switch to another edition.
           </div>
         </div>
+      )}
+
+      {/* Evidence can be added even to an existing guide edition without articles. */}
+      {catalog && !loading && !error && catalog.edition === edition && (
+        <AdminGuideEvidenceEditor key={edition} editionSlug={edition} sources={catalog.sources}
+          onReadback={readback => setCatalog(previous => previous?.edition === readback.edition ?
+            {...previous, revision:readback.revision, sources:readback.sources} : previous)} />
       )}
 
       {/* Everything below only renders when we have articles */}
