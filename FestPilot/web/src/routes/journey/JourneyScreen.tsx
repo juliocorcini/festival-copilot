@@ -434,6 +434,13 @@ function ChapterSection({
 
       {/* Chapter content — narrative flow */}
       <div className="journey-chapter-body">
+        {/* Editorial intro paragraph — sets narrative context */}
+        {!isEmpty && (
+          <p className="journey-chapter-intro">
+            {t(`journey.ch.${chapter.id}.intro` as Parameters<typeof t>[0])}
+          </p>
+        )}
+
         {/* Empty chapter (e.g. CH-7 exit with no published articles) */}
         {isEmpty ? (
           <div className="journey-empty-chapter">

@@ -17,8 +17,9 @@ import {
 import { JOURNEY_ASSET_BASE } from "../../domain/journeyAssets";
 import type { TranslateFn } from "../../i18n";
 
-/** Single ambient image for the persona card — NOT repeated per question. */
-const PERSONA_BG_IMAGE = `${JOURNEY_ASSET_BASE}/ch-prep-luggage.webp`;
+/** Single ambient image for the persona card — NOT repeated per question.
+ * Uses gathering-night to avoid duplicating the CH-1 prep cover (ch-prep-luggage). */
+const PERSONA_BG_IMAGE = `${JOURNEY_ASSET_BASE}/gathering-night.webp`;
 
 interface Props {
   persona: JourneyPersona;

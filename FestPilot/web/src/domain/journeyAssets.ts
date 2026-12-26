@@ -38,12 +38,7 @@ export const CONTEXTUAL_ASSETS: Record<string, ContextualAsset> = {
     altEn: "Festival wristband and documents",
     informative: true,
   },
-  "personalize": {
-    file: "tickets-bracelet.webp",
-    altPt: "",
-    altEn: "",
-    informative: false, // same asset as visa, decorative reuse
-  },
+  // "personalize" removed — tickets-bracelet.webp would repeat visa in same viewport (Dave QA V4)
 
   // ── Chapter 2: Preparation ────────────────────────────────────
   "packing": {
@@ -195,6 +190,18 @@ export const CONTEXTUAL_ASSETS: Record<string, ContextualAsset> = {
     altEn: "Brazilian northeast coast",
     informative: true,
   },
+
+  // ── Pending integration (JULIO-APPROVED-RELEASE, 26 Dec) ─────
+  // Assets below await coordinated release with Main. Do not publish independently.
+  // "accessible-festival": { file: "festival-accessibility.webp", ... } // draft only
+  // "bracelet-delivery": { file: TBD (Dave generating), ... }
+  // "medication": { file: TBD (Dave generating), ... }
+  // "ticket-change-refund": { file: "tickets-bracelet.webp", ... }
+  // "access-reentry": { file: "festival-entry.webp", ... }
+  // "hotel-neighborhood": { file: TBD (Global Journey context), ... }
+  // Slug aliases for existing images:
+  //   shuttle-coach → shuttle, tent-packages → camp-arrival,
+  //   connectivity-payment → cards
 };
 
 /** Get the asset for a slug. Returns null if no contextual asset. */
@@ -220,6 +227,7 @@ export function tierForArticle(
   isSafety: boolean,
 ): "hero" | "mid" | "mini" {
   if (CONTEXTUAL_ASSETS[slug]) return "hero";
+  if (slug === "location") return "hero"; // hosts inline BrazilSchematicMap
   if (isSafety) return "mid";
   if (indexInChapter < 3) return "mid";
   return "mini";

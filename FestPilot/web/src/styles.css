@@ -3065,6 +3065,8 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   padding: 4px 0;
+  mask-image: linear-gradient(to right, #000 85%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 85%, transparent 100%);
 }
 .journey-chapter-pills::-webkit-scrollbar { display: none; }
 
@@ -3249,11 +3251,21 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   background: var(--journey-paper);
 }
 
-/* Article cards */
+/* Article cards — editorial narrative layout */
 .journey-articles {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
+}
+
+/* Chapter editorial intro */
+.journey-chapter-intro {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--journey-secondary);
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--journey-border);
 }
 
 /* Card base */
@@ -3341,9 +3353,10 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
 }
 .journey-card-hero-summary {
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.6;
   color: var(--journey-secondary);
   margin: 0;
+  /* Full summary visible — no line-clamp; editorial narrative flow */
 }
 .journey-card-hero .journey-card-arrow {
   align-self: flex-end;
@@ -3554,7 +3567,7 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   left: 0;
   right: 0;
   height: 60%;
-  background: linear-gradient(to bottom, transparent, var(--bg));
+  background: linear-gradient(to bottom, transparent, var(--journey-paper));
 }
 .journey-persona-card {
   padding: 20px;
@@ -3594,7 +3607,7 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--border);
+  background: rgba(35, 24, 14, 0.18);
   transition: background 0.15s;
 }
 .journey-persona-dot.active { background: var(--accent); }
@@ -3610,7 +3623,7 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
   gap: 8px;
   font-size: 15px;
   font-weight: 700;
-  color: var(--ink);
+  color: var(--journey-ink);
   margin: 0 0 12px;
 }
 .journey-question-options {
@@ -3654,6 +3667,12 @@ button, [role="button"], .btn, .chip, .opt, .navitem, .tt-ic, .tt-lk, .dsel, .vs
 .journey-persona-skip {
   font-size: 13px;
   min-height: 44px;
+  color: var(--journey-secondary);
+  font-weight: 600;
+}
+.journey-persona-skip:hover,
+.journey-persona-back:hover {
+  color: var(--journey-ink);
 }
 
 /* ---- Index drawer ---- */
