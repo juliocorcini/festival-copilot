@@ -70,6 +70,10 @@ const INITIAL_STATE: PrepareState = {
 /**
  * Check if the server has a newer revision than our active manifest.
  * Returns true if stale (server has newer data).
+ *
+ * Uses the stored ETag from the original guide fetch (never constructed).
+ * If no ETag was captured (pre-CORS-deploy), falls back to a simple GET
+ * and compares revisions.
  */
 export async function checkStaleRevision(
   manifest: OfflineManifest,
@@ -77,15 +81,32 @@ export async function checkStaleRevision(
   editionSlug: string,
 ): Promise<boolean> {
   try {
-    const res = await fetch(`${apiUrl}/api/guides/${editionSlug}`, {
-      method: "HEAD",
-      headers: { "If-None-Match": `"rev-${manifest.guideRevision}"` },
-    });
-    if (res.status === 304) return false; // still fresh
-    if (res.ok) return true; // server has newer
-    return false; // can't tell, assume fresh
+    // Use stored ETag if available (requires CORS Access-Control-Expose-Headers: ETag).
+    // The ETag may include W/ prefix from Cloudflare — the server handles this via etagMatches().
+    if (manifest.guideEtag) {
+      const res = await fetch(`${apiUrl}/api/guides/${editionSlug}`, {
+        method: "HEAD",
+        headers: { "If-None-Match": manifest.guideEtag },
+      });
+      if (res.status === 304) return false;
+      if (res.ok) return true;
+      return false;
+    }
+    // Fallback: no stored ETag (manifest from before CORS fix). Never invent an ETag.
+    // Compare revision from a lightweight HEAD (no body).
+    const res = await fetch(`${apiUrl}/api/guides/${editionSlug}`, { method: "HEAD" });
+    if (!res.ok) return false;
+    // Without ETag, we can't use 304. Check if the server indicates newer content
+    // by parsing the ETag from the response (if now exposed post-deploy).
+    const serverEtag = res.headers.get("etag");
+    if (serverEtag && manifest.guideRevision != null) {
+      // Try to extract revision from ETag format "guide-{slug}-r{rev}-n{count}-x{epoch}"
+      const match = serverEtag.replace(/^W\//, "").match(/-r(\d+)/);
+      if (match) return parseInt(match[1], 10) > manifest.guideRevision;
+    }
+    return false;
   } catch {
-    return false; // offline or error — can't check
+    return false;
   }
 }
 
@@ -133,15 +154,20 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
       // 2. Fetch guide (published articles only — NEVER drafts/admin)
       const langs: Array<"en" | "pt"> = opts.lang === "both" ? ["en", "pt"] : [opts.lang];
       let guideRevision: number | null = null;
+      let guideEtag: string | null = null;
 
       for (const lang of langs) {
         const guideUrl = `${opts.apiUrl}/api/guides/${opts.editionSlug}?lang=${lang}`;
         const res = await fetch(guideUrl, { signal });
         if (!res.ok) {
-          // Guide fetch failed — log for debugging but continue prepare.
           console.warn(`[offline-prepare] guide fetch ${res.status} for ${guideUrl}`);
         }
         if (res.ok) {
+          // Capture the ETag from the response (requires CORS Access-Control-Expose-Headers: ETag).
+          // Store the first successful ETag — all lang variants share the same catalog revision.
+          const etag = res.headers.get("etag");
+          if (etag && !guideEtag) guideEtag = etag;
+
           const data = await res.json();
           const indexJson = JSON.stringify(data);
           byteEstimate += indexJson.length;
@@ -191,6 +217,7 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
         lang: opts.lang,
         lineupRevision: null, // lineup doesn't have a revision field currently
         guideRevision,
+        guideEtag,
         byteEstimate,
         contentFlags: {
           shell: false, // SW priming is coordinator work

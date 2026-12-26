@@ -17,7 +17,6 @@ import { admin } from "../src/api/admin";
 import {
   getArticle,
   replaceCategories,
-  replaceEvidence,
   replaceFragments,
   updateArticleRevision,
   upsertArticle,
@@ -277,7 +276,12 @@ describe("GAP-4: templateType change demotes approved article", () => {
     await upsertArticle(d1, makeArticle("gap4-demote", { summaryStatus: "approved" }));
     const result = await updateArticleRevision(
       d1, EDITION, "gap4-demote",
-      { templateType: "compare" },
+      {
+        templateType: "compare",
+        templatePayload: JSON.stringify({ options: [
+          { name: { en: "A", pt: "A" }, icon: "star", features: [{ text: { en: "F", pt: "F" }, included: true }] },
+        ] }),
+      },
       1, NOW,
     );
     expect(result.ok).toBe(true);
@@ -316,7 +320,7 @@ describe("GAP-4: templateType change demotes approved article", () => {
     }
   });
 
-  it("clearing templateType (null) on approved article demotes to review", async () => {
+  it("clearing template (both null) on approved article demotes to review", async () => {
     await upsertArticle(d1, makeArticle("gap4-clear", {
       summaryStatus: "approved",
       templateType: "steps",
@@ -324,7 +328,7 @@ describe("GAP-4: templateType change demotes approved article", () => {
     }));
     const result = await updateArticleRevision(
       d1, EDITION, "gap4-clear",
-      { templateType: null },
+      { templateType: null, templatePayload: null },
       1, NOW,
     );
     expect(result.ok).toBe(true);
@@ -344,19 +348,102 @@ describe("GAP-5: fragment PATCH invalid_transition → 422", () => {
     await replaceFragments(d1, EDITION, "gap5-frag", [
       { sortOrder: 0, kind: "practical", status: "approved", headingEn: "H", headingPt: "H", textEn: "T", textPt: "T", sourceIdsJson: "[]", verifiedAtUtc: null, validUntil: null },
     ]);
-    const res = await admin.request(
+    await admin.request(
       `/guides/${EDITION}/articles/gap5-frag/fragments/0`,
       authed("PUT", { expectedRevision: 1, status: "retired", textEn: "changed" }),
       envWith(d1),
     );
     // Content edit + approve is rejected; retired from approved is valid but
-    // content + approved is the specific rejection. retired from approved with no
-    // content change should work. Test content + status=approved:
+    // content + approved is the specific rejection. Test content + status=approved:
     const res2 = await admin.request(
       `/guides/${EDITION}/articles/gap5-frag/fragments/0`,
       authed("PUT", { expectedRevision: 1, textEn: "edited", status: "approved" }),
       envWith(d1),
     );
     expect(res2.status).toBe(422);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GAP-6: Merged type/payload validation
+// ---------------------------------------------------------------------------
+
+describe("GAP-6: merged templateType/templatePayload consistency", () => {
+  it("rejects setting templateType without payload (orphaned type)", async () => {
+    await upsertArticle(d1, makeArticle("gap6-orphan-type"));
+    const result = await updateArticleRevision(
+      d1, EDITION, "gap6-orphan-type",
+      { templateType: "compare" },
+      1, NOW,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("invalid_transition");
+  });
+
+  it("rejects setting templatePayload without type (orphaned payload)", async () => {
+    await upsertArticle(d1, makeArticle("gap6-orphan-payload"));
+    const result = await updateArticleRevision(
+      d1, EDITION, "gap6-orphan-payload",
+      { templatePayload: JSON.stringify({ items: [] }) },
+      1, NOW,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("invalid_transition");
+  });
+
+  it("accepts setting both type and payload together", async () => {
+    await upsertArticle(d1, makeArticle("gap6-both"));
+    const result = await updateArticleRevision(
+      d1, EDITION, "gap6-both",
+      {
+        templateType: "compare",
+        templatePayload: JSON.stringify({ options: [
+          { name: { en: "A", pt: "A" }, icon: "star", features: [{ text: { en: "F1", pt: "F1" }, included: true }] },
+          { name: { en: "B", pt: "B" }, icon: "star", features: [{ text: { en: "F2", pt: "F2" }, included: false }] },
+        ] }),
+      },
+      1, NOW,
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("accepts clearing both type and payload together (null + null)", async () => {
+    await upsertArticle(d1, makeArticle("gap6-clear", {
+      templateType: "steps",
+      templatePayload: JSON.stringify({ steps: [{ icon: "1", heading: { en: "H", pt: "H" }, text: { en: "T", pt: "T" } }] }),
+    }));
+    const result = await updateArticleRevision(
+      d1, EDITION, "gap6-clear",
+      { templateType: null, templatePayload: null },
+      1, NOW,
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("accepts changing payload when type already set (partial update)", async () => {
+    await upsertArticle(d1, makeArticle("gap6-partial", {
+      templateType: "info",
+      templatePayload: JSON.stringify({ blocks: [{ icon: "i", heading: { en: "H", pt: "H" }, text: { en: "T", pt: "T" } }] }),
+    }));
+    const result = await updateArticleRevision(
+      d1, EDITION, "gap6-partial",
+      { templatePayload: JSON.stringify({ blocks: [{ icon: "edit", heading: { en: "New", pt: "Novo" }, text: { en: "Updated", pt: "Atualizado" } }] }) },
+      1, NOW,
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects clearing only type while payload remains (type null, payload untouched)", async () => {
+    await upsertArticle(d1, makeArticle("gap6-half-clear", {
+      templateType: "tips",
+      templatePayload: JSON.stringify({ tips: [{ icon: "i", text: { en: "T", pt: "T" }, priority: "high" }] }),
+    }));
+    const result = await updateArticleRevision(
+      d1, EDITION, "gap6-half-clear",
+      { templateType: null },
+      1, NOW,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("invalid_transition");
   });
 });

@@ -26,6 +26,8 @@ export interface OfflineManifest {
   formatVersion: 1;
   lineupRevision: number | null;
   guideRevision: number | null;
+  /** Full ETag from guide catalog fetch (stored, never constructed). */
+  guideEtag: string | null;
   createdAt: number;
   activatedAt: number | null;
   status: ManifestStatus;
@@ -133,6 +135,7 @@ export interface CreateManifestInput {
   lang?: OfflineLangScope;
   lineupRevision?: number | null;
   guideRevision?: number | null;
+  guideEtag?: string | null;
   contentFlags?: Partial<OfflineContentFlags>;
   byteEstimate?: number;
 }

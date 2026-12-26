@@ -9,12 +9,12 @@ import { describe, expect, it } from "vitest";
 import { isLegacyVisualEdition, VISUAL_SLUGS } from "./index";
 
 describe("isLegacyVisualEdition", () => {
-  it("returns true for BR 2027 edition", () => {
+  it("returns true for BR 2027 edition (exact match)", () => {
     expect(isLegacyVisualEdition("tomorrowland-brasil-2027")).toBe(true);
   });
 
-  it("returns true for BR 2028 future edition", () => {
-    expect(isLegacyVisualEdition("tomorrowland-brasil-2028")).toBe(true);
+  it("returns false for BR 2028 future edition (not inherited)", () => {
+    expect(isLegacyVisualEdition("tomorrowland-brasil-2028")).toBe(false);
   });
 
   it("returns false for Belgium edition", () => {
@@ -30,7 +30,6 @@ describe("isLegacyVisualEdition", () => {
   });
 
   it("returns false for partial match (tomorrowland-br without suffix)", () => {
-    // "tomorrowland-br" does not start with "tomorrowland-brasil"
     expect(isLegacyVisualEdition("tomorrowland-br")).toBe(false);
   });
 });

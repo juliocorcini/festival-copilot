@@ -159,6 +159,7 @@ export async function createManifest(input: CreateManifestInput): Promise<Offlin
     formatVersion: 1,
     lineupRevision: input.lineupRevision ?? null,
     guideRevision: input.guideRevision ?? null,
+    guideEtag: input.guideEtag ?? null,
     createdAt: Date.now(),
     activatedAt: null,
     status: "staging",

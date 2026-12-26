@@ -492,8 +492,9 @@ export async function upsertArticle(
     (slug, edition_slug, revision, category_id, title_en, title_pt, summary_en, summary_pt,
      summary_kind, summary_status, keywords, related_slug, next_slug, action_id, source_page,
      aliases_json, source_ids_json, callout_kind, callout_title_en, callout_title_pt,
-     callout_text_en, callout_text_pt, page_content_en, page_content_pt, created_at_utc, updated_at_utc, valid_until)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     callout_text_en, callout_text_pt, page_content_en, page_content_pt, created_at_utc, updated_at_utc,
+     valid_until, template_type, template_payload)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(slug, edition_slug) DO UPDATE SET
       revision = excluded.revision,
       category_id = excluded.category_id,
@@ -507,7 +508,8 @@ export async function upsertArticle(
       callout_title_pt = excluded.callout_title_pt, callout_text_en = excluded.callout_text_en,
       callout_text_pt = excluded.callout_text_pt, page_content_en = excluded.page_content_en,
       page_content_pt = excluded.page_content_pt, updated_at_utc = excluded.updated_at_utc,
-      valid_until = excluded.valid_until`)
+      valid_until = excluded.valid_until,
+      template_type = excluded.template_type, template_payload = excluded.template_payload`)
     .bind(
       article.slug, article.editionSlug, article.revision, article.categoryId,
       article.titleEn, article.titlePt, article.summaryEn, article.summaryPt,
@@ -518,6 +520,7 @@ export async function upsertArticle(
       article.calloutTextEn, article.calloutTextPt,
       article.pageContentEn, article.pageContentPt,
       article.createdAtUtc, article.updatedAtUtc, article.validUntil,
+      article.templateType ?? null, article.templatePayload ?? null,
     ).run();
 }
 
@@ -658,6 +661,18 @@ export async function updateArticleRevision(
   if (data.templatePayload !== undefined && data.templatePayload !== null) {
     const sizeCheck = validatePayloadSize(data.templatePayload);
     if (!sizeCheck.ok) return { ok: false, reason: "invalid_transition" };
+  }
+
+  // Merged type/payload validation: the FINAL state must be consistent.
+  // If only one of type/payload is being changed, verify against the existing article.
+  if (data.templateType !== undefined || data.templatePayload !== undefined) {
+    const existing = await getArticle(db, editionSlug, articleSlug);
+    if (!existing) return { ok: false, reason: "not_found" };
+    const finalType = data.templateType !== undefined ? data.templateType : existing.templateType;
+    const finalPayload = data.templatePayload !== undefined ? data.templatePayload : existing.templatePayload;
+    // Reject orphaned states: type set but no payload, or payload set but no type.
+    if (finalType && !finalPayload) return { ok: false, reason: "invalid_transition" };
+    if (!finalType && finalPayload) return { ok: false, reason: "invalid_transition" };
   }
 
   // Build atomic UPDATE with SET clause from patch fields.
