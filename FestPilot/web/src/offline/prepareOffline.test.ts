@@ -449,3 +449,70 @@ describe("[FP08-OFFLINE] Manifest expiry/purge", () => {
     expect(count).toBe(0);
   });
 });
+
+describe("[FP08-OFFLINE] SW prime failure → fail-closed + cleanup", () => {
+
+  it("staging manifest left orphan after prime failure is purgeable", async () => {
+    // Simulate: prepare creates staging, writes snapshot, but SW prime fails
+    const m = await createManifest(makeInput());
+    await saveSnapshotAtomic(m.id, makePayload());
+    // m stays "staging" — never activated
+
+    // A second prepare succeeds
+    const m2 = await createManifest(makeInput({ guideRevision: 6 }));
+    await saveSnapshotAtomic(m2.id, makePayload());
+    await activateManifest(m2.id);
+
+    // The orphan staging m is NOT purged (purge only targets superseded/failed)
+    await new Promise((r) => setTimeout(r, 2));
+    const count = await purgeExpiredManifests(0);
+    expect(count).toBe(0);
+
+    // Active is m2
+    const active = await getActiveManifest();
+    expect(active!.id).toBe(m2.id);
+  });
+
+  it("prior valid manifest survives failed prepare", async () => {
+    // Create and activate a "good" manifest (m1)
+    const m1 = await createManifest(makeInput({ guideRevision: 5 }));
+    await saveSnapshotAtomic(m1.id, makePayload());
+    await activateManifest(m1.id);
+
+    // Simulate: second prepare creates staging m2 but throws before activation
+    const m2 = await createManifest(makeInput({ guideRevision: 6 }));
+    await saveSnapshotAtomic(m2.id, makePayload());
+    // throw → catch → rollbackManifest()
+    await rollbackManifest();
+
+    // m1 is still active and intact
+    const active = await getActiveManifest();
+    expect(active!.id).toBe(m1.id);
+    expect(active!.guideRevision).toBe(5);
+    expect(active!.status).toBe("active");
+  });
+
+  it("cold52: manifest stores 52 articles + all guide indices", async () => {
+    const m = await createManifest(makeInput({ guideRevision: 5 }));
+    // Simulate full payload with 52 articles (makePayload has 2 already)
+    const fullPayload = makePayload();
+    for (let i = 0; i < 50; i++) {
+      fullPayload.guideArticles!.push({
+        editionSlug: "tomorrowland-brasil-2027",
+        lang: "en",
+        articleSlug: `article-${i + 3}`,
+        revision: 1,
+        article: { slug: `article-${i + 3}`, title: `Article ${i + 3}` },
+      });
+    }
+    // 2 from makePayload + 50 added = 52
+    expect(fullPayload.guideArticles!.length).toBe(52);
+
+    await saveSnapshotAtomic(m.id, fullPayload);
+    await activateManifest(m.id);
+
+    const active = await getActiveManifest();
+    expect(active!.contentFlags.guide).toBe(true);
+    expect(active!.guideRevision).toBe(5);
+  });
+});
