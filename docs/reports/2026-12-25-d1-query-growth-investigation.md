@@ -101,6 +101,50 @@ The dropoff to 2.1k reads/min at 22:11+ suggests users closed tabs or the reconn
 SW confirmed V2 is NOT published. The 380k→1.35M growth is from V1 (currently live).
 No deploy action needed — this is existing behavior.
 
-## Conclusion
+---
 
-The D1 query volume is driven by **client-side polling intervals** (4 hooks at 15-30s) multiplied by **WebSocket-triggered refetch bursts**. The writes are negligible (819). No prod mutation needed. Level 1 fixes (tab dedup + visibility-aware polling) would reduce reads by 50-70% with minimal code change.
+## Mitigation Status (Updated 2026-12-26)
+
+**D1 at time of investigation:** 380k→1.35M→1.38M (original report)
+**D1 at latest user report:** 2.67M/5M (53.4%) + 540k/30min
+
+### Level 1 Fixes — ALL APPLIED ✅
+
+| Fix | Commit | Expected Impact |
+|-----|--------|-----------------|
+| BroadcastChannel tab dedup (`useTabLeader`) | `43c0476` | /N for multi-tab users |
+| Visibility-aware polling (`useVisibilityInterval`) | `670b5d8` | ~30% (background tabs) |
+| **Shared WS pool** (one WS per group per tab, 1s debounce) | `6b8a21d` | 80-85% reduction in WS-triggered bursts |
+| **Stale-guarded focus refetch** (`useFocusRefetch`) | `6b8a21d` | ~80% reduction in focus bursts |
+| **Interval bumps** (presence 15→30s, events 30→60s, points 30→60s) | `6b8a21d` | 33% reduction in tick queries |
+
+### Polling Rate After Fixes
+
+| Source | Before | After | Reduction |
+|--------|--------|-------|-----------|
+| Presence roster | 4/min (15s) | 2/min (30s) | −50% |
+| Safety | 4/min (15s) | 4/min (15s) | 0% (urgent) |
+| Meeting points | 2/min (30s) | 1/min (60s) | −50% |
+| Group events | 2/min (30s) | 1/min (60s) | −50% |
+| **Total tick** | **12/min** | **8/min** | **−33%** |
+| WS burst (per "changed") | 5-6 reads (5 WS) | 5-6 reads (1 WS, debounced) | −80% bursts |
+| Focus burst | 5-6 reads (all hooks) | 0-1 reads (stale guard) | −80-100% |
+
+### Additional D1 mitigations in this deploy
+
+- `d1_rows_read` added to runway model (5M daily ceiling)
+- Bundle lazy split reduced initial load (fewer first-paint fetches)
+- E2E tests do NOT hit prod D1 (synthetic data, FP_ISOLATED=yes)
+
+### Remaining Level 2 (Architectural — not yet implemented)
+
+4. SSE instead of poll+WS hybrid → push diffs, eliminate 90%+ of periodic reads
+5. ETag/304 on group endpoints → D1 read but no transfer on unchanged data
+6. Coalesce group reads → 1 D1 query instead of 4 per tick
+
+### Expected Combined Reduction
+
+Level 1 fixes combined should deliver **50-70% reduction** in D1 reads per user.
+At 53.4% daily usage, this would bring typical usage down to **25-35%** of the daily limit.
+
+**Verification:** Requires a deploy + monitoring. The fixes are in `6b8a21d` → `86964d0` (master, not yet deployed).

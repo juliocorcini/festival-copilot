@@ -89,6 +89,15 @@ export const FREE_TIER_SERVICES: FreeTierService[] = [
     note: "First-party app touches only — a lower bound on total Worker requests.",
   },
   {
+    id: "d1_rows_read",
+    label: "D1 rows read / day",
+    ceiling: 5_000_000,
+    unit: "count",
+    kind: "daily",
+    firstParty: false,
+    note: "Critical limit. 4 client polling hooks + WS fanout are the main drivers. Mitigated by shared WS pool + tab leader + visibility intervals.",
+  },
+  {
     id: "d1_rows_written",
     label: "D1 rows written / day",
     ceiling: 100_000,
