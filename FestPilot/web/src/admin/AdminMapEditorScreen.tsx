@@ -62,6 +62,12 @@ export function AdminMapEditorScreen(): JSX.Element {
   const [banner, setBanner] = useState<{ tone: "ok" | "warn" | "info"; icon: string; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [knownRevision, setKnownRevision] = useState<number | null>(null);
+  const [presenceRadii, setPresenceRadii] = useState<{
+    atRadiusM: number | null;
+    nearRadiusM: number | null;
+    betweenMaxM: number | null;
+    farNearM: number | null;
+  }>({ atRadiusM: null, nearRadiusM: null, betweenMaxM: null, farNearM: null });
 
   const load = useCallback(
     async (signal?: AbortSignal): Promise<void> => {
@@ -111,6 +117,14 @@ export function AdminMapEditorScreen(): JSX.Element {
           })
         );
         setKnownRevision(map?.revision ?? null);
+        if (map?.transform?.presenceRadii) {
+          setPresenceRadii({
+            atRadiusM: map.transform.presenceRadii.atRadiusM ?? null,
+            nearRadiusM: map.transform.presenceRadii.nearRadiusM ?? null,
+            betweenMaxM: map.transform.presenceRadii.betweenMaxM ?? null,
+            farNearM: map.transform.presenceRadii.farNearM ?? null,
+          });
+        }
         setError(null);
       } catch (err) {
         if (!signal?.aborted) setError(err instanceof AdminError ? `Couldn't load the map (${err.status}).` : "Couldn't load the map.");
@@ -307,6 +321,17 @@ export function AdminMapEditorScreen(): JSX.Element {
           lng: c.lng,
           lat: c.lat,
         })),
+        ...(presenceRadii.atRadiusM != null || presenceRadii.nearRadiusM != null ||
+            presenceRadii.betweenMaxM != null || presenceRadii.farNearM != null
+          ? {
+              presenceRadii: {
+                ...(presenceRadii.atRadiusM != null ? { atRadiusM: presenceRadii.atRadiusM } : {}),
+                ...(presenceRadii.nearRadiusM != null ? { nearRadiusM: presenceRadii.nearRadiusM } : {}),
+                ...(presenceRadii.betweenMaxM != null ? { betweenMaxM: presenceRadii.betweenMaxM } : {}),
+                ...(presenceRadii.farNearM != null ? { farNearM: presenceRadii.farNearM } : {}),
+              },
+            }
+          : {}),
       },
     };
     // Optimistic locking: always send expectedRevision for CAS.
@@ -468,6 +493,7 @@ export function AdminMapEditorScreen(): JSX.Element {
               onChange={(name, patch) => setStages((ss) => ss.map((s) => (s.name === name ? { ...s, ...patch } : s)))}
               onBanner={setBanner}
             />
+            <PresenceRadiiPanel radii={presenceRadii} onChange={setPresenceRadii} />
           </div>
         </div>
       )}
@@ -790,6 +816,71 @@ function StagesPanel({
           <p className="admin-muted">No stages — import the lineup first.</p>
         ) : null}
       </div>
+    </section>
+  );
+}
+
+const RADII_LIMITS = {
+  atRadiusM: { min: 10, max: 500, default: 70, label: "At radius (m)", hint: "Inside → 'at STAGE'" },
+  nearRadiusM: { min: 50, max: 1000, default: 220, label: "Near radius (m)", hint: "Closest stage → 'near STAGE'" },
+  betweenMaxM: { min: 100, max: 2000, default: 450, label: "Between max (m)", hint: "Ambiguous → 'between A and B'" },
+  farNearM: { min: 200, max: 3000, default: 700, label: "Far-near radius (m)", hint: "Far but closest → 'near (low)'" },
+} as const;
+
+function PresenceRadiiPanel({
+  radii,
+  onChange,
+}: {
+  radii: { atRadiusM: number | null; nearRadiusM: number | null; betweenMaxM: number | null; farNearM: number | null };
+  onChange: (r: typeof radii) => void;
+}): JSX.Element {
+  function update(key: keyof typeof radii, raw: string): void {
+    if (raw === "") { onChange({ ...radii, [key]: null }); return; }
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return;
+    const lim = RADII_LIMITS[key];
+    if (n < lim.min || n > lim.max) return;
+    onChange({ ...radii, [key]: n });
+  }
+  return (
+    <section className="card admin-panel map-editor-section">
+      <div className="admin-section">
+        <span className="ms">radar</span> Presence radii
+      </div>
+      <p className="admin-muted-p">
+        Override the default presence zone thresholds for this festival.
+        Leave blank for the server defaults (70 / 220 / 450 / 700 m).
+      </p>
+      <table className="admin-table">
+        <thead>
+          <tr><th>Zone</th><th>Radius (m)</th><th>Default</th></tr>
+        </thead>
+        <tbody>
+          {(Object.keys(RADII_LIMITS) as Array<keyof typeof RADII_LIMITS>).map((key) => {
+            const lim = RADII_LIMITS[key];
+            const val = radii[key];
+            const oob = val !== null && (val < lim.min || val > lim.max);
+            return (
+              <tr key={key}>
+                <td title={lim.hint}>{lim.label}</td>
+                <td>
+                  <input
+                    className="field selectable map-editor-num"
+                    type="number"
+                    min={lim.min}
+                    max={lim.max}
+                    value={val === null ? "" : val}
+                    onChange={(e) => update(key, e.target.value)}
+                    placeholder={String(lim.default)}
+                  />
+                  {oob && <span className="admin-inline-error" title={`Must be ${lim.min}–${lim.max}`}>⚠️</span>}
+                </td>
+                <td className="admin-muted">{lim.default}m</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </section>
   );
 }

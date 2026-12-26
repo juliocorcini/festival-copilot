@@ -100,6 +100,13 @@ export interface MapTransformDoc {
     lng: number;
     lat: number;
   }>;
+  /** Optional per-festival presence radii overrides (meters). Omitted → server defaults. */
+  presenceRadii?: {
+    atRadiusM?: number;
+    nearRadiusM?: number;
+    betweenMaxM?: number;
+    farNearM?: number;
+  };
 }
 export interface FestivalMapDto {
   festivalId: string;
