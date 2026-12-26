@@ -393,6 +393,9 @@ groups.get("/:id/presence", async (c) => {
     getGroupPresence(c.env.DB, m.group.id, m.user.id, now),
     listInbox(c.env.DB, m.group.id, m.user.id, now),
   ]);
+  // Presence is volatile (GPS updates) — revision ETag would rarely match.
+  // Still set private/no-store for security.
+  c.header("Cache-Control", "private, no-store");
   return c.json({ presence: { ...presence, inbox } });
 });
 
@@ -455,8 +458,11 @@ groups.post("/:id/ping/:pingId/dismiss", async (c) => {
 groups.get("/:id/meeting-points", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
+  const rev = await getGroupRevision(c.env.DB, m.group.id);
+  const cached = revisionEtag(c, m.group.id, rev);
+  if (cached) return cached;
   const points = await listMeetingPoints(c.env.DB, m.group.festivalId, m.group.id, m.user.id, new Date().toISOString());
-  return c.json({ meetingPoints: points });
+  return jsonWithEtag(c, { meetingPoints: points }, m.group.id, rev);
 });
 
 // Drop a meeting point (B4.2). Body: { lat, lng, accuracyMeters?, title?, note?, meetAtUtc?, expiryMinutes? }.
@@ -501,17 +507,25 @@ groups.post("/:id/meeting-points", async (c) => {
 groups.get("/:id/safety", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
+  // Safety points are time-sensitive (like presence) but revision-gated mutations
+  // still benefit from 304 when no one created/ended a safety point between requests.
+  const rev = await getGroupRevision(c.env.DB, m.group.id);
+  const cached = revisionEtag(c, m.group.id, rev);
+  if (cached) return cached;
   const points = await listActiveSafetyPoints(c.env.DB, m.group.festivalId, m.group.id, m.user.id, new Date().toISOString());
-  return c.json({ safetyPoints: points });
+  return jsonWithEtag(c, { safetyPoints: points }, m.group.id, rev);
 });
 
 // One meeting point with the full convergence roster + live ETAs + lifecycle (Gate 6.2, #26.3).
 groups.get("/:id/meeting-points/:mpId", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
+  const rev = await getGroupRevision(c.env.DB, m.group.id);
+  const cached = revisionEtag(c, m.group.id, rev);
+  if (cached) return cached;
   const point = await getMeetingPoint(c.env.DB, m.group.festivalId, m.group.id, c.req.param("mpId"), m.user.id, new Date().toISOString());
   if (!point) return c.json({ error: "not found" }, 404);
-  return c.json({ meetingPoint: point });
+  return jsonWithEtag(c, { meetingPoint: point }, m.group.id, rev);
 });
 
 // Set my own status on a point: going / arrived / not_going (the going/here/can't loop, #26.3).
@@ -554,6 +568,9 @@ groups.post("/:id/meeting-points/:mpId/end", async (c) => {
 groups.get("/:id/events", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
+  const rev = await getGroupRevision(c.env.DB, m.group.id);
+  const cached = revisionEtag(c, m.group.id, rev);
+  if (cached) return cached;
   const events = await listGroupEvents(
     c.env.DB,
     m.group.festivalId,
@@ -562,7 +579,7 @@ groups.get("/:id/events", async (c) => {
     m.group.role === "owner",
     new Date().toISOString()
   );
-  return c.json({ events });
+  return jsonWithEtag(c, { events }, m.group.id, rev);
 });
 
 // Create an event (any member, Q6). Body: { title, startsAtUtc, endsAtUtc?, stageId?, note? }.
