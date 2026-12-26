@@ -132,6 +132,9 @@ export interface GroupDto {
   role: string | null;
   /** The active invite token (link/QR). Present for members; the link never expires (DEC-038). */
   inviteToken: string | null;
+  /** ETag revision counter — incremented on every group mutation (D1 optimization: avoids
+   *  a separate getGroupRevision query on 304-path routes). */
+  revision: number;
 }
 
 export interface GroupMemberDto {

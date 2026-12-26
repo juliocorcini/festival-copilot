@@ -17,7 +17,6 @@ import {
   bumpGroupRevision,
   createGroup,
   getGroupForUser,
-  getGroupRevision,
   invitePreview,
   joinByToken,
   leaveGroup,
@@ -245,12 +244,11 @@ groups.get("/:id", async (c) => {
   const id = c.req.param("id");
   const group = await getGroupForUser(c.env.DB, id, user.id);
   if (!group) return c.json({ error: "not found" }, 404);
-  // Cheap revision check BEFORE expensive listMembers query (saves ~5-10 D1 rows)
-  const rev = await getGroupRevision(c.env.DB, id);
-  const cached = revisionEtag(c, id, rev, "d");
+  // group.revision is embedded in getGroupForUser — no separate getGroupRevision call.
+  const cached = revisionEtag(c, id, group.revision, "d");
   if (cached) return cached;
   const members = await listMembers(c.env.DB, id, user.id);
-  return jsonWithEtag(c, { group, members }, id, rev, "d");
+  return jsonWithEtag(c, { group, members }, id, group.revision, "d");
 });
 
 // --- Shared timetable (Gate 4.3, DEC-013/019). All member-gated; owner-gated where noted. ---
@@ -262,11 +260,11 @@ groups.get("/:id/plan", async (c) => {
   const day = readString(c.req.query("day"), 32);
   if (!day) return c.json({ error: "day is required" }, 400);
   const planScope = `p.${day}`;
-  const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev, planScope);
+  // m.group.revision is embedded — no separate getGroupRevision call (D1 rows optimization).
+  const cached = revisionEtag(c, m.group.id, m.group.revision, planScope);
   if (cached) return cached;
   const data = await getSquadPlanData(c.env.DB, m.group.id, m.user.id, day);
-  return jsonWithEtag(c, { plan: data }, m.group.id, rev, planScope);
+  return jsonWithEtag(c, { plan: data }, m.group.id, m.group.revision, planScope);
 });
 
 // The squad's plan-change history (G4, E07 — DEC-095): who re-shared, the net effect, coalesced.
@@ -274,11 +272,11 @@ groups.get("/:id/plan", async (c) => {
 groups.get("/:id/plan/history", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
-  const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev, "ph");
+  // m.group.revision is embedded — no separate getGroupRevision call (D1 rows optimization).
+  const cached = revisionEtag(c, m.group.id, m.group.revision, "ph");
   if (cached) return cached;
   const changes = await listPlanChanges(c.env.DB, m.group.id, m.user.id, 40);
-  return jsonWithEtag(c, { changes }, m.group.id, rev, "ph");
+  return jsonWithEtag(c, { changes }, m.group.id, m.group.revision, "ph");
 });
 
 // Share my locked plan for a day (#23.8). Body: { day, slots, shareFavorites, favoriteActKeys }.
@@ -358,11 +356,11 @@ groups.delete("/:id/plan/override", async (c) => {
 groups.get("/:id/board", async (c) => {
   const m = await member(c, c.req.param("id"));
   if ("status" in m) return c.json({ error: "no" }, m.status);
-  const rev = await getGroupRevision(c.env.DB, m.group.id);
-  const cached = revisionEtag(c, m.group.id, rev, "b");
+  // m.group.revision is embedded — no separate getGroupRevision call (D1 rows optimization).
+  const cached = revisionEtag(c, m.group.id, m.group.revision, "b");
   if (cached) return cached;
   const notes = await listNotes(c.env.DB, m.group.id, m.user.id);
-  return jsonWithEtag(c, { notes }, m.group.id, rev, "b");
+  return jsonWithEtag(c, { notes }, m.group.id, m.group.revision, "b");
 });
 
 // Post a note. Body: { body }. Trimmed + capped; empty is rejected.
