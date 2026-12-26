@@ -47,24 +47,38 @@ const FRI = "2026-07-17";
 const SAT = "2026-07-18";
 const SUN = "2026-07-19";
 
+// LineupDto — exact shape matching web/src/data/types.ts
 const MOCK_LINEUP = {
-  festival: { id: BE_ID, name: "TML Belgium 2026", withTimetable: true, timezone: "Europe/Brussels" },
-  source: { event: "TL26BE", uuid: "mock" },
-  days: [FRI, SAT, SUN],
-  stages: [
-    { id: "stg-01", name: "Mainstage", total: 30, scheduled: 28, countsByDay: {} },
-    { id: "stg-02", name: "Freedom", total: 20, scheduled: 18, countsByDay: {} },
-  ],
+  festival: { id: BE_ID, name: "TML Belgium 2026", slug: "tomorrowland-2026", timezone: "Europe/Brussels", revision: 5, withTimetable: true },
   weekends: [
-    { id: "w1", label: "Weekend 1", startDate: FRI, days: [FRI, SAT, SUN] },
+    { id: "w1", name: "Weekend 1", startDate: FRI, endDate: SUN },
+  ],
+  stages: [
+    { id: "stg-01", sourceStageId: "s-main", name: "Mainstage", sortOrder: 1 },
+    { id: "stg-02", sourceStageId: "s-free", name: "Freedom", sortOrder: 2 },
   ],
   performances: [
-    { id: "pf-01", artistName: "Dimitri Vegas", stageId: "stg-01", day: SAT, startUtc: "2026-07-18T20:00:00Z", endUtc: "2026-07-18T21:00:00Z", isHeadliner: true },
-    { id: "pf-02", artistName: "Charlotte de Witte", stageId: "stg-02", day: SAT, startUtc: "2026-07-18T22:00:00Z", endUtc: "2026-07-18T23:00:00Z", isHeadliner: true },
-    { id: "pf-03", artistName: "Martin Garrix", stageId: "stg-01", day: SAT, startUtc: "2026-07-18T22:00:00Z", endUtc: "2026-07-18T23:00:00Z", isHeadliner: true },
+    {
+      id: "pf-01", sourcePerformanceId: "sp-01", name: "Dimitri Vegas",
+      day: SAT, dateLocal: SAT, weekendId: "w1", stageId: "stg-01",
+      startAtUtc: "2026-07-18T20:00:00Z", endAtUtc: "2026-07-18T21:00:00Z",
+      isPlaceholder: false, artists: [{ id: "art-01", name: "Dimitri Vegas", imageUrl: null }],
+    },
+    {
+      id: "pf-02", sourcePerformanceId: "sp-02", name: "Charlotte de Witte",
+      day: SAT, dateLocal: SAT, weekendId: "w1", stageId: "stg-02",
+      startAtUtc: "2026-07-18T22:00:00Z", endAtUtc: "2026-07-18T23:00:00Z",
+      isPlaceholder: false, artists: [{ id: "art-02", name: "Charlotte de Witte", imageUrl: null }],
+    },
+    {
+      id: "pf-03", sourcePerformanceId: "sp-03", name: "Martin Garrix",
+      day: SAT, dateLocal: SAT, weekendId: "w1", stageId: "stg-01",
+      startAtUtc: "2026-07-18T22:00:00Z", endAtUtc: "2026-07-18T23:00:00Z",
+      isPlaceholder: false, artists: [{ id: "art-03", name: "Martin Garrix", imageUrl: null }],
+    },
   ],
-  hasLineup: true, hasTimetable: true,
-  needsEndTime: 0, totals: { sets: 150, scheduled: 140, stages: 17 },
+  hasLineup: true,
+  hasTimetable: true,
 };
 
 const MOCK_GROUP = {
@@ -76,34 +90,37 @@ const MOCK_GROUP = {
   },
 };
 
+// SquadPlanDataDto — raw shared data, aggregated client-side by buildSquadPlan
 const MOCK_PLAN = {
   plan: {
+    groupId: GROUP_ID,
     day: SAT,
-    timezone: "Europe/Brussels",
-    revision: 5,
+    memberCount: 4,
+    sharedCount: 2,
     members: [
-      { userId: "user-me", displayName: "Julio", shared: true },
-      { userId: "user-2", displayName: "Ana", shared: true },
-      { userId: "user-3", displayName: "Carlos", shared: false },
-    ],
-    sets: [
       {
-        performanceId: "pf-01", artistName: "Dimitri Vegas", stageId: "stg-01", stageName: "Mainstage",
-        startUtc: "2026-07-18T20:00:00Z", endUtc: "2026-07-18T21:00:00Z",
-        followers: ["user-me", "user-2"], method: "favorited", isConflict: false,
-        myStatus: "following",
+        userId: "user-me", displayName: "Julio", avatarColor: "#FF6B35",
+        role: "owner", isYou: true, shared: true, shareFavorites: true,
+        performanceIds: ["pf-01", "pf-02"], favoriteActKeys: ["Dimitri Vegas", "Charlotte de Witte"],
+        revision: 3,
       },
       {
-        performanceId: "pf-02", artistName: "Charlotte de Witte", stageId: "stg-02", stageName: "Freedom",
-        startUtc: "2026-07-18T22:00:00Z", endUtc: "2026-07-18T23:00:00Z",
-        followers: ["user-me"], method: "favorited", isConflict: true,
-        myStatus: "following",
+        userId: "user-2", displayName: "Ana", avatarColor: "#4ECDC4",
+        role: "member", isYou: false, shared: true, shareFavorites: true,
+        performanceIds: ["pf-01", "pf-03"], favoriteActKeys: ["Dimitri Vegas", "Martin Garrix"],
+        revision: 2,
       },
       {
-        performanceId: "pf-03", artistName: "Martin Garrix", stageId: "stg-01", stageName: "Mainstage",
-        startUtc: "2026-07-18T22:00:00Z", endUtc: "2026-07-18T23:00:00Z",
-        followers: ["user-2"], method: "favorited", isConflict: true,
-        myStatus: "other",
+        userId: "user-3", displayName: "Carlos", avatarColor: "#95E1D3",
+        role: "member", isYou: false, shared: false, shareFavorites: false,
+        performanceIds: [], favoriteActKeys: [],
+        revision: 0,
+      },
+      {
+        userId: "user-4", displayName: "Pedro", avatarColor: "#F38181",
+        role: "member", isYou: false, shared: false, shareFavorites: false,
+        performanceIds: [], favoriteActKeys: [],
+        revision: 0,
       },
     ],
     overrides: [],
@@ -159,10 +176,37 @@ async function setupContext(viewport = { width: 414, height: 896 }) {
   });
   const page = await ctx.newPage();
 
-  // Mock APIs
-  await page.route(`${API}/api/lineup?**`, async (r) => r.fulfill({ status: 200, body: JSON.stringify(MOCK_LINEUP) }));
-  await page.route(`${API}/api/groups/${GROUP_ID}`, async (r) => r.fulfill({ status: 200, body: JSON.stringify(MOCK_GROUP) }));
-  await page.route(`${API}/api/groups/${GROUP_ID}/members`, async (r) => r.fulfill({ status: 200, body: JSON.stringify(MOCK_MEMBERS) }));
+  // Mock APIs — Playwright matches routes in REVERSE order (last registered wins).
+  // Register catch-all FIRST so specific routes override it.
+  await page.route(`${API}/**`, async (r) => {
+    console.log(`    ⚠️  Unmatched API: ${r.request().method()} ${r.request().url()}`);
+    await r.fulfill({ status: 404, body: '{"error":"not mocked"}' });
+  });
+
+  // Groups list
+  await page.route(`${API}/api/groups/mine`, async (r) => {
+    await r.fulfill({ status: 200, body: JSON.stringify({ groups: [MOCK_GROUP.group] }) });
+  });
+
+  // Lineup — the client fetches /api/festivals/:id/lineup
+  await page.route(`${API}/api/festivals/${BE_ID}/lineup`, async (r) => {
+    await r.fulfill({ status: 200, body: JSON.stringify(MOCK_LINEUP) });
+  });
+
+  // Group detail
+  await page.route(`${API}/api/groups/${GROUP_ID}`, async (r) => {
+    await r.fulfill({ status: 200, body: JSON.stringify(MOCK_GROUP) });
+  });
+  await page.route(`${API}/api/groups/${GROUP_ID}/members`, async (r) => {
+    await r.fulfill({ status: 200, body: JSON.stringify(MOCK_MEMBERS) });
+  });
+
+  // Plan history (register before plan wildcard)
+  await page.route(`${API}/api/groups/${GROUP_ID}/plan/history`, async (r) => {
+    await r.fulfill({ status: 200, body: JSON.stringify({ changes: [] }) });
+  });
+
+  // Plan (GET + PUT/DELETE)
   await page.route(`${API}/api/groups/${GROUP_ID}/plan**`, async (r) => {
     if (r.request().method() === "GET") {
       await r.fulfill({ status: 200, body: JSON.stringify(MOCK_PLAN) });
@@ -170,9 +214,22 @@ async function setupContext(viewport = { width: 414, height: 896 }) {
       await r.fulfill({ status: 200, body: '{"ok":true}' });
     }
   });
-  await page.route(`${API}/api/groups/${GROUP_ID}/plan/history`, async (r) => {
-    await r.fulfill({ status: 200, body: JSON.stringify({ changes: [] }) });
+
+  // Events seen (register before events wildcard)
+  await page.route(`${API}/api/groups/${GROUP_ID}/events/*/seen`, async (r) => {
+    await r.fulfill({ status: 200, body: JSON.stringify({ event: { ...MOCK_EVENTS.events[1], mySeen: true, seenCount: 2 } }) });
   });
+
+  // Single event (DELETE)
+  await page.route(`${API}/api/groups/${GROUP_ID}/events/*`, async (r) => {
+    if (r.request().method() === "DELETE") {
+      await r.fulfill({ status: 200, body: '{"ok":true}' });
+    } else {
+      await r.continue();
+    }
+  });
+
+  // Events list (GET + POST)
   await page.route(`${API}/api/groups/${GROUP_ID}/events`, async (r) => {
     if (r.request().method() === "GET") {
       await r.fulfill({ status: 200, body: JSON.stringify(MOCK_EVENTS) });
@@ -187,27 +244,20 @@ async function setupContext(viewport = { width: 414, height: 896 }) {
       await r.fulfill({ status: 200, body: JSON.stringify({ event: newEvent }) });
     }
   });
-  await page.route(`${API}/api/groups/${GROUP_ID}/events/*/seen`, async (r) => {
-    await r.fulfill({ status: 200, body: JSON.stringify({ event: { ...MOCK_EVENTS.events[1], mySeen: true, seenCount: 2 } }) });
-  });
-  await page.route(`${API}/api/groups/${GROUP_ID}/events/*`, async (r) => {
-    if (r.request().method() === "DELETE") {
-      await r.fulfill({ status: 200, body: '{"ok":true}' });
-    }
-  });
-  // Presence mock
+
+  // Presence
   await page.route(`${API}/api/groups/${GROUP_ID}/presence`, async (r) => {
     await r.fulfill({ status: 200, body: JSON.stringify({ members: [], meetingPoints: [] }) });
   });
-  // WS mock - immediately close
-  await page.route(`${API.replace("https", "wss")}/api/groups/${GROUP_ID}/socket**`, async (r) => {
-    await r.abort("connectionrefused");
+
+  // Safety
+  await page.route(`${API}/api/groups/${GROUP_ID}/safety`, async (r) => {
+    await r.fulfill({ status: 200, body: JSON.stringify({ alerts: [], meetingPoints: [] }) });
   });
-  // Catch-all for unmatched API calls
-  await page.route(`${API}/**`, async (r) => {
-    console.log(`    ⚠️  Unmatched API: ${r.request().method()} ${r.request().url()}`);
-    await r.fulfill({ status: 404, body: '{"error":"not mocked"}' });
-  });
+
+  // Log errors for debugging
+  page.on("pageerror", (err) => console.log(`    🔴 JS Error: ${err.message.slice(0, 200)}`));
+  page.on("console", (msg) => { if (msg.type() === "error") console.log(`    🔴 Console error: ${msg.text().slice(0, 200)}`); });
 
   return { ctx, page };
 }
