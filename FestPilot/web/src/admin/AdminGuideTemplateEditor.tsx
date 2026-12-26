@@ -17,6 +17,7 @@ import {
 } from "../domain/guideTemplates";
 import { TemplateRenderer } from "../routes/guide/visuals/TemplateRenderer";
 import { adminSend } from "./adminApi";
+import { TemplateFieldEditor, defaultPayload } from "./TemplateFieldEditors";
 
 interface AdminGuideTemplateEditorProps {
   editionSlug: string;
@@ -138,7 +139,13 @@ export function AdminGuideTemplateEditor({
         <label style={{ fontSize: 11, fontWeight: 600, display: "block", marginBottom: 2 }}>Template Type</label>
         <select
           value={templateType}
-          onChange={(e) => setTemplateType(e.target.value)}
+          onChange={(e) => {
+            const newType = e.target.value;
+            setTemplateType(newType);
+            if (newType && newType !== currentType) {
+              setPayloadJson(JSON.stringify(defaultPayload(newType as TemplateType, editionSlug, articleSlug), null, 2));
+            }
+          }}
           style={{ width: "100%", padding: "6px 8px", borderRadius: 6, border: "1px solid var(--border)", background: "var(--glass)", color: "var(--ink)", fontSize: 13 }}
         >
           <option value="">— None (text-only article) —</option>
@@ -160,24 +167,16 @@ export function AdminGuideTemplateEditor({
         )}
       </div>
 
-      {/* Payload JSON editor */}
+      {/* Template payload editor */}
       {templateType && (
         <>
-          <div style={{ marginBottom: 8 }}>
-            <label style={{ fontSize: 11, fontWeight: 600, display: "block", marginBottom: 2 }}>Payload JSON</label>
-            <textarea
-              value={payloadJson}
-              onChange={(e) => setPayloadJson(e.target.value)}
-              rows={12}
-              spellCheck={false}
-              style={{
-                width: "100%", padding: 8, borderRadius: 6, border: "1px solid var(--border)",
-                background: "var(--bg)", color: "var(--ink)", fontSize: 12, fontFamily: "monospace",
-                resize: "vertical", boxSizing: "border-box", lineHeight: 1.4,
-              }}
-              placeholder={`{\n  // ${registryEntry?.label.en ?? templateType} payload\n}`}
-            />
-          </div>
+          <TemplateFieldEditor
+            type={templateType as TemplateType}
+            payload={parsedPayload ?? {}}
+            onChange={(p) => setPayloadJson(JSON.stringify(p, null, 2))}
+            edition={editionSlug}
+            articleSlug={articleSlug}
+          />
 
           {/* Validation status */}
           <div style={{ marginBottom: 8, fontSize: 12 }}>
@@ -193,15 +192,8 @@ export function AdminGuideTemplateEditor({
             )}
           </div>
 
-          {/* Format button */}
+          {/* Preview toggle */}
           <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
-            <button
-              className="btn btn-ghost btn-sm"
-              style={{ fontSize: 11 }}
-              onClick={() => { try { setPayloadJson(JSON.stringify(JSON.parse(payloadJson), null, 2)); } catch { /* invalid JSON */ } }}
-            >
-              Format JSON
-            </button>
             <button
               className="btn btn-ghost btn-sm"
               style={{ fontSize: 11 }}

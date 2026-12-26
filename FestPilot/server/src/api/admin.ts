@@ -22,6 +22,7 @@ import {
   type ArticleRevisionPatch,
 } from "./guideRepo";
 import { etagMatches } from "./etagUtil";
+import { readBoundedBody } from "./boundedBody";
 import { MAX_MAP_BASE_BYTES, MEDIA_CONTENT_TYPES, putImage } from "../media/store";
 import { getDataSource, readDataSourceInput, upsertDataSource } from "./dataSource";
 import { listPois, readPoiInputs, replacePois } from "./poiRepo";
@@ -361,12 +362,10 @@ const MAX_GUIDE_BODY_BYTES = 200_000;
 const MAX_FRAGMENT_BODY_BYTES = 50_000;
 
 admin.put("/guides/:editionSlug/articles/:articleSlug", async (c) => {
-  // Chunked-safe body size enforcement: reads actual bytes, not Content-Length header.
-  const rawBody = await c.req.text().catch(() => "");
-  if (new TextEncoder().encode(rawBody).length > MAX_GUIDE_BODY_BYTES) {
-    return c.json({ error: "request body too large" }, 413);
-  }
-  const body = (() => { try { return JSON.parse(rawBody) as Record<string, unknown>; } catch { return null; } })();
+  // Bounded streaming: abort as soon as limit is exceeded (never buffers full oversized body).
+  const bounded = await readBoundedBody(c.req.raw, MAX_GUIDE_BODY_BYTES);
+  if (!bounded.ok) return c.json({ error: "request body too large" }, 413);
+  const body = (() => { try { return JSON.parse(bounded.body) as Record<string, unknown>; } catch { return null; } })();
   const expectedRevision = readExpectedRevision(body);
   if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
 
@@ -389,11 +388,9 @@ admin.put("/guides/:editionSlug/articles/:articleSlug", async (c) => {
 // Patch a single fragment (block) by sort_order — for editorial corrections.
 // CAS-guarded via expectedRevision on the parent article.
 admin.put("/guides/:editionSlug/articles/:articleSlug/fragments/:sortOrder", async (c) => {
-  const rawBody = await c.req.text().catch(() => "");
-  if (new TextEncoder().encode(rawBody).length > MAX_FRAGMENT_BODY_BYTES) {
-    return c.json({ error: "request body too large" }, 413);
-  }
-  const body = (() => { try { return JSON.parse(rawBody) as Record<string, unknown>; } catch { return null; } })();
+  const bounded = await readBoundedBody(c.req.raw, MAX_FRAGMENT_BODY_BYTES);
+  if (!bounded.ok) return c.json({ error: "request body too large" }, 413);
+  const body = (() => { try { return JSON.parse(bounded.body) as Record<string, unknown>; } catch { return null; } })();
   const expectedRevision = readExpectedRevision(body);
   if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
 
@@ -430,11 +427,9 @@ admin.post("/guides/:editionSlug/articles/:articleSlug/:operation", async (c) =>
   const operation = c.req.param("operation");
   if (!GUIDE_OPS.has(operation)) return c.json({ error: "invalid operation" }, 400);
 
-  const rawBody = await c.req.text().catch(() => "");
-  if (new TextEncoder().encode(rawBody).length > MAX_FRAGMENT_BODY_BYTES) {
-    return c.json({ error: "request body too large" }, 413);
-  }
-  const body = (() => { try { return JSON.parse(rawBody) as Record<string, unknown>; } catch { return null; } })();
+  const bounded = await readBoundedBody(c.req.raw, MAX_FRAGMENT_BODY_BYTES);
+  if (!bounded.ok) return c.json({ error: "request body too large" }, 413);
+  const body = (() => { try { return JSON.parse(bounded.body) as Record<string, unknown>; } catch { return null; } })();
   const expectedRevision = readExpectedRevision(body);
   if (expectedRevision === null) return c.json({ error: "expectedRevision (positive integer) is required" }, 400);
 
