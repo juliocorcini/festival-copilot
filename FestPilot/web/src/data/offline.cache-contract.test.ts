@@ -158,3 +158,16 @@ describe("primeOffline — raster fetch safety with ArtUrls", () => {
     expect(status.art).toBe(false);
   });
 });
+
+describe("exact offline cache match",()=>{
+  it("does not claim a full lineup download when only a day-filtered response exists",async()=>{
+    const full = `${API_BASE}/api/festivals/${FID_BE}/lineup`;
+    const cached = [`${API_BASE}/api/festivals`, full+"?day=FRIDAY"];
+    vi.stubGlobal("caches",{match:async (url:string,opts?:{ignoreSearch?:boolean})=>{
+      const normalize=(value:string)=>opts?.ignoreSearch?value.split("?")[0]:value;
+      return cached.some(p=>normalize(p)===normalize(url))?new Response("{}"):undefined;
+    }});
+    const status=await getOfflineStatus(FID_BE);
+    expect(status.lineup).toBe(false);
+  });
+});

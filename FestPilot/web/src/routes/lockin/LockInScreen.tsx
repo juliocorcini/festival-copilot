@@ -5,9 +5,10 @@
  * resolved the plan is persisted locally (DEC-041) and the celebration screen offers My Plan / Share.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useFavorites, useOnboarding, usePlan } from "../../data/localStore";
 import { useLineupLegacy as useLineup } from "../../data/useLineup";
+import type { LineupDto } from "../../data/types";
 import { favoriteSets, imageByActKey, nearbySets } from "../../domain/lineup";
 import { latestFeasibleDeparture } from "../../domain/partialSet";
 import { useTravelMatrix } from "../../data/useTravelMatrix";
@@ -32,23 +33,45 @@ import { useT } from "../../i18n";
 export function LockInScreen(): JSX.Element {
   const t = useT();
   const { status, lineup, error, reload } = useLineup();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const { onboarding } = useOnboarding();
-  const favorites = useFavorites(lineup?.festival.id);
+
+  if (status === "loading") return <LoadingState />;
+  if (status === "error" || !lineup) {
+    return <ErrorState message={error ?? t("plan.loadError")} onRetry={reload} />;
+  }
+  if (!lineup.hasTimetable) return <Navigate to="/lineup" replace />;
+
+  const selectedOnboarding = onboarding?.festivalId === lineup.festival.id ? onboarding : null;
+  const weekendIds = selectedOnboarding?.weekendIds ?? [];
+  const days = daysForWeekends(lineup, weekendIds);
+  const requested = params.get("day");
+  const dayKey = days.find(d => d.key === requested)?.key
+    ?? days.find(d => selectedOnboarding?.dayKeys.includes(d.key))?.key
+    ?? days[0]?.key;
+  if (!dayKey) return <Navigate to="/timetable" replace />;
+
+  // A resolver snapshot is local to an edition, day and selected weekends.
+  // Remount synchronously when that scope changes, before any save can run.
+  const scope = JSON.stringify([lineup.festival.id, dayKey, weekendIds]);
+  return <LockInBody key={scope} lineup={lineup} dayKey={dayKey} weekendIds={weekendIds} />;
+}
+
+function LockInBody({ lineup, dayKey, weekendIds }: { lineup: LineupDto; dayKey: string; weekendIds: string[] }): JSX.Element {
+  const t = useT();
+  const navigate = useNavigate();
+  const favorites = useFavorites(lineup.festival.id);
   const travel = useTravelMatrix(lineup);
-  const tz = lineup?.festival.timezone ?? "UTC";
-
-  const photoByKey = useMemo(() => imageByActKey(lineup?.performances ?? []), [lineup]);
-  const weekendIds = useMemo(() => onboarding?.weekendIds ?? [], [onboarding?.weekendIds]);
-  const fallbackDay = useMemo(
-    () => (lineup ? daysForWeekends(lineup, weekendIds)[0]?.key ?? null : null),
-    [lineup, weekendIds]
-  );
-  const dayKey = params.get("day") ?? onboarding?.dayKeys?.[0] ?? fallbackDay;
-  const plan = usePlan(lineup?.festival.id, dayKey ?? undefined);
-
-  const [snapshot, setSnapshot] = useState<ResolverSnapshot | null>(null);
+  const tz = lineup.festival.timezone;
+  const photoByKey = useMemo(() => imageByActKey(lineup.performances), [lineup]);
+  const plan = usePlan(lineup.festival.id, dayKey);
+  // Capture favorites only on entering this scope; later additions must not
+  // silently restart an in-progress resolution.
+  const [snapshot, setSnapshot] = useState<ResolverSnapshot>(() => startResolver(
+    favoriteSets(lineup.performances, lineup.stages, favorites.keys).filter(
+      (set) => set.day === dayKey && (weekendIds.length === 0 || !set.weekendId || weekendIds.includes(set.weekendId))
+    )
+  ));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [added, setAdded] = useState<PlannableSet[]>([]);
   const [showAdd, setShowAdd] = useState(false);
@@ -58,25 +81,7 @@ export function LockInScreen(): JSX.Element {
   const [history, setHistory] = useState<{ snapshot: ResolverSnapshot; picked: string; gaveUp: string[] }[]>([]);
   const [giveUp, setGiveUp] = useState<{ picked: string; gaveUp: string[] } | null>(null);
   const [showShare, setShowShare] = useState(false);
-  const startedFor = useRef<string | null>(null);
   const savedFor = useRef<string | null>(null);
-
-  // Start the resolver once per day, from a snapshot of the day's favorites (later "add" actions
-  // mutate the favorites store but must NOT silently restart an in-progress resolution).
-  useEffect(() => {
-    if (!lineup || !dayKey || startedFor.current === dayKey) return;
-    const dayFavorites = favoriteSets(lineup.performances, lineup.stages, favorites.keys).filter(
-      (set) => set.day === dayKey && (weekendIds.length === 0 || !set.weekendId || weekendIds.includes(set.weekendId))
-    );
-    startedFor.current = dayKey;
-    setSnapshot(startResolver(dayFavorites));
-    setAdded([]);
-    setSelectedId(null);
-    setHistory([]);
-    setGiveUp(null);
-    // favorites.keys read intentionally fresh (not a dep) so adds don't restart the flow.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lineup, dayKey, weekendIds]);
 
   const decisionIndex = snapshot?.decision?.index ?? -1;
   useEffect(() => {
@@ -109,17 +114,6 @@ export function LockInScreen(): JSX.Element {
     toast.success(count === 1 ? t("lockin.toastLockedOne", { count }) : t("lockin.toastLockedMany", { count }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot, dayKey]);
-
-  if (status === "loading" || !snapshot) return <LoadingState />;
-  if (status === "error" || !lineup) {
-    return <ErrorState message={error ?? "Could not load the lineup."} onRetry={reload} />;
-  }
-
-  // P1/DEC-052: Lock-in requires real timetable data (set times). Redirect when unavailable.
-  if (!lineup.hasTimetable) {
-    navigate("/lineup", { replace: true });
-    return <LoadingState />;
-  }
 
   const dayName = snapshot.locked[0]
     ? dayLabel(new Date(snapshot.locked[0].startMs).toISOString(), tz)

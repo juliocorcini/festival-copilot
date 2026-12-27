@@ -7,7 +7,7 @@ const ART_URLS = { night: "/maps/tomorrowland-deschorre.webp", day: "/maps/tomor
 
 function mockCaches(present: string[]): void {
   (globalThis as unknown as { caches: { match: (url: string) => Promise<Response | undefined> } }).caches = {
-    match: (url: string) => Promise.resolve(present.some((p) => url.startsWith(p)) ? (new Response("x")) : undefined),
+    match: (url: string) => Promise.resolve(present.some((p) => url === p) ? (new Response("x")) : undefined),
   };
 }
 
@@ -31,7 +31,7 @@ describe("getOfflineStatus", () => {
   });
 
   it("is fully ready when lineup, map and art are cached", async () => {
-    mockCaches([`${API_BASE}/api/festivals`, `${API_BASE}/api/festivals/${FID}/map`, "/maps/tomorrowland-deschorre.webp"]);
+    mockCaches([`${API_BASE}/api/festivals`, `${API_BASE}/api/festivals/${FID}/lineup`, `${API_BASE}/api/festivals/${FID}/map`, "/maps/tomorrowland-deschorre.webp"]);
     const status = await getOfflineStatus(FID, ART_URLS);
     expect(status.lineup).toBe(true);
     expect(status.map).toBe(true);
@@ -39,7 +39,7 @@ describe("getOfflineStatus", () => {
   });
 
   it("reports art=false when no artUrls are provided", async () => {
-    mockCaches([`${API_BASE}/api/festivals`, `${API_BASE}/api/festivals/${FID}/map`, "/maps/tomorrowland-deschorre.webp"]);
+    mockCaches([`${API_BASE}/api/festivals`, `${API_BASE}/api/festivals/${FID}/lineup`, `${API_BASE}/api/festivals/${FID}/map`, "/maps/tomorrowland-deschorre.webp"]);
     const status = await getOfflineStatus(FID);
     expect(status.art).toBe(false);
   });
@@ -54,7 +54,7 @@ describe("getOfflineStatus", () => {
 describe("primeOffline", () => {
   it("fetches the lineup, map and art urls then reports status", async () => {
     const seen: string[] = [];
-    mockCaches([`${API_BASE}/api/festivals`, `${API_BASE}/api/festivals/${FID}/map`, "/maps/tomorrowland-deschorre.webp"]);
+    mockCaches([`${API_BASE}/api/festivals`, `${API_BASE}/api/festivals/${FID}/lineup`, `${API_BASE}/api/festivals/${FID}/map`, "/maps/tomorrowland-deschorre.webp"]);
     vi.stubGlobal("fetch", (url: string) => {
       seen.push(url);
       return Promise.resolve(new Response("x", { headers: { "content-type": "image/webp" } }));

@@ -11,7 +11,8 @@ import { EditionSwitcher } from "../app/EditionSwitcher";
 import { useT } from "../i18n";
 import { api } from "../data/api";
 import { useBoard } from "../data/board";
-import { useMyGroups, useGroup } from "../data/groups";
+import { useGroup } from "../data/groups";
+import { useEditionGroups } from "../data/editionGroups";
 import { useMeetingPoints, useSafety } from "../data/meetingPoints";
 import { useGroupEvents } from "../data/groupEvents";
 import { useGroupPresence } from "../data/presence";
@@ -20,42 +21,19 @@ import { useIdentity } from "../data/identity";
 import type { GroupDto, GroupMemberDto, MeetingPointDto } from "../data/types";
 import type { SquadMember } from "../domain/squadPlan";
 import { Avatar } from "../ui/Avatar";
-import { LoadingState } from "../ui/states";
+import { ErrorState, LoadingState } from "../ui/states";
 import { PullToRefresh } from "../ui/PullToRefresh";
 import { BoardPreviewCard, MeetingCompassCard, SafetyBanner, SquadAgendaCard, SquadNextUpCard, WhereEveryoneCard } from "./squad/squadHomeCards";
 import { MemberSheet } from "./squad/MemberSheet";
 import { closesInLabel, convergenceSummary, lifecycleBadge } from "./meet/meetUi";
 
-/** Remembers the last squad the user was looking at, so a multi-squad user lands back where they left. */
-const ACTIVE_GROUP_KEY = "fp.activeGroup.v1";
-function readActiveGroup(): string | null {
-  try {
-    return localStorage.getItem(ACTIVE_GROUP_KEY);
-  } catch {
-    return null;
-  }
-}
-
 export function SquadScreen(): JSX.Element {
   const { hasProfile } = useIdentity();
-  const { groups, status, reload } = useMyGroups();
-  const [activeId, setActiveId] = useState<string | null>(readActiveGroup);
-
+  const t = useT();
+  const { groups, active, status, reload, select } = useEditionGroups();
   if (status === "loading") return <LoadingState rows={3} />;
-  if (groups.length === 0) return <EmptySquad hasProfile={hasProfile} />;
-
-  // The active squad is the remembered one if it still exists, else the first. Every sub-feature
-  // (plan, presence, meeting points, board) keys off `group.id`, so switching isolates the data.
-  const active = groups.find((g) => g.id === activeId) ?? groups[0]!;
-  const select = (id: string): void => {
-    setActiveId(id);
-    try {
-      localStorage.setItem(ACTIVE_GROUP_KEY, id);
-    } catch {
-      /* private mode — in-memory only */
-    }
-  };
-
+  if (status === "error" && hasProfile) return <ErrorState message={t("common.somethingWrong")} onRetry={reload} />;
+  if (!active) return <EmptySquad hasProfile={hasProfile} />;
   return <GroupHome key={active.id} group={active} groups={groups} onSelect={select} onChanged={reload} />;
 }
 

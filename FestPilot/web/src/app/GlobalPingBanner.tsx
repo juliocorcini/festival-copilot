@@ -1,15 +1,15 @@
 /**
  * Global ping alert (F05 / DEC-112): when another member pings "where is everyone?", this shows a
- * toast banner on ANY screen — not just inside the "Where is everyone" view. Polls the first group's
+ * toast banner on ANY screen — not just inside the "Where is everyone" view. Polls the selected group's
  * presence inbox every 30s. Dismisses automatically after 15s or on tap (navigates to WhereScreen).
  *
  * Also monitors active safety broadcasts ("I'm lost"). Safety alerts are stronger: persistent (no
  * auto-dismiss), red, with vibration, and navigate to the Safety screen on tap.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../data/api";
-import { useMyGroups } from "../data/groups";
+import { useEditionGroups } from "../data/editionGroups";
 import { useIdentity } from "../data/identity";
 import { useT } from "../i18n";
 import type { MeetingPointDto, PingDto } from "../data/types";
@@ -17,70 +17,77 @@ import type { MeetingPointDto, PingDto } from "../data/types";
 const POLL_MS = 30_000;
 const SAFETY_POLL_MS = 15_000;
 const DISMISS_MS = 15_000;
-const ACTIVE_GROUP_KEY = "fp.active-group";
-
 export function GlobalPingBanner(): JSX.Element | null {
-  const { groups } = useMyGroups();
-  const identity = useIdentity();
+  const { active } = useEditionGroups();
+  const { user } = useIdentity();
+  if (!active || !user?.id) return null;
+  return <GroupPingBanner key={JSON.stringify([user.id, active.id])} groupId={active.id} userId={user.id} />;
+}
+
+function GroupPingBanner({ groupId, userId }: { groupId: string; userId: string }): JSX.Element | null {
   const navigate = useNavigate();
   const t = useT();
   const [ping, setPing] = useState<PingDto | null>(null);
   const [safetyAlert, setSafetyAlert] = useState<MeetingPointDto | null>(null);
   const seenIds = useRef(new Set<string>());
   const seenSafetyIds = useRef(new Set<string>());
-  const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const groupId = (() => {
-    const active = localStorage.getItem(ACTIVE_GROUP_KEY);
-    if (active && groups?.some((g) => g.id === active)) return active;
-    return groups?.[0]?.id;
-  })();
-
-  const poll = useCallback(async () => {
-    if (!groupId || !identity) return;
-    try {
-      const data = await api.getGroupPresence(groupId);
-      const unseen = data?.inbox?.find((p) => !seenIds.current.has(p.id));
-      if (unseen) {
-        seenIds.current.add(unseen.id);
-        setPing(unseen);
-      }
-    } catch { /* best effort */ }
-  }, [groupId, identity]);
-
-  const pollSafety = useCallback(async () => {
-    if (!groupId || !identity) return;
-    try {
-      const points = await api.listSafetyPoints(groupId);
-      const myId = identity.user?.id;
-      const active = points.find((p) => p.createdByUserId !== myId && !seenSafetyIds.current.has(p.id));
-      if (active) {
-        seenSafetyIds.current.add(active.id);
-        setSafetyAlert(active);
-        if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
-      } else if (!active && safetyAlert) {
-        const stillActive = points.some((p) => p.id === safetyAlert.id);
-        if (!stillActive) setSafetyAlert(null);
-      }
-    } catch { /* best effort */ }
-  }, [groupId, identity, safetyAlert]);
-
+  // Stable group/user dependencies: setting an alert must not restart the
+  // polling loop. Ignore in-flight responses after changing group or account.
   useEffect(() => {
-    poll();
+    const controller = new AbortController();
+    let alive = true;
+    let busy = false;
+    const poll = async (): Promise<void> => {
+      if (busy) return;
+      busy = true;
+      try {
+        const data = await api.getGroupPresence(groupId, controller.signal);
+        if (!alive || data?.groupId !== groupId) return;
+        const unseen = data.inbox?.find((p) => !seenIds.current.has(p.id));
+        if (unseen) {
+          seenIds.current.add(unseen.id);
+          setPing(unseen);
+        }
+      } catch { if (alive) setPing(null); }
+      finally { busy = false; }
+    };
+    void poll();
     const id = setInterval(poll, POLL_MS);
-    return () => clearInterval(id);
-  }, [poll]);
+    return () => { alive = false; controller.abort(); clearInterval(id); };
+  }, [groupId]);
 
   useEffect(() => {
-    pollSafety();
+    const controller = new AbortController();
+    let alive = true;
+    let busy = false;
+    const pollSafety = async (): Promise<void> => {
+      if (busy) return;
+      busy = true;
+      try {
+        const response = await api.listSafetyPoints(groupId, controller.signal);
+        if (!alive) return;
+        const points = response.filter(p => p.groupId === groupId);
+        const active = points.find(p => p.createdByUserId !== userId && !seenSafetyIds.current.has(p.id));
+        if (active) {
+          seenSafetyIds.current.add(active.id);
+          setSafetyAlert(active);
+          if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
+        } else {
+          setSafetyAlert(previous => previous && points.some(p => p.id === previous.id) ? previous : null);
+        }
+      } catch { if (alive) setSafetyAlert(null); }
+      finally { busy = false; }
+    };
+    void pollSafety();
     const id = setInterval(pollSafety, SAFETY_POLL_MS);
-    return () => clearInterval(id);
-  }, [pollSafety]);
+    return () => { alive = false; controller.abort(); clearInterval(id); };
+  }, [groupId, userId]);
 
   useEffect(() => {
     if (!ping) return;
-    dismissTimer.current = setTimeout(() => setPing(null), DISMISS_MS);
-    return () => { if (dismissTimer.current) clearTimeout(dismissTimer.current); };
+    const timer = setTimeout(() => setPing(null), DISMISS_MS);
+    return () => clearTimeout(timer);
   }, [ping]);
 
   if (safetyAlert && groupId) {
