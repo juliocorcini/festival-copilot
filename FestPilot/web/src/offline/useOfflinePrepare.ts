@@ -17,11 +17,11 @@ import {
   activateManifest,
   getActiveManifest,
   clearAllOfflineData,
-  rollbackManifest,
   updateManifestShellFlag,
   markManifestFailed,
 } from "./offlineStore";
 import type { OfflineManifest, SnapshotPayload } from "./types";
+import type { GuideCatalog } from "../domain/guide";
 
 export type PreparePhase =
   | "idle"
@@ -309,50 +309,44 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
       let guideRevision: number | null = null;
       let guideEtag: string | null = null;
 
-      for (const lang of langs) {
-        const guideUrl = `${opts.apiUrl}/api/guides/${opts.editionSlug}?lang=${lang}`;
-        const res = await fetch(guideUrl, { signal });
-        if (!res.ok) {
-          console.warn(`[offline-prepare] guide fetch ${res.status} for ${guideUrl}`);
+      // The public catalog already contains the complete bilingual articles,
+      // approved blocks, templates and sources. One response avoids redundant
+      // N+1 downloads and mixing article revisions while an editor publishes.
+      const guideUrl = `${opts.apiUrl}/api/guides/${encodeURIComponent(opts.editionSlug)}`;
+      const res = await fetch(guideUrl, { signal });
+      if (res.ok) {
+        const data = await res.json() as GuideCatalog;
+        if (data.edition !== opts.editionSlug || !Number.isSafeInteger(data.revision)
+          || !Array.isArray(data.articles) || !Array.isArray(data.categories)
+          || !data.sources || typeof data.sources !== "object"
+          || data.articles.some((a) => !a.slug || !a.title || !Array.isArray(a.blocks))) {
+          throw new Error("guide_download_invalid");
         }
-        if (res.ok) {
-          // Capture the ETag from the response (requires CORS Access-Control-Expose-Headers: ETag).
-          // Store the first successful ETag — all lang variants share the same catalog revision.
-          const etag = res.headers.get("etag");
-          if (etag && !guideEtag) guideEtag = etag;
-
-          const data = await res.json();
-          const indexJson = JSON.stringify(data);
-          byteEstimate += indexJson.length;
-
-          guideRevision = data.revision ?? guideRevision;
-
-          payload.guideIndex!.push({
-            editionSlug: opts.editionSlug,
-            lang,
-            revision: data.revision ?? 0,
-            index: data,
-          });
-
-          // Fetch individual articles
-          for (const article of data.articles ?? []) {
-            if (signal.aborted) return;
-            const artUrl = `${opts.apiUrl}/api/guides/${opts.editionSlug}/articles/${article.slug}?lang=${lang}`;
-            const artRes = await fetch(artUrl, { signal });
-            if (artRes.ok) {
-              const artData = await artRes.json();
-              const artJson = JSON.stringify(artData);
-              byteEstimate += artJson.length;
+        if (data.articles.length > 0) {
+          guideRevision = data.revision;
+          guideEtag = res.headers.get("etag");
+          for (const lang of langs) {
+            byteEstimate += JSON.stringify(data).length;
+            payload.guideIndex!.push({
+              editionSlug: opts.editionSlug, lang, revision: data.revision, index: data,
+            });
+            // Keep the legacy per-article store compatible, but derive it
+            // entirely from the same approved snapshot (no extra HTTP calls).
+            for (const article of data.articles) {
+              const detail = { article, sources: data.sources };
+              byteEstimate += JSON.stringify(detail).length;
               payload.guideArticles!.push({
-                editionSlug: opts.editionSlug,
-                lang,
-                articleSlug: article.slug,
-                revision: artData.revision ?? 0,
-                article: artData,
+                editionSlug: opts.editionSlug, lang, articleSlug: article.slug,
+                revision: data.revision, article: detail,
               });
             }
           }
         }
+      } else if (res.status !== 404) {
+        // A missing guide edition is normal; a transient failure is not.
+        // Preserve the last successful download rather than silently replacing
+        // it with an incomplete package.
+        throw new Error("guide_download_failed");
       }
       if (signal.aborted) return;
 
@@ -527,8 +521,8 @@ export function useOfflinePrepare(): [PrepareState, PrepareActions] {
       if (manifest?.id) {
         try { await markManifestFailed(manifest.id); } catch { /* best effort */ }
       }
-      // Attempt rollback to restore previous active manifest
-      try { await rollbackManifest(); } catch { /* best effort */ }
+      // Staging never changed the active pointer; rolling back here would
+      // replace the latest successful package with an older one.
       setState((s) => ({
         ...s,
         phase: "error",

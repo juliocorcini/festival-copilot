@@ -191,7 +191,8 @@ export function PrepareOfflineSection({
           style={{ color: "var(--danger, #e53e3e)", marginBottom: 12 }}
           data-testid="offline-error"
         >
-          {state.error}
+          {state.error === "guide_download_failed" || state.error === "guide_download_invalid"
+            ? t("offline.guideDownloadFailed") : state.error}
         </div>
       )}
 
